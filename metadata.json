@@ -1,0 +1,6 @@
+{
+  "name": "Headroom",
+  "description": "บันทึกหนี้รายเดือน ค่าใช้จ่ายคงที่ และหนี้ผ่อน เพื่อเช็กว่าพอจะเป็นหนี้เพิ่มได้ไหม",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}

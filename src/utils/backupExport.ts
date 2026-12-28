@@ -1,0 +1,261 @@
+import { normalizeFinanceState } from '../data/seed';
+import { AppLanguage, FinanceState } from '../types/debt';
+import {
+  getAssetCategoryLabel,
+  getCategoryLabel,
+  getExpenseCategoryLabel,
+  getInstallmentMetrics,
+  getInterestLabel,
+  getTodayDateKey,
+} from './debtMath';
+
+interface HeadroomBackupEnvelope {
+  app: 'Headroom';
+  schemaVersion: number;
+  exportedAt: string;
+  data: FinanceState;
+}
+
+export interface ParsedBackupResult {
+  state: FinanceState;
+  exportedAt?: string;
+}
+
+function triggerFileDownload(filename: string, content: string, mimeType: string): void {
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  document.body.removeChild(anchor);
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/**
+ * Sanitize CSV cell values against spreadsheet formula injection and RFC-4180 quoting.
+ */
+function escapeCsvCell(value: string | number | undefined | null): string {
+  const raw = value === undefined || value === null ? '' : String(value);
+  const neutralized = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  if (/[",\n\r]/.test(neutralized)) {
+    return `"${neutralized.replace(/"/g, '""')}"`;
+  }
+  return neutralized;
+}
+
+export function exportFinanceStateAsJson(state: FinanceState): string {
+  const today = getTodayDateKey();
+  const filename = `headroom-backup-${today}.json`;
+  const payload: HeadroomBackupEnvelope = {
+    app: 'Headroom',
+    schemaVersion: 2,
+    exportedAt: new Date().toISOString(),
+    data: state,
+  };
+  triggerFileDownload(
+    filename,
+    JSON.stringify(payload, null, 2),
+    'application/json;charset=utf-8'
+  );
+  return filename;
+}
+
+export function exportDebtsAsCsv(state: FinanceState, lang: AppLanguage): string {
+  const today = getTodayDateKey();
+  const filename = `headroom-debts-${today}.csv`;
+  const isEn = lang === 'en';
+
+  const cardMap = new Map<string, string>();
+  for (const card of state.creditCards) {
+    cardMap.set(card.id, card.name);
+  }
+
+  const headers = isEn
+    ? [
+        'Name',
+        'Category',
+        'Monthly Payment (THB)',
+        'Start Month',
+        'Start Date',
+        'Due Day',
+        'Paid / Total Installments',
+        'Remaining Balance (THB)',
+        'Interest Type',
+        'Annual Rate (%)',
+        'Principal (THB)',
+        'Credit Card',
+        'Note',
+      ]
+    : [
+        'ชื่อรายการ',
+        'หมวดหมู่',
+        'ยอดจ่ายต่อเดือน (บาท)',
+        'เดือนเริ่มต้น',
+        'วันที่เริ่มต้น',
+        'วันครบกำหนด',
+        'งวดที่จ่ายแล้ว/ทั้งหมด',
+        'ยอดคงเหลือ (บาท)',
+        'รูปแบบดอกเบี้ย',
+        'อัตราดอกเบี้ย (%/ปี)',
+        'เงินต้น (บาท)',
+        'บัตรเครดิต',
+        'หมายเหตุ',
+      ];
+
+  const rows: (string | number)[][] = [headers];
+
+  for (const item of state.items) {
+    const isInst = item.category === 'installment';
+    const metrics = isInst ? getInstallmentMetrics(item) : null;
+    rows.push([
+      item.name,
+      getCategoryLabel(item.category, lang),
+      item.amount,
+      item.startMonth,
+      item.startDate ?? '',
+      item.dueDay ?? '',
+      metrics ? `${metrics.paidCount}/${metrics.total}` : '-',
+      metrics ? metrics.remainingBalance : item.amount,
+      isInst ? getInterestLabel(item.interestType ?? 'zero', lang) : '-',
+      isInst ? item.interestRate ?? 0 : '',
+      isInst ? item.principal ?? '' : '',
+      item.cardId ? cardMap.get(item.cardId) ?? '' : '',
+      item.note ?? '',
+    ]);
+  }
+
+  // UTF-8 BOM ensures Microsoft Excel & Apple Numbers decode Thai characters accurately
+  const csvBody =
+    '\uFEFF' + rows.map((row) => row.map((cell) => escapeCsvCell(cell)).join(',')).join('\r\n');
+
+  triggerFileDownload(filename, csvBody, 'text/csv;charset=utf-8');
+  return filename;
+}
+
+export function exportExpensesAsCsv(state: FinanceState, lang: AppLanguage): string {
+  const today = getTodayDateKey();
+  const filename = `headroom-expenses-${today}.csv`;
+  const isEn = lang === 'en';
+
+  const cardMap = new Map<string, string>();
+  for (const card of state.creditCards) {
+    cardMap.set(card.id, card.name);
+  }
+
+  const headers = isEn
+    ? ['Date', 'Title', 'Category', 'Amount (THB)', 'Payment Method', 'Note']
+    : ['วันที่', 'รายการ', 'หมวดหมู่', 'จำนวนเงิน (บาท)', 'ช่องทางชำระ', 'หมายเหตุ'];
+
+  const rows: (string | number)[][] = [headers];
+  const sorted = [...state.expenses].sort((a, b) => b.date.localeCompare(a.date));
+
+  for (const exp of sorted) {
+    rows.push([
+      exp.date,
+      exp.title,
+      getExpenseCategoryLabel(exp.category, lang),
+      exp.amount,
+      exp.cardId ? cardMap.get(exp.cardId) ?? '' : isEn ? 'Cash / Bank' : 'เงินสด / บัญชี',
+      exp.note ?? '',
+    ]);
+  }
+
+  const csvBody =
+    '\uFEFF' + rows.map((row) => row.map((cell) => escapeCsvCell(cell)).join(',')).join('\r\n');
+
+  triggerFileDownload(filename, csvBody, 'text/csv;charset=utf-8');
+  return filename;
+}
+
+export function exportAssetsAsCsv(state: FinanceState, lang: AppLanguage): string {
+  const today = getTodayDateKey();
+  const filename = `headroom-assets-${today}.csv`;
+  const isEn = lang === 'en';
+
+  const headers = isEn
+    ? ['Asset Name', 'Category', 'Amount (THB)', 'Emergency Fund', 'Institution', 'Updated', 'Note']
+    : ['ชื่อสินทรัพย์', 'ประเภท', 'มูลค่า (บาท)', 'เงินสำรองฉุกเฉิน', 'ธนาคาร / แพลตฟอร์ม', 'อัปเดตล่าสุด', 'หมายเหตุ'];
+
+  const rows: (string | number)[][] = [headers];
+  const sorted = [...state.assets].sort((a, b) => b.amount - a.amount);
+
+  for (const asset of sorted) {
+    rows.push([
+      asset.name,
+      getAssetCategoryLabel(asset.category, lang),
+      asset.amount,
+      asset.isEmergencyFund ? (isEn ? 'Yes' : 'ใช่') : isEn ? 'No' : 'ไม่ใช่',
+      asset.institution ?? '',
+      asset.updatedAt,
+      asset.note ?? '',
+    ]);
+  }
+
+  const csvBody =
+    '\uFEFF' + rows.map((row) => row.map((cell) => escapeCsvCell(cell)).join(',')).join('\r\n');
+
+  triggerFileDownload(filename, csvBody, 'text/csv;charset=utf-8');
+  return filename;
+}
+
+export function downloadIcsFile(monthKey: string, icsContent: string): string {
+  const filename = `headroom-bills-${monthKey}.ics`;
+  triggerFileDownload(filename, icsContent, 'text/calendar;charset=utf-8');
+  return filename;
+}
+
+export function parseBackupJsonText(rawText: string, lang: AppLanguage): ParsedBackupResult {
+  const isEn = lang === 'en';
+  let parsed: unknown;
+
+  try {
+    parsed = JSON.parse(rawText);
+  } catch {
+    throw new Error(
+      isEn
+        ? 'Invalid JSON file format. Please choose a valid Headroom backup file.'
+        : 'รูปแบบไฟล์ JSON ไม่ถูกต้อง กรุณาเลือกไฟล์สำรองจากแอป Headroom'
+    );
+  }
+
+  if (!parsed || typeof parsed !== 'object') {
+    throw new Error(
+      isEn ? 'Backup file is empty or corrupted.' : 'ข้อมูลในไฟล์สำรองไม่สมบูรณ์'
+    );
+  }
+
+  const obj = parsed as Record<string, unknown>;
+  const candidate =
+    obj.app === 'Headroom' && obj.data && typeof obj.data === 'object'
+      ? (obj.data as Partial<FinanceState>)
+      : (obj as Partial<FinanceState>);
+
+  const looksValid =
+    Array.isArray(candidate.items) ||
+    Array.isArray(candidate.incomes) ||
+    Array.isArray(candidate.creditCards) ||
+    Array.isArray(candidate.goals) ||
+    Array.isArray(candidate.expenses) ||
+    Array.isArray(candidate.assets) ||
+    typeof candidate.monthlyIncome === 'number';
+
+  if (!looksValid) {
+    throw new Error(
+      isEn
+        ? 'This JSON file does not contain recognized Headroom records.'
+        : 'ไฟล์นี้ไม่มีโครงสร้างข้อมูลของ Headroom ที่รองรับ'
+    );
+  }
+
+  const normalized = normalizeFinanceState({
+    ...candidate,
+    isSampleData: false,
+  });
+
+  return {
+    state: normalized,
+    exportedAt: typeof obj.exportedAt === 'string' ? obj.exportedAt : undefined,
+  };
+}

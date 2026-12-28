@@ -1,0 +1,209 @@
+export type DebtCategory = 'fixed' | 'installment' | 'oneoff';
+
+export type InterestType = 'zero' | 'flat' | 'effective';
+
+export type VerdictLevel = 'safe' | 'caution' | 'tight' | 'unconfigured';
+
+export type HeadroomMode = 'live' | 'planned';
+
+export type AppLanguage = 'th' | 'en';
+
+export type CardTone = 'charcoal' | 'ivory' | 'forest' | 'slate';
+
+export type CreditCardType = 'credit' | 'cash' | 'paylater' | 'loan';
+
+export type CardNetwork = 'visa' | 'mastercard' | 'jcb' | 'unionpay' | 'other';
+
+export type ExpenseCategory =
+  | 'food'
+  | 'transport'
+  | 'shopping'
+  | 'health'
+  | 'entertainment'
+  | 'other';
+
+export interface DailyExpenseItem {
+  id: string;
+  title: string;
+  category: ExpenseCategory;
+  amount: number;
+  /** YYYY-MM-DD */
+  date: string;
+  /** Optional linked credit card ID */
+  cardId?: string;
+  /** Optional compressed local slip/receipt photo */
+  imageUrl?: string;
+  note?: string;
+}
+
+export interface ExpensePreset {
+  id: string;
+  title: string;
+  amount: number;
+  category: ExpenseCategory;
+}
+
+export type AssetCategory = 'cash' | 'deposit' | 'investment' | 'gold_crypto' | 'property';
+
+export interface AssetItem {
+  id: string;
+  name: string;
+  category: AssetCategory;
+  amount: number;
+  /** Whether this asset counts toward liquid emergency fund runway */
+  isEmergencyFund: boolean;
+  /** Optional bank / broker / platform name */
+  institution?: string;
+  note?: string;
+  /** YYYY-MM-DD */
+  updatedAt: string;
+}
+
+export interface IncomeItem {
+  id: string;
+  name: string;
+  amount: number;
+  recurring: boolean;
+  /** YYYY-MM */
+  startMonth: string;
+  /** Optional YYYY-MM-DD pay date */
+  receiveDate?: string;
+  note?: string;
+}
+
+export interface CreditCardItem {
+  id: string;
+  name: string;
+  bank?: string;
+  /** Card / credit line category */
+  cardType?: CreditCardType;
+  /** Card network brand (Visa, Mastercard, JCB, etc.) */
+  network?: CardNetwork;
+  /** Optional last 4 digits */
+  last4?: string;
+  creditLimit: number;
+  /** Optional existing / manual balance currently used on this card */
+  initialUsedBalance?: number;
+  /** Optional annual interest rate (% APR) */
+  apr?: number;
+  statementDay: number;
+  dueDay: number;
+  tone: CardTone;
+}
+
+export interface GoalItem {
+  id: string;
+  name: string;
+  targetAmount: number;
+  savedAmount: number;
+  /** Optional YYYY-MM-DD target date */
+  targetDate?: string;
+  /** Optional compressed base64 data URL */
+  imageUrl?: string;
+  note?: string;
+}
+
+export interface DebtItem {
+  id: string;
+  name: string;
+  category: DebtCategory;
+  /** Monthly payment amount in THB (auto-calculated if principal + interest specified) */
+  amount: number;
+  /** YYYY-MM when the item starts (for fixed/installment) or occurs (for oneoff) */
+  startMonth: string;
+  /** Full YYYY-MM-DD date picked from calendar */
+  startDate?: string;
+  /** Optional billing day of month (1-31) */
+  dueDay?: number;
+  /** Total number of installments (only for category === 'installment') */
+  totalInstallments?: number;
+  /** Installments already paid prior to startMonth */
+  initialPaidInstallments?: number;
+  /** Interest calculation method for installments */
+  interestType?: InterestType;
+  /** Annual interest rate in % (e.g. 12 for 12%/year) */
+  interestRate?: number;
+  /** Original principal/cash price before interest */
+  principal?: number;
+  /** Optional linked credit card ID */
+  cardId?: string;
+  /** Optional compressed base64 photo or slip */
+  imageUrl?: string;
+  /** YYYY-MM keys marked as paid */
+  paidMonths: string[];
+  /** Optional short note */
+  note?: string;
+}
+
+export interface FinanceState {
+  /** Legacy fallback base income; live income prefers incomes[] when present */
+  monthlyIncome: number;
+  livingExpense: number;
+  /** User-configurable safe DSR ceiling (%) default 35 */
+  safeDsrLimit: number;
+  /** User-configurable caution DSR ceiling (%) default 50 */
+  cautionDsrLimit: number;
+  language: AppLanguage;
+  incomes: IncomeItem[];
+  creditCards: CreditCardItem[];
+  goals: GoalItem[];
+  items: DebtItem[];
+  expenses: DailyExpenseItem[];
+  assets: AssetItem[];
+  emergencyTargetMonths: number;
+  expensePresets: ExpensePreset[];
+  headroomMode?: HeadroomMode;
+  isSampleData: boolean;
+}
+
+export interface LoanCalculation {
+  principal: number;
+  annualRate: number;
+  months: number;
+  interestType: InterestType;
+  monthlyPayment: number;
+  totalPayment: number;
+  totalInterest: number;
+}
+
+export interface ActiveDebtEntry {
+  item: DebtItem;
+  isPaid: boolean;
+  currentInstallment?: number;
+  totalInstallments?: number;
+  paidInstallmentCount?: number;
+  remainingBalance?: number;
+  totalInterest?: number;
+  endMonth?: string;
+  isFinalMonth?: boolean;
+}
+
+export interface MonthSummary {
+  monthKey: string;
+  headroomMode: HeadroomMode;
+  totalIncome: number;
+  fixedTotal: number;
+  installmentTotal: number;
+  oneOffTotal: number;
+  scheduledDebt: number;
+  cardSwipeDue: number;
+  totalDebt: number;
+  paidTotal: number;
+  unpaidTotal: number;
+  remainingInstallmentBalance: number;
+  cashDailySpent: number;
+  cardDailySpent: number;
+  totalDailySpent: number;
+  dailyOverspend: number;
+  effectiveLivingExpense: number;
+  plannedHeadroom: number;
+  liveHeadroom: number;
+  headroom: number;
+  dsrPercent: number;
+  safeDsrLimit: number;
+  cautionDsrLimit: number;
+  safeExtraMonthly: number;
+  verdict: VerdictLevel;
+  entries: ActiveDebtEntry[];
+  endingItems: DebtItem[];
+}

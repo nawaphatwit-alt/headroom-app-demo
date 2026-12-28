@@ -1,0 +1,14 @@
+node_modules/
+build/
+dist/
+coverage/
+.aistudio/
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log
+.env*
+!.env.example
+firebase-applet-config.json
+firebase_applet_config.xml

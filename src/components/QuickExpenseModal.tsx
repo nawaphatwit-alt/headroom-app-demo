@@ -1,0 +1,412 @@
+import { ChangeEvent, FormEvent, useEffect, useRef, useState } from 'react';
+import {
+  Camera,
+  Car,
+  Coffee,
+  CreditCard,
+  Film,
+  HeartPulse,
+  MoreHorizontal,
+  Plus,
+  ShoppingBag,
+  X,
+  Zap,
+} from 'lucide-react';
+import {
+  AppLanguage,
+  CreditCardItem,
+  DailyExpenseItem,
+  ExpenseCategory,
+  ExpensePreset,
+} from '../types/debt';
+import {
+  EXPENSE_CATEGORY_ORDER,
+  formatNumber,
+  getExpenseCategoryLabel,
+  getTodayDateKey,
+  parseMonthKey,
+} from '../utils/debtMath';
+import { compressImageFile } from '../utils/imageUpload';
+import { ThaiDatePicker } from './ThaiDatePicker';
+
+interface QuickExpenseModalProps {
+  isOpen: boolean;
+  lang: AppLanguage;
+  activeMonth: string;
+  creditCards: CreditCardItem[];
+  expensePresets: ExpensePreset[];
+  initialCardId?: string;
+  initialDate?: string;
+  onClose: () => void;
+  onSave: (expense: DailyExpenseItem) => void;
+}
+
+const CATEGORY_ICONS: Record<ExpenseCategory, typeof Coffee> = {
+  food: Coffee,
+  transport: Car,
+  shopping: ShoppingBag,
+  health: HeartPulse,
+  entertainment: Film,
+  other: MoreHorizontal,
+};
+
+function resolveDefaultDate(monthKey: string, override?: string): string {
+  if (override && /^\d{4}-\d{2}-\d{2}$/.test(override)) return override;
+  const today = getTodayDateKey();
+  if (today.startsWith(monthKey)) return today;
+  const { year, month } = parseMonthKey(monthKey);
+  const maxDay = new Date(year, month, 0).getDate();
+  const day = Math.min(maxDay, Number(today.slice(8, 10)) || 1);
+  return `${monthKey}-${String(day).padStart(2, '0')}`;
+}
+
+function createExpenseId(): string {
+  if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) {
+    return crypto.randomUUID();
+  }
+  return `exp-${Date.now()}`;
+}
+
+export function QuickExpenseModal({
+  isOpen,
+  lang,
+  activeMonth,
+  creditCards,
+  expensePresets,
+  initialCardId,
+  initialDate,
+  onClose,
+  onSave,
+}: QuickExpenseModalProps) {
+  const isEn = lang === 'en';
+  const slipInputRef = useRef<HTMLInputElement | null>(null);
+
+  const [amountRaw, setAmountRaw] = useState('');
+  const [title, setTitle] = useState('');
+  const [category, setCategory] = useState<ExpenseCategory>('food');
+  const [date, setDate] = useState(() => resolveDefaultDate(activeMonth, initialDate));
+  const [cardId, setCardId] = useState(initialCardId ?? '');
+  const [note, setNote] = useState('');
+  const [imageUrl, setImageUrl] = useState('');
+  const [uploadingSlip, setUploadingSlip] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setAmountRaw('');
+    setTitle('');
+    setCategory('food');
+    setDate(resolveDefaultDate(activeMonth, initialDate));
+    setCardId(initialCardId ?? '');
+    setNote('');
+    setImageUrl('');
+    setError('');
+  }, [isOpen, activeMonth, initialCardId, initialDate]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isOpen, onClose]);
+
+  if (!isOpen) return null;
+
+  const handlePresetTap = (preset: ExpensePreset) => {
+    onSave({
+      id: createExpenseId(),
+      title: preset.title,
+      category: preset.category,
+      amount: preset.amount,
+      date: resolveDefaultDate(activeMonth, date),
+      cardId: cardId || undefined,
+    });
+    onClose();
+  };
+
+  const handleSlipChange = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setUploadingSlip(true);
+    try {
+      const compressed = await compressImageFile(file);
+      setImageUrl(compressed);
+      setError('');
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : isEn
+          ? 'Could not process image.'
+          : 'ไม่สามารถอ่านรูปสลิปได้'
+      );
+    } finally {
+      setUploadingSlip(false);
+    }
+  };
+
+  const handleSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    const amount = Math.max(0, Number(amountRaw.replace(/,/g, '')) || 0);
+    if (amount <= 0) {
+      setError(isEn ? 'Please enter spending amount.' : 'กรุณากรอกจำนวนเงินที่ใช้จ่าย');
+      return;
+    }
+
+    onSave({
+      id: createExpenseId(),
+      title: title.trim() || getExpenseCategoryLabel(category, lang),
+      category,
+      amount,
+      date: resolveDefaultDate(activeMonth, date),
+      cardId: cardId || undefined,
+      imageUrl: imageUrl || undefined,
+      note: note.trim() || undefined,
+    });
+    onClose();
+  };
+
+  return (
+    <div
+      className="no-print fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-md p-0 sm:p-4"
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="quick-expense-modal-title"
+    >
+      <div
+        className="w-full sm:max-w-lg glass-window rounded-t-[28px] sm:rounded-[28px] p-5 sm:p-6 space-y-4 max-h-[92vh] overflow-y-auto animate-panel-enter"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h2 id="quick-expense-modal-title" className="text-lg font-semibold text-white">
+              {cardId
+                ? isEn
+                  ? 'Log Credit Card Spend'
+                  : 'จดยอดรูดบัตร / รายจ่ายด่วน'
+                : isEn
+                ? 'Quick Log Daily Spend'
+                : 'จดรายจ่ายประจำวัน'}
+            </h2>
+            <p className="text-xs text-white/60 mt-0.5">
+              {isEn
+                ? 'Updates your daily budget and live Headroom immediately.'
+                : 'อัปเดตงบกินอยู่ รอบบิลบัตร และเงินเหลือใช้สุทธิทันที'}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={isEn ? 'Close' : 'ปิด'}
+            className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-white inline-flex items-center justify-center cursor-pointer shrink-0"
+          >
+            <X className="w-4 h-4" aria-hidden="true" />
+          </button>
+        </div>
+
+        {/* 1-Tap Offline Presets */}
+        {expensePresets.length > 0 && (
+          <div className="space-y-2">
+            <div className="flex items-center gap-1.5 text-[11px] font-medium text-white/65">
+              <Zap className="w-3.5 h-3.5 text-[#FAF8EC]" aria-hidden="true" />
+              <span>
+                {isEn
+                  ? '1-Tap Instant Log (uses selected payment method below)'
+                  : 'กดปุ่มเดียวจดทันที (ตามช่องทางจ่ายที่เลือกด้านล่าง)'}
+              </span>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {expensePresets.map((preset) => {
+                const Icon = CATEGORY_ICONS[preset.category] ?? MoreHorizontal;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => handlePresetTap(preset)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-full bg-white/[0.08] hover:bg-[#FAF8EC] hover:text-[#181816] text-white border border-white/12 transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <Icon className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>{preset.title}</span>
+                    <span className="font-mono tabular-nums opacity-75">
+                      {formatNumber(preset.amount)}฿
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit} className="space-y-3.5 pt-2 border-t border-white/10">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <label className="block">
+              <span className="block text-xs text-white/70 mb-1">
+                {isEn ? 'Amount (THB)' : 'จำนวนเงิน (บาท)'}
+              </span>
+              <div className="relative">
+                <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-mono text-white/50 pointer-events-none">
+                  ฿
+                </span>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  autoFocus
+                  value={amountRaw}
+                  onChange={(e) => {
+                    setAmountRaw(e.target.value.replace(/[^\d.,]/g, ''));
+                    if (error) setError('');
+                  }}
+                  placeholder={isEn ? 'e.g. 120' : 'เช่น 120'}
+                  className="w-full pl-8 pr-3.5 py-2.5 text-sm font-mono tabular-nums text-white placeholder:text-white/35 bg-black/35 border border-white/15 rounded-2xl focus:outline-none focus:border-[#FAF8EC]/60"
+                />
+              </div>
+            </label>
+
+            <label className="block">
+              <span className="block text-xs text-white/70 mb-1">
+                {isEn ? 'Description' : 'รายการ (ไม่บังคับ)'}
+              </span>
+              <input
+                type="text"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder={isEn ? 'e.g. Lunch, BTS, Supermarket' : 'เช่น ข้าวเที่ยง, กาแฟ, เติมน้ำมัน'}
+                className="w-full px-3.5 py-2.5 text-sm text-white placeholder:text-white/35 bg-black/35 border border-white/15 rounded-2xl focus:outline-none focus:border-[#FAF8EC]/60"
+              />
+            </label>
+          </div>
+
+          {/* Category Chips */}
+          <div>
+            <span className="block text-xs text-white/70 mb-1.5">
+              {isEn ? 'Category' : 'หมวดหมู่'}
+            </span>
+            <div className="flex flex-wrap gap-1.5">
+              {EXPENSE_CATEGORY_ORDER.map((cat) => {
+                const active = category === cat;
+                const Icon = CATEGORY_ICONS[cat];
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setCategory(cat)}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-full transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-[#FAF8EC] text-[#181816]'
+                        : 'bg-white/[0.06] text-white/75 border border-white/12 hover:bg-white/[0.12]'
+                    }`}
+                  >
+                    <Icon className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>{getExpenseCategoryLabel(cat, lang)}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <span className="block text-xs text-white/70 mb-1">
+                {isEn ? 'Date' : 'วันที่ใช้จ่าย'}
+              </span>
+              <ThaiDatePicker
+                value={date}
+                lang={lang}
+                onChange={(val) => setDate(val ?? resolveDefaultDate(activeMonth))}
+              />
+            </div>
+
+            <label className="block">
+              <span className="block text-xs text-white/70 mb-1">
+                {isEn ? 'Payment Method' : 'ช่องทางชำระเงิน'}
+              </span>
+              <div className="relative">
+                <CreditCard
+                  className="w-3.5 h-3.5 text-white/50 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                  aria-hidden="true"
+                />
+                <select
+                  value={cardId}
+                  onChange={(e) => setCardId(e.target.value)}
+                  className="w-full pl-9 pr-3 py-2.5 text-sm text-white bg-black/35 border border-white/15 rounded-2xl focus:outline-none focus:border-[#FAF8EC]/60 cursor-pointer"
+                >
+                  <option value="" className="bg-[#1B1A18] text-white">
+                    {isEn ? 'Cash / PromptPay (Deducts from budget)' : 'เงินสด / โอน (หักงบกินอยู่)'}
+                  </option>
+                  {creditCards.map((c) => (
+                    <option key={c.id} value={c.id} className="bg-[#1B1A18] text-white">
+                      {c.name} ({isEn ? `Cut ${c.statementDay}` : `ตัดรอบ ${c.statementDay}`})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </label>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <input
+              type="text"
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder={isEn ? 'Note (optional)' : 'หมายเหตุเพิ่มเติม (ไม่บังคับ)'}
+              className="flex-1 min-w-[160px] px-3.5 py-2 text-xs text-white placeholder:text-white/35 bg-black/30 border border-white/15 rounded-xl focus:outline-none focus:border-[#FAF8EC]/60"
+            />
+
+            <button
+              type="button"
+              onClick={() => slipInputRef.current?.click()}
+              disabled={uploadingSlip}
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs text-white/80 hover:text-white bg-white/[0.08] hover:bg-white/[0.14] border border-white/12 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <Camera className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>
+                {uploadingSlip
+                  ? isEn
+                    ? 'Processing...'
+                    : 'กำลังย่อรูป...'
+                  : imageUrl
+                  ? isEn
+                    ? 'Slip attached'
+                    : 'แนบสลิปแล้ว'
+                  : isEn
+                  ? 'Attach Slip'
+                  : 'แนบสลิป'}
+              </span>
+            </button>
+
+            <input
+              ref={slipInputRef}
+              type="file"
+              accept="image/*"
+              onChange={(e) => void handleSlipChange(e)}
+              className="hidden"
+            />
+          </div>
+
+          {error && <p className="text-xs text-rose-300 font-medium">{error}</p>}
+
+          <div className="pt-2 flex items-center justify-end gap-2.5">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 text-xs font-medium text-white/75 hover:text-white bg-white/[0.08] hover:bg-white/[0.14] rounded-full transition-colors cursor-pointer"
+            >
+              {isEn ? 'Cancel' : 'ยกเลิก'}
+            </button>
+            <button
+              type="submit"
+              className="inline-flex items-center gap-1.5 px-5 py-2.5 text-xs sm:text-sm font-medium bg-[#FAF8EC] text-[#181816] hover:bg-white rounded-full transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <Plus className="w-4 h-4" aria-hidden="true" />
+              <span>{isEn ? 'Save Expense' : 'บันทึกรายจ่าย'}</span>
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}

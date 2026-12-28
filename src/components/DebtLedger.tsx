@@ -1,0 +1,422 @@
+import { useMemo, useState } from 'react';
+import { Check, CreditCard, Pencil, Plus, Trash2, X } from 'lucide-react';
+import {
+  ActiveDebtEntry,
+  AppLanguage,
+  CreditCardItem,
+  DebtCategory,
+  DebtItem,
+  MonthSummary,
+} from '../types/debt';
+import {
+  formatTHB,
+  formatThaiMonthShort,
+  getCategoryLabel,
+  getInterestLabel,
+} from '../utils/debtMath';
+
+export type LedgerFilter = 'all' | DebtCategory;
+
+interface DebtLedgerProps {
+  summary: MonthSummary;
+  lang: AppLanguage;
+  creditCards: CreditCardItem[];
+  filter: LedgerFilter;
+  onFilterChange: (next: LedgerFilter) => void;
+  onTogglePaid: (itemId: string) => void;
+  onEditItem: (item: DebtItem) => void;
+  onDeleteItem: (itemId: string) => void;
+  onOpenAdd: (defaultCategory?: DebtCategory) => void;
+}
+
+const FILTERS: LedgerFilter[] = ['all', 'installment', 'fixed', 'oneoff'];
+
+export function DebtLedger({
+  summary,
+  lang,
+  creditCards,
+  filter,
+  onFilterChange,
+  onTogglePaid,
+  onEditItem,
+  onDeleteItem,
+  onOpenAdd,
+}: DebtLedgerProps) {
+  const [previewImage, setPreviewImage] = useState<{ src: string; title: string } | null>(null);
+
+  const cardMap = useMemo(() => {
+    const map = new Map<string, CreditCardItem>();
+    for (const c of creditCards) map.set(c.id, c);
+    return map;
+  }, [creditCards]);
+
+  const counts = useMemo(() => {
+    const map: Record<LedgerFilter, number> = {
+      all: summary.entries.length,
+      installment: 0,
+      fixed: 0,
+      oneoff: 0,
+    };
+    for (const entry of summary.entries) {
+      map[entry.item.category] += 1;
+    }
+    return map;
+  }, [summary.entries]);
+
+  const visibleEntries =
+    filter === 'all'
+      ? summary.entries
+      : summary.entries.filter((entry) => entry.item.category === filter);
+
+  const visibleTotal = visibleEntries.reduce((sum, e) => sum + e.item.amount, 0);
+
+  return (
+    <section className="glass-panel rounded-[28px] overflow-hidden">
+      {/* Header + Warm Ivory Segmented Filter */}
+      <div className="px-6 py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/10">
+        <div>
+          <h2 className="text-lg font-semibold text-white">
+            {lang === 'en'
+              ? `Debts for ${formatThaiMonthShort(summary.monthKey, lang)}`
+              : `รายการหนี้เดือน ${formatThaiMonthShort(summary.monthKey, lang)}`}
+          </h2>
+          <p className="text-xs text-white/60 mt-0.5">
+            {lang === 'en'
+              ? 'Toggle each item when paid — remaining installment balance updates automatically.'
+              : 'สลับปุ่มด้านขวาของแต่ละรายการเพื่อติ๊กจ่ายแล้ว ยอดหนี้ผ่อนคงเหลือจะตัดงวดให้อัตโนมัติ'}
+          </p>
+        </div>
+
+        <div
+          className="flex items-center gap-1.5 overflow-x-auto shrink-0"
+          role="tablist"
+          aria-label="Filter debts"
+        >
+          {FILTERS.map((f) => {
+            const active = filter === f;
+            const label =
+              f === 'all' ? (lang === 'en' ? 'All' : 'ทั้งหมด') : getCategoryLabel(f, lang);
+            return (
+              <button
+                key={f}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => onFilterChange(f)}
+                className={`px-3.5 py-1.5 text-xs font-medium rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer flex items-center gap-1.5 ${
+                  active
+                    ? 'bg-[#FAF8EC] text-[#181816]'
+                    : 'bg-white/[0.06] text-white/75 border border-white/12 hover:bg-white/[0.12] hover:text-white'
+                }`}
+              >
+                <span>{label}</span>
+                <span
+                  className={`font-mono tabular-nums text-[11px] ${
+                    active ? 'text-[#57564F]' : 'text-white/50'
+                  }`}
+                >
+                  {counts[f]}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Rows */}
+      {visibleEntries.length === 0 ? (
+        <div className="px-6 py-14 text-center">
+          <p className="text-sm text-white/70">
+            {filter === 'all'
+              ? lang === 'en'
+                ? `No debts recorded for ${formatThaiMonthShort(summary.monthKey, lang)}`
+                : `ยังไม่มีรายการหนี้ในเดือน ${formatThaiMonthShort(summary.monthKey, lang)}`
+              : lang === 'en'
+              ? `No "${getCategoryLabel(filter, lang)}" items this month`
+              : `ไม่มีรายการ “${getCategoryLabel(filter, lang)}” ในเดือนนี้`}
+          </p>
+          <button
+            type="button"
+            onClick={() => onOpenAdd(filter === 'all' ? 'fixed' : filter)}
+            className="mt-4 inline-flex items-center gap-1.5 px-5 py-2.5 text-xs font-medium bg-[#FAF8EC] text-[#181816] rounded-full hover:bg-white transition-colors cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+            {lang === 'en' ? 'Add First Debt' : 'เพิ่มรายการแรก'}
+          </button>
+        </div>
+      ) : (
+        <ul className="divide-y divide-white/[0.08]">
+          {visibleEntries.map((entry) => (
+            <LedgerRow
+              key={entry.item.id}
+              entry={entry}
+              lang={lang}
+              linkedCard={entry.item.cardId ? cardMap.get(entry.item.cardId) : undefined}
+              onPreviewImage={(src, title) => setPreviewImage({ src, title })}
+              onTogglePaid={() => onTogglePaid(entry.item.id)}
+              onEdit={() => onEditItem(entry.item)}
+              onDelete={() => onDeleteItem(entry.item.id)}
+            />
+          ))}
+        </ul>
+      )}
+
+      {/* Footer Total Row */}
+      {visibleEntries.length > 0 && (
+        <div className="px-6 py-4 bg-black/25 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-sm">
+          <span className="text-white/65 text-xs sm:text-sm">
+            {lang === 'en'
+              ? `Showing ${visibleEntries.length} items`
+              : `แสดง ${visibleEntries.length} รายการ`}
+            {filter === 'all' && summary.remainingInstallmentBalance > 0 && (
+              <>
+                <span aria-hidden="true" className="mx-2 text-white/25">·</span>
+                <span className="text-white/55 text-xs tabular-nums">
+                  {lang === 'en' ? 'Total remaining installments' : 'ยอดผ่อนคงเหลือทั้งหมด'}{' '}
+                  {formatTHB(summary.remainingInstallmentBalance)}
+                </span>
+              </>
+            )}
+          </span>
+          <span className="font-mono tabular-nums font-semibold text-[#FAF8EC] text-base">
+            {formatTHB(visibleTotal)} / {lang === 'en' ? 'mo' : 'เดือน'}
+          </span>
+        </div>
+      )}
+
+      {/* Lightbox Image Preview */}
+      {previewImage && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm"
+          onClick={() => setPreviewImage(null)}
+          role="dialog"
+          aria-modal="true"
+        >
+          <div
+            className="max-w-md w-full glass-window rounded-3xl overflow-hidden animate-panel-enter"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-3.5 flex items-center justify-between border-b border-white/10">
+              <span className="text-sm font-medium text-white truncate">
+                {previewImage.title}
+              </span>
+              <button
+                type="button"
+                onClick={() => setPreviewImage(null)}
+                className="w-8 h-8 rounded-full text-white/65 hover:text-white hover:bg-white/10 inline-flex items-center justify-center cursor-pointer"
+                aria-label="Close preview"
+              >
+                <X className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </div>
+            <div className="p-4 flex justify-center bg-black/40">
+              <img
+                src={previewImage.src}
+                alt={previewImage.title}
+                className="max-h-[65vh] rounded-2xl object-contain"
+              />
+            </div>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+interface LedgerRowProps {
+  entry: ActiveDebtEntry;
+  lang: AppLanguage;
+  linkedCard?: CreditCardItem;
+  onPreviewImage: (src: string, title: string) => void;
+  onTogglePaid: () => void;
+  onEdit: () => void;
+  onDelete: () => void;
+}
+
+function LedgerRow({
+  entry,
+  lang,
+  linkedCard,
+  onPreviewImage,
+  onTogglePaid,
+  onEdit,
+  onDelete,
+}: LedgerRowProps) {
+  const { item, isPaid } = entry;
+  const progressPct =
+    item.category === 'installment' && entry.totalInstallments
+      ? Math.min(100, ((entry.paidInstallmentCount ?? 0) / entry.totalInstallments) * 100)
+      : 0;
+
+  return (
+    <li className="group px-5 sm:px-6 py-4 flex items-center gap-3.5 sm:gap-4 hover:bg-white/[0.04] transition-colors">
+      {/* Optional Attached Thumbnail */}
+      {item.imageUrl && (
+        <button
+          type="button"
+          onClick={() => onPreviewImage(item.imageUrl!, item.name)}
+          className="w-11 h-11 rounded-xl overflow-hidden border border-white/15 shrink-0 cursor-pointer hover:opacity-90 transition-opacity"
+          title={lang === 'en' ? 'View attached image' : 'ดูรูปแนบ'}
+        >
+          <img src={item.imageUrl} alt={item.name} className="w-full h-full object-cover" />
+        </button>
+      )}
+
+      {/* Main Content */}
+      <div className="min-w-0 flex-1">
+        <div className="flex items-baseline gap-2 flex-wrap">
+          <span
+            className={`text-sm sm:text-[15px] font-medium truncate ${
+              isPaid ? 'line-through text-white/40' : 'text-white'
+            }`}
+          >
+            {item.name}
+          </span>
+          {entry.isFinalMonth && !isPaid && (
+            <span className="text-xs font-medium text-emerald-300 whitespace-nowrap">
+              {lang === 'en' ? 'Final month' : 'งวดสุดท้าย'}
+            </span>
+          )}
+        </div>
+
+        <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-white/55">
+          <span>{getCategoryLabel(item.category, lang)}</span>
+          {linkedCard && (
+            <>
+              <span aria-hidden="true" className="text-white/25">·</span>
+              <span className="inline-flex items-center gap-1 text-white/75">
+                <CreditCard className="w-3 h-3" aria-hidden="true" />
+                {linkedCard.name}
+              </span>
+            </>
+          )}
+          {item.dueDay && (
+            <>
+              <span aria-hidden="true" className="text-white/25">·</span>
+              <span className="tabular-nums">
+                {lang === 'en' ? `Day ${item.dueDay}` : `ทุกวันที่ ${item.dueDay}`}
+              </span>
+            </>
+          )}
+          {item.category === 'installment' && entry.currentInstallment && entry.totalInstallments && (
+            <>
+              <span aria-hidden="true" className="text-white/25">·</span>
+              <span className="tabular-nums text-white/85 font-medium">
+                {lang === 'en'
+                  ? `${entry.currentInstallment}/${entry.totalInstallments}`
+                  : `งวด ${entry.currentInstallment}/${entry.totalInstallments}`}
+              </span>
+              {item.interestType && item.interestType !== 'zero' && (
+                <>
+                  <span aria-hidden="true" className="text-white/25">·</span>
+                  <span className="text-amber-200/85">
+                    {getInterestLabel(item.interestType, lang)} {item.interestRate ?? 0}%
+                  </span>
+                </>
+              )}
+              <span aria-hidden="true" className="text-white/25">·</span>
+              <span className="tabular-nums">
+                {lang === 'en' ? 'Left' : 'คงเหลือ'} {formatTHB(entry.remainingBalance ?? 0)}
+              </span>
+              {entry.endMonth && (
+                <>
+                  <span aria-hidden="true" className="text-white/25">·</span>
+                  <span>
+                    {lang === 'en' ? 'Ends' : 'หมด'} {formatThaiMonthShort(entry.endMonth, lang)}
+                  </span>
+                </>
+              )}
+            </>
+          )}
+          {item.note && (
+            <>
+              <span aria-hidden="true" className="text-white/25">·</span>
+              <span className="truncate max-w-[160px]">{item.note}</span>
+            </>
+          )}
+        </div>
+
+        {item.category === 'installment' && entry.totalInstallments && (
+          <div className="mt-2.5 flex items-center gap-2.5 max-w-[260px]">
+            <div className="h-1.5 flex-1 bg-white/10 rounded-full overflow-hidden">
+              <div
+                style={{ width: `${progressPct}%` }}
+                className={`h-full rounded-full transition-all duration-200 ${
+                  progressPct >= 100 ? 'bg-emerald-400' : 'bg-[#FAF8EC]'
+                }`}
+              />
+            </div>
+            <span className="font-mono tabular-nums text-[11px] text-white/50 shrink-0">
+              {Math.round(progressPct)}%
+            </span>
+          </div>
+        )}
+      </div>
+
+      {/* Amount, Toggle & Actions */}
+      <div className="flex items-center gap-3 sm:gap-4 shrink-0">
+        <div className="text-right">
+          <div
+            className={`font-mono tabular-nums text-sm sm:text-[15px] font-semibold ${
+              isPaid ? 'text-white/40' : 'text-white'
+            }`}
+          >
+            {formatTHB(item.amount)}
+          </div>
+          <div className={`text-[11px] ${isPaid ? 'text-emerald-300' : 'text-white/45'}`}>
+            {isPaid
+              ? lang === 'en'
+                ? 'Paid'
+                : 'จ่ายแล้ว'
+              : lang === 'en'
+              ? 'Unpaid'
+              : 'รอจ่าย'}
+          </div>
+        </div>
+
+        <button
+          type="button"
+          role="switch"
+          aria-checked={isPaid}
+          aria-label={item.name}
+          onClick={onTogglePaid}
+          className="p-0.5 rounded-full border border-white/15 bg-black/25 inline-flex items-center gap-0.5 cursor-pointer shrink-0"
+        >
+          <span
+            className={`w-6 h-6 rounded-full inline-flex items-center justify-center transition-colors ${
+              !isPaid ? 'bg-white/20 text-white' : 'text-white/30'
+            }`}
+          >
+            <X className="w-3 h-3" aria-hidden="true" />
+          </span>
+          <span
+            className={`w-6 h-6 rounded-full inline-flex items-center justify-center transition-colors ${
+              isPaid ? 'bg-[#FAF8EC] text-[#181816]' : 'text-white/30'
+            }`}
+          >
+            <Check className="w-3 h-3" strokeWidth={2.5} aria-hidden="true" />
+          </span>
+        </button>
+
+        <div className="flex items-center gap-0.5">
+          <button
+            type="button"
+            onClick={onEdit}
+            aria-label={`Edit ${item.name}`}
+            className="p-2 text-white/50 hover:text-white hover:bg-white/10 rounded-full transition-colors cursor-pointer"
+          >
+            <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            onClick={onDelete}
+            aria-label={`Delete ${item.name}`}
+            className="p-2 text-white/50 hover:text-rose-300 hover:bg-rose-500/15 rounded-full transition-colors cursor-pointer"
+          >
+            <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+    </li>
+  );
+}

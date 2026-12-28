@@ -1,0 +1,416 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Sukhumvit Set", "Anuphan", "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Sukhumvit Set", "Anuphan", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  body {
+    font-family: var(--font-sans);
+    background-color: #141311;
+    color: #ffffff;
+    letter-spacing: 0.005em;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+
+  input[type="number"]::-webkit-inner-spin-button,
+  input[type="number"]::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+
+  input[type="number"] {
+    -moz-appearance: textfield;
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Smoked Glass & Warm Ivory Spatial Surfaces */
+.glass-window {
+  background: linear-gradient(
+    145deg,
+    rgba(42, 40, 38, 0.78) 0%,
+    rgba(28, 27, 25, 0.84) 100%
+  );
+  backdrop-filter: blur(36px) saturate(130%);
+  -webkit-backdrop-filter: blur(36px) saturate(130%);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow:
+    0 32px 84px rgba(0, 0, 0, 0.58),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.glass-panel {
+  position: relative;
+  background: linear-gradient(
+    155deg,
+    rgba(255, 255, 255, 0.088) 0%,
+    rgba(255, 255, 255, 0.055) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.115);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.09),
+    0 12px 32px rgba(0, 0, 0, 0.18);
+  transition:
+    border-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.glass-panel:hover {
+  border-color: rgba(255, 255, 255, 0.17);
+}
+
+/* Pointer-tracking subtle specular highlight for fintech analytics panels */
+.fintech-spotlight {
+  --spot-x: 50%;
+  --spot-y: 0%;
+  --spot-opacity: 0;
+  overflow: hidden;
+}
+
+.fintech-spotlight::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  opacity: var(--spot-opacity);
+  background: radial-gradient(
+    420px circle at var(--spot-x) var(--spot-y),
+    rgba(250, 248, 236, 0.085),
+    transparent 68%
+  );
+  transition: opacity 220ms cubic-bezier(0.16, 1, 0.3, 1);
+  z-index: 0;
+}
+
+.fintech-spotlight > * {
+  position: relative;
+  z-index: 1;
+}
+
+.glass-subpanel {
+  background: rgba(16, 15, 14, 0.34);
+  border: 1px solid rgba(255, 255, 255, 0.075);
+  transition:
+    border-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.glass-subpanel:hover {
+  border-color: rgba(255, 255, 255, 0.14);
+  background: rgba(16, 15, 14, 0.42);
+}
+
+.ivory-card {
+  background: linear-gradient(155deg, #fcfaf0 0%, #f5f2e2 100%);
+  color: #181816;
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  box-shadow:
+    0 18px 40px rgba(0, 0, 0, 0.26),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  transition:
+    transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes panelEnter {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.994);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes chartLineReveal {
+  from {
+    stroke-dashoffset: 1000;
+    opacity: 0.4;
+  }
+  to {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}
+
+@keyframes barGrowY {
+  from {
+    transform: scaleY(0.12);
+    opacity: 0.45;
+  }
+  to {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+@keyframes pinShake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-8px);
+  }
+  40% {
+    transform: translateX(7px);
+  }
+  60% {
+    transform: translateX(-6px);
+  }
+  80% {
+    transform: translateX(4px);
+  }
+}
+
+@keyframes pinDotPop {
+  0% {
+    transform: scale(0.65);
+    opacity: 0.6;
+  }
+  55% {
+    transform: scale(1.28);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1.08);
+    opacity: 1;
+  }
+}
+
+@keyframes keyRipple {
+  0% {
+    transform: scale(0.76);
+    opacity: 0.42;
+  }
+  100% {
+    transform: scale(1.22);
+    opacity: 0;
+  }
+}
+
+@keyframes coverUnlockExit {
+  0% {
+    opacity: 1;
+    transform: scale(1);
+    filter: blur(0px);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.05);
+    filter: blur(8px);
+  }
+}
+
+@keyframes coverCardExit {
+  0% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-18px) scale(0.96);
+  }
+}
+
+@keyframes ejectCardOut {
+  0% {
+    opacity: 1;
+    transform: translateX(0) translateY(0) scale(1);
+  }
+  25% {
+    opacity: 1;
+    transform: translateX(-10px) translateY(0) scale(0.99);
+  }
+  50% {
+    opacity: 1;
+    transform: translateX(10px) translateY(0) scale(0.98);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(0) translateY(32px) scale(0.9);
+  }
+}
+
+@keyframes workspaceReveal {
+  0% {
+    opacity: 0;
+    transform: translateY(18px) scale(0.975);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes successRingPulse {
+  0% {
+    transform: scale(0.8);
+    opacity: 0.6;
+  }
+  100% {
+    transform: scale(1.55);
+    opacity: 0;
+  }
+}
+
+.animate-panel-enter {
+  animation: panelEnter 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-pin-shake {
+  animation: pinShake 260ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+.animate-pin-dot-pop {
+  animation: pinDotPop 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-key-ripple {
+  animation: keyRipple 260ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-cover-unlock-exit {
+  animation: coverUnlockExit 420ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-cover-card-exit {
+  animation: coverCardExit 360ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-eject-card-out {
+  animation: ejectCardOut 380ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+.animate-workspace-reveal {
+  animation: workspaceReveal 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-success-ring {
+  animation: successRingPulse 460ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-stagger-1 {
+  animation: panelEnter 240ms cubic-bezier(0.16, 1, 0.3, 1) 40ms both;
+}
+
+.animate-stagger-2 {
+  animation: panelEnter 260ms cubic-bezier(0.16, 1, 0.3, 1) 90ms both;
+}
+
+.animate-stagger-3 {
+  animation: panelEnter 280ms cubic-bezier(0.16, 1, 0.3, 1) 140ms both;
+}
+
+.animate-chart-line {
+  stroke-dasharray: 1000;
+  stroke-dashoffset: 0;
+  animation: chartLineReveal 650ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-bar-rise {
+  transform-origin: bottom center;
+  animation: barGrowY 340ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.card-lift {
+  transition:
+    transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.card-lift:hover {
+  transform: translateY(-2px);
+}
+
+.card-lift:active {
+  transform: translateY(0) scale(0.994);
+}
+
+.kpi-tile {
+  transition:
+    transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 180ms ease,
+    border-color 180ms ease;
+}
+
+.kpi-tile:hover {
+  transform: translateY(-1px);
+}
+
+/* One-click Privacy Mode: cleanly masks sensitive monetary figures without layout shift */
+.privacy-active .sensitive-value {
+  filter: blur(8px);
+  user-select: none;
+  pointer-events: none;
+  transition: filter 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Clean A4 Light-Paper Print / Save-as-PDF Stylesheet */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #181816 !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-modal-backdrop {
+    position: static !important;
+    inset: auto !important;
+    padding: 0 !important;
+    background: transparent !important;
+    backdrop-filter: none !important;
+    display: block !important;
+    overflow: visible !important;
+  }
+
+  .print-report-sheet {
+    max-width: none !important;
+    max-height: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+    overflow: visible !important;
+  }
+
+  .print-report-content {
+    padding: 0 !important;
+    overflow: visible !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+
+  .fintech-spotlight::before {
+    display: none;
+  }
+}

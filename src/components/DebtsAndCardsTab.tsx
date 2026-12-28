@@ -1,0 +1,1301 @@
+import { FormEvent, useMemo, useState } from 'react';
+import {
+  Banknote,
+  CreditCard,
+  Pencil,
+  Plus,
+  Trash2,
+  X,
+} from 'lucide-react';
+import {
+  AppLanguage,
+  CardNetwork,
+  CardTone,
+  CreditCardItem,
+  CreditCardType,
+  DailyExpenseItem,
+  DebtCategory,
+  DebtItem,
+  ExpensePreset,
+  IncomeItem,
+  MonthSummary,
+} from '../types/debt';
+import {
+  formatDateDisplay,
+  formatNumber,
+  formatTHB,
+  getCardNetworkLabel,
+  getCardTypeLabel,
+  getCreditCardUsage,
+  getTodayDateKey,
+  isIncomeActiveInMonth,
+} from '../utils/debtMath';
+import { t } from '../utils/i18n';
+import { DailyExpensePanel } from './DailyExpensePanel';
+import { DebtLedger, LedgerFilter } from './DebtLedger';
+import { ThaiDatePicker } from './ThaiDatePicker';
+
+export type DebtsSubTab = 'debts' | 'cards' | 'income' | 'expenses';
+
+interface DebtsAndCardsTabProps {
+  subTab: DebtsSubTab;
+  onSubTabChange: (next: DebtsSubTab) => void;
+  lang: AppLanguage;
+  activeMonth: string;
+  summary: MonthSummary;
+  items: DebtItem[];
+  creditCards: CreditCardItem[];
+  incomes: IncomeItem[];
+  expenses: DailyExpenseItem[];
+  expensePresets: ExpensePreset[];
+  livingExpense: number;
+  defaultExpenseDate?: string;
+  ledgerFilter: LedgerFilter;
+  onLedgerFilterChange: (next: LedgerFilter) => void;
+  onTogglePaid: (itemId: string) => void;
+  onEditItem: (item: DebtItem) => void;
+  onDeleteItem: (itemId: string) => void;
+  onOpenAddDebt: (defaultCategory?: DebtCategory, defaultCardId?: string) => void;
+  onOpenQuickExpenseForCard: (cardId: string) => void;
+  onSaveCard: (card: CreditCardItem) => void;
+  onDeleteCard: (cardId: string) => void;
+  onSaveIncome: (income: IncomeItem) => void;
+  onDeleteIncome: (incomeId: string) => void;
+  onSaveExpense: (expense: DailyExpenseItem) => void;
+  onDeleteExpense: (expenseId: string) => void;
+  onAddPreset: (preset: ExpensePreset) => void;
+  onDeletePreset: (presetId: string) => void;
+  onChangeLivingExpense: (val: number) => void;
+}
+
+const CARD_TYPES: CreditCardType[] = ['credit', 'cash', 'paylater', 'loan'];
+
+const CARD_NETWORKS: { value: CardNetwork; label: string }[] = [
+  { value: 'visa', label: 'VISA' },
+  { value: 'mastercard', label: 'Mastercard' },
+  { value: 'jcb', label: 'JCB' },
+  { value: 'unionpay', label: 'UnionPay' },
+  { value: 'other', label: 'อื่นๆ / Other' },
+];
+
+const DEFAULT_APR_BY_TYPE: Record<CreditCardType, string> = {
+  credit: '16',
+  cash: '25',
+  paylater: '15',
+  loan: '20',
+};
+
+const CARD_TONES: { value: CardTone; labelTh: string; labelEn: string; className: string }[] = [
+  {
+    value: 'charcoal',
+    labelTh: 'ดำถ่าน',
+    labelEn: 'Charcoal',
+    className: 'bg-gradient-to-br from-[#2C2A27] to-[#171614] text-white border border-white/15',
+  },
+  {
+    value: 'ivory',
+    labelTh: 'ครีมอ่อน',
+    labelEn: 'Warm Ivory',
+    className: 'ivory-card',
+  },
+  {
+    value: 'forest',
+    labelTh: 'เขียวเข้ม',
+    labelEn: 'Deep Forest',
+    className: 'bg-gradient-to-br from-[#1F342D] to-[#111D19] text-white border border-emerald-200/15',
+  },
+  {
+    value: 'slate',
+    labelTh: 'น้ำเงินหม่น',
+    labelEn: 'Slate',
+    className: 'bg-gradient-to-br from-[#253042] to-[#141A24] text-white border border-sky-200/15',
+  },
+];
+
+export function DebtsAndCardsTab({
+  subTab,
+  onSubTabChange,
+  lang,
+  activeMonth,
+  summary,
+  items,
+  creditCards,
+  incomes,
+  expenses,
+  expensePresets,
+  livingExpense,
+  defaultExpenseDate,
+  ledgerFilter,
+  onLedgerFilterChange,
+  onTogglePaid,
+  onEditItem,
+  onDeleteItem,
+  onOpenAddDebt,
+  onOpenQuickExpenseForCard,
+  onSaveCard,
+  onDeleteCard,
+  onSaveIncome,
+  onDeleteIncome,
+  onSaveExpense,
+  onDeleteExpense,
+  onAddPreset,
+  onDeletePreset,
+  onChangeLivingExpense,
+}: DebtsAndCardsTabProps) {
+  const isEn = lang === 'en';
+
+  // Credit Card Filter & Modal State
+  const [cardTypeFilter, setCardTypeFilter] = useState<'all' | CreditCardType>('all');
+  const [cardModalOpen, setCardModalOpen] = useState(false);
+  const [editingCard, setEditingCard] = useState<CreditCardItem | null>(null);
+  const [cardType, setCardType] = useState<CreditCardType>('credit');
+  const [cardName, setCardName] = useState('');
+  const [cardBank, setCardBank] = useState('');
+  const [cardNetwork, setCardNetwork] = useState<CardNetwork>('visa');
+  const [cardLast4, setCardLast4] = useState('');
+  const [cardLimitRaw, setCardLimitRaw] = useState('');
+  const [cardInitialUsedRaw, setCardInitialUsedRaw] = useState('');
+  const [cardAprRaw, setCardAprRaw] = useState('16');
+  const [cardStatementDate, setCardStatementDate] = useState<string | undefined>(undefined);
+  const [cardDueDate, setCardDueDate] = useState<string | undefined>(undefined);
+  const [cardTone, setCardTone] = useState<CardTone>('charcoal');
+  const [cardError, setCardError] = useState('');
+
+  // Income Modal State
+  const [incomeModalOpen, setIncomeModalOpen] = useState(false);
+  const [editingIncome, setEditingIncome] = useState<IncomeItem | null>(null);
+  const [incName, setIncName] = useState('');
+  const [incAmountRaw, setIncAmountRaw] = useState('');
+  const [incRecurring, setIncRecurring] = useState(true);
+  const [incDate, setIncDate] = useState<string | undefined>(undefined);
+  const [incNote, setIncNote] = useState('');
+  const [incError, setIncError] = useState('');
+
+  const openAddCard = () => {
+    setEditingCard(null);
+    setCardType('credit');
+    setCardName('');
+    setCardBank('');
+    setCardNetwork('visa');
+    setCardLast4('');
+    setCardLimitRaw('');
+    setCardInitialUsedRaw('');
+    setCardAprRaw(DEFAULT_APR_BY_TYPE.credit);
+    setCardStatementDate(`${activeMonth}-15`);
+    setCardDueDate(`${activeMonth}-28`);
+    setCardTone('charcoal');
+    setCardError('');
+    setCardModalOpen(true);
+  };
+
+  const openEditCard = (card: CreditCardItem) => {
+    setEditingCard(card);
+    setCardType(card.cardType ?? 'credit');
+    setCardName(card.name);
+    setCardBank(card.bank ?? '');
+    setCardNetwork(card.network ?? 'other');
+    setCardLast4(card.last4 ?? '');
+    setCardLimitRaw(String(card.creditLimit));
+    setCardInitialUsedRaw(
+      card.initialUsedBalance && card.initialUsedBalance > 0
+        ? String(card.initialUsedBalance)
+        : ''
+    );
+    setCardAprRaw(
+      card.apr !== undefined ? String(card.apr) : DEFAULT_APR_BY_TYPE[card.cardType ?? 'credit']
+    );
+    setCardStatementDate(`${activeMonth}-${String(card.statementDay).padStart(2, '0')}`);
+    setCardDueDate(`${activeMonth}-${String(card.dueDay).padStart(2, '0')}`);
+    setCardTone(card.tone);
+    setCardError('');
+    setCardModalOpen(true);
+  };
+
+  const handleCardTypeSelect = (nextType: CreditCardType) => {
+    setCardType(nextType);
+    if (!editingCard) {
+      setCardAprRaw(DEFAULT_APR_BY_TYPE[nextType]);
+      if (nextType === 'paylater' || nextType === 'loan') {
+        setCardNetwork('other');
+      } else if (cardNetwork === 'other') {
+        setCardNetwork('visa');
+      }
+    }
+  };
+
+  const handleCardSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    const limit = Math.max(0, Number(cardLimitRaw.replace(/,/g, '')) || 0);
+    const initialUsed = Math.max(0, Number(cardInitialUsedRaw.replace(/,/g, '')) || 0);
+    const aprVal = cardAprRaw.trim() === '' ? undefined : Math.max(0, Math.min(100, Number(cardAprRaw) || 0));
+
+    if (!cardName.trim()) {
+      setCardError(isEn ? 'Please enter card or credit line name.' : 'กรุณากรอกชื่อบัตรหรือวงเงิน');
+      return;
+    }
+    if (limit <= 0) {
+      setCardError(isEn ? 'Please enter credit limit.' : 'กรุณากรอกวงเงินบัตร');
+      return;
+    }
+
+    const statementDay = cardStatementDate ? Number(cardStatementDate.slice(8, 10)) || 15 : 15;
+    const dueDay = cardDueDate ? Number(cardDueDate.slice(8, 10)) || 28 : 28;
+    const cleanedLast4 = cardLast4.replace(/[^\d]/g, '').slice(-4);
+
+    const id =
+      editingCard?.id ??
+      (typeof crypto !== 'undefined' && 'randomUUID' in crypto
+        ? crypto.randomUUID()
+        : `card-${Date.now()}`);
+
+    onSaveCard({
+      id,
+      name: cardName.trim(),
+      bank: cardBank.trim() || undefined,
+      cardType,
+      network: cardNetwork,
+      last4: cleanedLast4 || undefined,
+      creditLimit: limit,
+      initialUsedBalance: initialUsed > 0 ? initialUsed : undefined,
+      apr: aprVal,
+      statementDay,
+      dueDay,
+      tone: cardTone,
+    });
+    setCardModalOpen(false);
+  };
+
+  const openAddIncome = () => {
+    setEditingIncome(null);
+    setIncName('');
+    setIncAmountRaw('');
+    setIncRecurring(true);
+    setIncDate(`${activeMonth}-${getTodayDateKey().slice(-2)}`);
+    setIncNote('');
+    setIncError('');
+    setIncomeModalOpen(true);
+  };
+
+  const openEditIncome = (inc: IncomeItem) => {
+    setEditingIncome(inc);
+    setIncName(inc.name);
+    setIncAmountRaw(String(inc.amount));
+    setIncRecurring(inc.recurring);
+    setIncDate(inc.receiveDate ?? `${inc.startMonth}-25`);
+    setIncNote(inc.note ?? '');
+    setIncError('');
+    setIncomeModalOpen(true);
+  };
+
+  const handleIncomeSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    const amount = Math.max(0, Number(incAmountRaw.replace(/,/g, '')) || 0);
+    if (!incName.trim()) {
+      setIncError(isEn ? 'Please enter income source name.' : 'กรุณากรอกชื่อแหล่งรายได้');
+      return;
+    }
+    if (amount <= 0) {
+      setIncError(isEn ? 'Amount must be greater than 0.' : 'กรุณากรอกจำนวนเงิน');
+      return;
+    }
+
+    const startMonth =
+      incDate && /^\d{4}-\d{2}-\d{2}$/.test(incDate) ? incDate.slice(0, 7) : activeMonth;
+    const id =
+      editingIncome?.id ??
+      (typeof crypto !== 'undefined' && 'randomUUID' in crypto
+        ? crypto.randomUUID()
+        : `inc-${Date.now()}`);
+
+    onSaveIncome({
+      id,
+      name: incName.trim(),
+      amount,
+      recurring: incRecurring,
+      startMonth,
+      receiveDate: incDate,
+      note: incNote.trim() || undefined,
+    });
+    setIncomeModalOpen(false);
+  };
+
+  const activeIncomes = incomes.filter((inc) => isIncomeActiveInMonth(inc, activeMonth));
+  const monthExpenseCount = useMemo(
+    () => expenses.filter((e) => e.date.startsWith(activeMonth)).length,
+    [expenses, activeMonth]
+  );
+
+  const filteredCards = useMemo(() => {
+    if (cardTypeFilter === 'all') return creditCards;
+    return creditCards.filter((c) => (c.cardType ?? 'credit') === cardTypeFilter);
+  }, [creditCards, cardTypeFilter]);
+
+  const cardWalletSummary = useMemo(() => {
+    let totalLimit = 0;
+    let totalUsed = 0;
+    let totalThisMonthDue = 0;
+    for (const card of creditCards) {
+      const usage = getCreditCardUsage(card, items, activeMonth, expenses);
+      totalLimit += card.creditLimit;
+      totalUsed += usage.usedCredit;
+      totalThisMonthDue += usage.thisMonthDue;
+    }
+    const totalAvailable = Math.max(0, totalLimit - totalUsed);
+    const utilizationPct = totalLimit > 0 ? Math.min(100, (totalUsed / totalLimit) * 100) : 0;
+    return { totalLimit, totalUsed, totalAvailable, totalThisMonthDue, utilizationPct };
+  }, [creditCards, items, expenses, activeMonth]);
+
+  return (
+    <div className="space-y-5 animate-panel-enter">
+      {/* Sub-tab Switcher Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-full bg-white/[0.08] border border-white/10">
+          {(
+            [
+              { id: 'debts', label: t(lang, 'subDebts'), count: summary.entries.length },
+              { id: 'cards', label: t(lang, 'subCards'), count: creditCards.length },
+              { id: 'income', label: t(lang, 'subIncome'), count: activeIncomes.length },
+              {
+                id: 'expenses',
+                label: isEn ? 'Daily Spend' : 'รายจ่ายประจำวัน',
+                count: monthExpenseCount,
+              },
+            ] as const
+          ).map((tab) => {
+            const active = subTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => onSubTabChange(tab.id)}
+                className={`px-4 py-1.5 text-xs font-medium rounded-full transition-colors whitespace-nowrap cursor-pointer inline-flex items-center gap-1.5 ${
+                  active
+                    ? 'bg-[#FAF8EC] text-[#181816]'
+                    : 'text-white/75 hover:text-white'
+                }`}
+              >
+                <span>{tab.label}</span>
+                <span
+                  className={`font-mono tabular-nums text-[11px] ${
+                    active ? 'text-[#57564F]' : 'text-white/45'
+                  }`}
+                >
+                  {tab.count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        {subTab === 'cards' && (
+          <button
+            type="button"
+            onClick={openAddCard}
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium bg-[#FAF8EC] text-[#181816] hover:bg-white rounded-full transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+            {isEn ? 'Add Card / Credit Line' : 'เพิ่มบัตรเครดิต / วงเงิน'}
+          </button>
+        )}
+
+        {subTab === 'income' && (
+          <button
+            type="button"
+            onClick={openAddIncome}
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium bg-[#FAF8EC] text-[#181816] hover:bg-white rounded-full transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+            {isEn ? 'Add Income' : 'เพิ่มแหล่งรายได้'}
+          </button>
+        )}
+      </div>
+
+      {/* Sub-Tab 1: Debt Ledger */}
+      {subTab === 'debts' && (
+        <DebtLedger
+          summary={summary}
+          lang={lang}
+          creditCards={creditCards}
+          filter={ledgerFilter}
+          onFilterChange={onLedgerFilterChange}
+          onTogglePaid={onTogglePaid}
+          onEditItem={onEditItem}
+          onDeleteItem={onDeleteItem}
+          onOpenAdd={(cat) => onOpenAddDebt(cat)}
+        />
+      )}
+
+      {/* Sub-Tab 4: Daily Expenses & Living Budget */}
+      {subTab === 'expenses' && (
+        <DailyExpensePanel
+          lang={lang}
+          activeMonth={activeMonth}
+          livingExpense={livingExpense}
+          expenses={expenses}
+          creditCards={creditCards}
+          expensePresets={expensePresets}
+          defaultDate={defaultExpenseDate}
+          onSaveExpense={onSaveExpense}
+          onDeleteExpense={onDeleteExpense}
+          onAddPreset={onAddPreset}
+          onDeletePreset={onDeletePreset}
+          onUpdateLivingBudget={onChangeLivingExpense}
+        />
+      )}
+
+      {/* Sub-Tab 2: Credit Cards & Credit Lines Wallet */}
+      {subTab === 'cards' && (
+        <div className="space-y-5">
+          {creditCards.length === 0 ? (
+            <section className="glass-panel rounded-[28px] p-12 text-center space-y-4">
+              <div className="w-12 h-12 rounded-full bg-[#FAF8EC]/15 text-[#FAF8EC] mx-auto flex items-center justify-center">
+                <CreditCard className="w-5 h-5" aria-hidden="true" />
+              </div>
+              <p className="text-base font-medium text-white">
+                {isEn ? 'No credit cards or credit lines added yet' : 'ยังไม่มีบัตรเครดิตหรือวงเงินที่บันทึกไว้'}
+              </p>
+              <p className="text-xs sm:text-sm text-white/60 max-w-md mx-auto leading-relaxed">
+                {isEn
+                  ? 'Add credit cards, cash cards, or PayLater lines to track credit limits, current debt balances, APR, and monthly billing cycles.'
+                  : 'เพิ่มบัตรเครดิต บัตรกดเงินสด หรือวงเงินผ่อน เพื่อระบุประเภทบัตร วงเงินรวม ยอดหนี้คงค้าง วันตัดรอบ และยอดจ่ายแยกตามแต่ละใบ'}
+              </p>
+              <button
+                type="button"
+                onClick={openAddCard}
+                className="inline-flex items-center gap-1.5 px-5 py-2.5 text-sm font-medium bg-[#FAF8EC] text-[#181816] hover:bg-white rounded-full transition-colors cursor-pointer"
+              >
+                <Plus className="w-4 h-4" aria-hidden="true" />
+                {isEn ? 'Add First Card' : 'เพิ่มบัตรใบแรก'}
+              </button>
+            </section>
+          ) : (
+            <>
+              {/* Credit Wallet Summary Strip */}
+              <section className="glass-panel rounded-[26px] p-5 sm:p-6 space-y-4">
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                  <div>
+                    <div className="text-xs text-white/55">
+                      {isEn ? 'Total Credit Limit' : 'วงเงินรวมทุกบัตร'}
+                    </div>
+                    <div className="mt-1 font-mono tabular-nums text-xl sm:text-2xl font-semibold text-white">
+                      {formatTHB(cardWalletSummary.totalLimit)}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-xs text-white/55">
+                      {isEn ? 'Total Balance Used' : 'ยอดหนี้ / ใช้ไปรวม'}
+                    </div>
+                    <div className="mt-1 font-mono tabular-nums text-xl sm:text-2xl font-semibold text-amber-300">
+                      {formatTHB(cardWalletSummary.totalUsed)}
+                      <span className="ml-1.5 text-xs font-normal text-white/55">
+                        ({Math.round(cardWalletSummary.utilizationPct)}%)
+                      </span>
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-xs text-white/55">
+                      {isEn ? 'Total Available' : 'วงเงินคงเหลือรวม'}
+                    </div>
+                    <div className="mt-1 font-mono tabular-nums text-xl sm:text-2xl font-semibold text-emerald-300">
+                      {formatTHB(cardWalletSummary.totalAvailable)}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-xs text-white/55">
+                      {isEn ? 'Card Bills This Month' : 'บิลบัตรรวมเดือนนี้'}
+                    </div>
+                    <div className="mt-1 font-mono tabular-nums text-xl sm:text-2xl font-semibold text-[#FAF8EC]">
+                      {formatTHB(cardWalletSummary.totalThisMonthDue)}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Card Type Filter Bar */}
+                <div className="pt-3 border-t border-white/10 flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setCardTypeFilter('all')}
+                    className={`px-3 py-1.5 text-xs font-medium rounded-full transition-colors cursor-pointer ${
+                      cardTypeFilter === 'all'
+                        ? 'bg-[#FAF8EC] text-[#181816]'
+                        : 'bg-white/[0.06] text-white/70 hover:text-white border border-white/10'
+                    }`}
+                  >
+                    {t(lang, 'all')} ({creditCards.length})
+                  </button>
+                  {CARD_TYPES.map((type) => {
+                    const count = creditCards.filter(
+                      (c) => (c.cardType ?? 'credit') === type
+                    ).length;
+                    if (count === 0) return null;
+                    const active = cardTypeFilter === type;
+                    return (
+                      <button
+                        key={type}
+                        type="button"
+                        onClick={() => setCardTypeFilter(type)}
+                        className={`px-3 py-1.5 text-xs font-medium rounded-full transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-[#FAF8EC] text-[#181816]'
+                            : 'bg-white/[0.06] text-white/70 hover:text-white border border-white/10'
+                        }`}
+                      >
+                        {getCardTypeLabel(type, lang)} ({count})
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+
+              {/* Cards Grid */}
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                {filteredCards.map((card) => {
+                  const usage = getCreditCardUsage(card, items, activeMonth, expenses);
+                  const toneObj =
+                    CARD_TONES.find((ct) => ct.value === card.tone) ?? CARD_TONES[0];
+                  const isIvory = card.tone === 'ivory';
+                  const typeLabel = getCardTypeLabel(card.cardType ?? 'credit', lang);
+                  const networkLabel = getCardNetworkLabel(card.network);
+
+                  return (
+                    <article
+                      key={card.id}
+                      className={`rounded-[26px] p-6 flex flex-col justify-between gap-5 card-lift ${toneObj.className}`}
+                    >
+                      <div className="space-y-2">
+                        {/* Quiet Metadata Header: Type · Network · Last 4 */}
+                        <div className="flex items-center justify-between gap-2">
+                          <div
+                            className={`text-[11px] font-medium flex items-center gap-1.5 flex-wrap ${
+                              isIvory ? 'text-[#57564F]' : 'text-white/60'
+                            }`}
+                          >
+                            <span>{typeLabel}</span>
+                            {networkLabel && (
+                              <>
+                                <span aria-hidden="true">·</span>
+                                <span className="font-mono font-semibold">{networkLabel}</span>
+                              </>
+                            )}
+                            {card.last4 && (
+                              <>
+                                <span aria-hidden="true">·</span>
+                                <span className="font-mono">•••• {card.last4}</span>
+                              </>
+                            )}
+                          </div>
+
+                          <div className="flex items-center gap-0.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => openEditCard(card)}
+                              aria-label={`Edit ${card.name}`}
+                              className={`p-1.5 rounded-full transition-colors cursor-pointer ${
+                                isIvory
+                                  ? 'text-[#57564F] hover:text-[#181816] hover:bg-[#181816]/10'
+                                  : 'text-white/55 hover:text-white hover:bg-white/10'
+                              }`}
+                            >
+                              <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onDeleteCard(card.id)}
+                              aria-label={`Delete ${card.name}`}
+                              className={`p-1.5 rounded-full transition-colors cursor-pointer ${
+                                isIvory
+                                  ? 'text-[#57564F] hover:text-rose-700 hover:bg-rose-500/10'
+                                  : 'text-white/55 hover:text-rose-300 hover:bg-rose-500/15'
+                              }`}
+                            >
+                              <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                            </button>
+                          </div>
+                        </div>
+
+                        <div>
+                          <div className="text-base font-semibold truncate">{card.name}</div>
+                          <div
+                            className={`text-xs mt-0.5 flex items-center gap-1.5 flex-wrap ${
+                              isIvory ? 'text-[#57564F]' : 'text-white/60'
+                            }`}
+                          >
+                            {card.bank && <span>{card.bank}</span>}
+                            {card.bank && <span aria-hidden="true">·</span>}
+                            <span>
+                              {isEn
+                                ? `Cycle ${formatDateDisplay(usage.cycleWindow.periodStart, lang)} – ${formatDateDisplay(usage.cycleWindow.periodEnd, lang)} · Due ${card.dueDay}`
+                                : `รอบบิล ${formatDateDisplay(usage.cycleWindow.periodStart, lang)} – ${formatDateDisplay(usage.cycleWindow.periodEnd, lang)} · จ่าย ${card.dueDay}`}
+                            </span>
+                            {card.apr !== undefined && (
+                              <>
+                                <span aria-hidden="true">·</span>
+                                <span className="font-mono tabular-nums">
+                                  APR {card.apr}%
+                                </span>
+                              </>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div>
+                        <div
+                          className={`text-[11px] ${
+                            isIvory ? 'text-[#57564F]' : 'text-white/55'
+                          }`}
+                        >
+                          {isEn ? 'Available Credit' : 'วงเงินคงเหลือ'}
+                        </div>
+                        <div className="mt-0.5 font-mono tabular-nums text-3xl font-semibold leading-none">
+                          {formatNumber(usage.availableCredit)}
+                          <sup className="text-xs font-normal opacity-70 ml-0.5">฿</sup>
+                        </div>
+
+                        <div className="mt-4 space-y-1.5">
+                          <div className="flex items-center justify-between text-[11px] tabular-nums">
+                            <span className={isIvory ? 'text-[#57564F]' : 'text-white/60'}>
+                              {isEn ? 'Used' : 'ใช้ไป'} {formatTHB(usage.usedCredit)} /{' '}
+                              {formatTHB(card.creditLimit)}
+                            </span>
+                            <span className="font-mono font-medium">
+                              {Math.round(usage.utilizationPct)}%
+                            </span>
+                          </div>
+                          <div
+                            className={`h-1.5 w-full rounded-full overflow-hidden ${
+                              isIvory ? 'bg-[#181816]/12' : 'bg-white/15'
+                            }`}
+                          >
+                            <div
+                              style={{ width: `${usage.utilizationPct}%` }}
+                              className={`h-full rounded-full transition-all duration-300 ${
+                                usage.utilizationPct >= 80
+                                  ? 'bg-rose-400'
+                                  : isIvory
+                                  ? 'bg-[#181816]'
+                                  : 'bg-[#FAF8EC]'
+                              }`}
+                            />
+                          </div>
+
+                          {(usage.initialUsed > 0 ||
+                            usage.linkedUsedCredit > 0 ||
+                            usage.cycleExpenseTotal > 0 ||
+                            usage.openCycleExpenseTotal > 0) && (
+                            <div
+                              className={`text-[10px] font-mono tabular-nums flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 pt-0.5 ${
+                                isIvory ? 'text-[#57564F]' : 'text-white/50'
+                              }`}
+                            >
+                              {usage.initialUsed > 0 && (
+                                <span>
+                                  {isEn ? 'Balance:' : 'ยอดค้าง:'} {formatTHB(usage.initialUsed)}
+                                </span>
+                              )}
+                              {usage.linkedUsedCredit > 0 && (
+                                <span>
+                                  {isEn ? 'Linked:' : 'ผ่อนที่ผูก:'}{' '}
+                                  {formatTHB(usage.linkedUsedCredit)}
+                                </span>
+                              )}
+                              {usage.cycleExpenseTotal > 0 && (
+                                <span>
+                                  {isEn ? 'Cycle swipes:' : 'รูดรอบบิลนี้:'}{' '}
+                                  {formatTHB(usage.cycleExpenseTotal)}
+                                </span>
+                              )}
+                              {usage.openCycleExpenseTotal > 0 && (
+                                <span>
+                                  {isEn ? 'Next cycle:' : 'รูดรอบถัดไป:'}{' '}
+                                  {formatTHB(usage.openCycleExpenseTotal)}
+                                </span>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      <div
+                        className={`pt-4 border-t flex flex-wrap items-center justify-between gap-2 text-xs ${
+                          isIvory ? 'border-[#181816]/12' : 'border-white/10'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <span className={isIvory ? 'text-[#57564F]' : 'text-white/60'}>
+                            {isEn ? 'Due this mo' : 'จ่ายเดือนนี้'} (
+                            {usage.activeCount + usage.cycleExpenses.length}):{' '}
+                          </span>
+                          <span className="font-mono tabular-nums font-semibold">
+                            {formatTHB(usage.thisMonthDue)}
+                          </span>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => onOpenQuickExpenseForCard(card.id)}
+                            className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded-full transition-colors cursor-pointer shrink-0 whitespace-nowrap ${
+                              isIvory
+                                ? 'bg-[#181816]/10 text-[#181816] hover:bg-[#181816]/18'
+                                : 'bg-white/10 text-white hover:bg-white/18'
+                            }`}
+                          >
+                            <Plus className="w-3 h-3" aria-hidden="true" />
+                            {isEn ? 'Swipe' : 'รูดบัตร'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onOpenAddDebt('installment', card.id)}
+                            className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded-full transition-colors cursor-pointer shrink-0 whitespace-nowrap ${
+                              isIvory
+                                ? 'bg-[#181816] text-[#FAF8EC] hover:bg-[#2B2A27]'
+                                : 'bg-[#FAF8EC] text-[#181816] hover:bg-white'
+                            }`}
+                          >
+                            <Plus className="w-3 h-3" aria-hidden="true" />
+                            {isEn ? 'Debt' : 'เพิ่มผ่อน'}
+                          </button>
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
+      {/* Sub-Tab 3: Multi-Income Ledger */}
+      {subTab === 'income' && (
+        <section className="glass-panel rounded-[28px] overflow-hidden">
+          <div className="px-6 py-5 border-b border-white/10 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-semibold text-white">
+                {isEn ? 'Income Sources' : 'แหล่งรายได้'}
+              </h2>
+              <p className="text-xs text-white/60 mt-0.5">
+                {isEn
+                  ? 'Track salary, freelance, or one-off bonuses — total updates Headroom automatically.'
+                  : 'บันทึกเงินเดือนประจำ รายได้เสริม หรือโบนัส ระบบจะรวมเป็นรายได้ของแต่ละเดือนให้อัตโนมัติ'}
+              </p>
+            </div>
+            <div className="text-right">
+              <div className="text-[11px] text-white/55">
+                {isEn ? 'Total this month' : 'รวมรายได้เดือนนี้'}
+              </div>
+              <div className="font-mono tabular-nums text-xl font-semibold text-[#FAF8EC]">
+                {formatTHB(summary.totalIncome)}
+              </div>
+            </div>
+          </div>
+
+          {incomes.length === 0 ? (
+            <div className="px-6 py-12 text-center space-y-3">
+              <Banknote className="w-7 h-7 text-[#FAF8EC]/70 mx-auto" aria-hidden="true" />
+              <p className="text-sm text-white/70">
+                {isEn ? 'No income entries yet' : 'ยังไม่มีรายการรายได้'}
+              </p>
+              <button
+                type="button"
+                onClick={openAddIncome}
+                className="inline-flex items-center gap-1.5 px-5 py-2.5 text-xs font-medium bg-[#FAF8EC] text-[#181816] hover:bg-white rounded-full cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                {isEn ? 'Add First Income' : 'เพิ่มรายได้แรก'}
+              </button>
+            </div>
+          ) : (
+            <ul className="divide-y divide-white/[0.08]">
+              {incomes.map((inc) => {
+                const activeNow = isIncomeActiveInMonth(inc, activeMonth);
+                return (
+                  <li
+                    key={inc.id}
+                    className="px-6 py-4 flex items-center justify-between gap-4 hover:bg-white/[0.04] transition-colors"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={`text-sm font-medium truncate ${
+                            activeNow ? 'text-white' : 'text-white/45'
+                          }`}
+                        >
+                          {inc.name}
+                        </span>
+                        {!activeNow && (
+                          <span className="text-[11px] text-white/40">
+                            ({isEn ? 'Not in this month' : 'ไม่อยู่ในเดือนนี้'})
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-xs text-white/55 mt-0.5 flex flex-wrap items-center gap-x-2">
+                        <span>
+                          {inc.recurring
+                            ? isEn
+                              ? 'Recurring monthly'
+                              : 'ประจำทุกเดือน'
+                            : isEn
+                            ? 'One-off income'
+                            : 'รายได้เฉพาะเดือนนี้'}
+                        </span>
+                        {inc.receiveDate && (
+                          <>
+                            <span aria-hidden="true" className="text-white/25">
+                              ·
+                            </span>
+                            <span>{formatDateDisplay(inc.receiveDate, lang)}</span>
+                          </>
+                        )}
+                        {inc.note && (
+                          <>
+                            <span aria-hidden="true" className="text-white/25">
+                              ·
+                            </span>
+                            <span className="truncate max-w-[180px]">{inc.note}</span>
+                          </>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-3 shrink-0">
+                      <span className="font-mono tabular-nums text-base font-semibold text-emerald-300">
+                        +{formatTHB(inc.amount)}
+                      </span>
+                      <div className="flex items-center gap-0.5">
+                        <button
+                          type="button"
+                          onClick={() => openEditIncome(inc)}
+                          aria-label={`Edit ${inc.name}`}
+                          className="p-2 text-white/50 hover:text-white hover:bg-white/10 rounded-full cursor-pointer"
+                        >
+                          <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onDeleteIncome(inc.id)}
+                          aria-label={`Delete ${inc.name}`}
+                          className="p-2 text-white/50 hover:text-rose-300 hover:bg-rose-500/15 rounded-full cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                        </button>
+                      </div>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+      )}
+
+      {/* Add / Edit Credit Card Modal */}
+      {cardModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm overflow-y-auto"
+          onClick={() => setCardModalOpen(false)}
+          role="dialog"
+          aria-modal="true"
+        >
+          <div
+            className="w-full max-w-lg glass-window rounded-[28px] overflow-hidden text-white animate-panel-enter my-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-6 py-4 flex items-center justify-between border-b border-white/10">
+              <h2 className="text-base font-semibold">
+                {editingCard
+                  ? isEn
+                    ? 'Edit Credit Card / Line'
+                    : 'แก้ไขบัตรเครดิต / วงเงิน'
+                  : isEn
+                  ? 'Add Credit Card / Line'
+                  : 'เพิ่มบัตรเครดิต / วงเงิน'}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setCardModalOpen(false)}
+                className="w-8 h-8 rounded-full text-white/60 hover:text-white hover:bg-white/10 inline-flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            <form onSubmit={handleCardSubmit} className="p-6 space-y-4 max-h-[82vh] overflow-y-auto">
+              {/* Card / Account Type Selector */}
+              <div>
+                <span className="block text-xs text-white/70 mb-1.5">
+                  {isEn ? 'Account Type' : 'ประเภทบัตร / วงเงิน'}
+                </span>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                  {CARD_TYPES.map((type) => {
+                    const active = cardType === type;
+                    return (
+                      <button
+                        key={type}
+                        type="button"
+                        onClick={() => handleCardTypeSelect(type)}
+                        className={`px-2.5 py-2 text-xs font-medium rounded-xl border transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-[#FAF8EC] text-[#181816] border-[#FAF8EC]'
+                            : 'bg-white/[0.06] text-white/75 border-white/15 hover:bg-white/[0.12]'
+                        }`}
+                      >
+                        {getCardTypeLabel(type, lang)}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <label className="block">
+                  <span className="block text-xs text-white/70 mb-1.5">
+                    {isEn ? 'Card / Line Name' : 'ชื่อบัตร / วงเงิน'}
+                  </span>
+                  <input
+                    type="text"
+                    value={cardName}
+                    onChange={(e) => {
+                      setCardName(e.target.value);
+                      if (cardError) setCardError('');
+                    }}
+                    placeholder={
+                      cardType === 'cash'
+                        ? 'เช่น K-Express Cash, Umay+'
+                        : cardType === 'paylater'
+                        ? 'เช่น SPayLater, Line BK'
+                        : 'เช่น KBank Platinum, SCB Up2Me'
+                    }
+                    autoFocus
+                    className="w-full px-3.5 py-2.5 text-sm text-white placeholder:text-white/35 bg-black/30 border border-white/15 rounded-2xl focus:outline-none focus:border-[#FAF8EC]/60"
+                  />
+                </label>
+
+                <label className="block">
+                  <span className="block text-xs text-white/70 mb-1.5">
+                    {isEn ? 'Bank / Provider (Optional)' : 'ธนาคาร / ผู้ให้บริการ'}
+                  </span>
+                  <input
+                    type="text"
+                    value={cardBank}
+                    onChange={(e) => setCardBank(e.target.value)}
+                    placeholder="เช่น กสิกรไทย, SCB, KTC"
+                    className="w-full px-3.5 py-2.5 text-sm text-white placeholder:text-white/35 bg-black/30 border border-white/15 rounded-2xl focus:outline-none focus:border-[#FAF8EC]/60"
+                  />
+                </label>
+              </div>
+
+              {/* Credit Limit + Current / Existing Balance */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <label className="block">
+                  <span className="block text-xs text-white/70 mb-1.5">
+                    {isEn ? 'Total Credit Limit (THB)' : 'วงเงินทั้งหมด (บาท)'}
+                  </span>
+                  <div className="relative">
+                    <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-mono text-white/45 pointer-events-none">
+                      ฿
+                    </span>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={cardLimitRaw ? Number(cardLimitRaw).toLocaleString('th-TH') : ''}
+                      onChange={(e) => {
+                        setCardLimitRaw(e.target.value.replace(/[^\d]/g, ''));
+                        if (cardError) setCardError('');
+                      }}
+                      placeholder="100,000"
+                      className="w-full pl-8 pr-3.5 py-2.5 text-sm font-mono tabular-nums text-white placeholder:text-white/35 bg-black/30 border border-white/15 rounded-2xl focus:outline-none focus:border-[#FAF8EC]/60"
+                    />
+                  </div>
+                </label>
+
+                <label className="block">
+                  <span className="block text-xs text-white/70 mb-1.5">
+                    {isEn ? 'Current Used Debt (Optional)' : 'ยอดหนี้ที่ใช้ไปปัจจุบัน (บาท)'}
+                  </span>
+                  <div className="relative">
+                    <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-mono text-white/45 pointer-events-none">
+                      ฿
+                    </span>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={
+                        cardInitialUsedRaw
+                          ? Number(cardInitialUsedRaw).toLocaleString('th-TH')
+                          : ''
+                      }
+                      onChange={(e) =>
+                        setCardInitialUsedRaw(e.target.value.replace(/[^\d]/g, ''))
+                      }
+                      placeholder="0"
+                      className="w-full pl-8 pr-3.5 py-2.5 text-sm font-mono tabular-nums text-white placeholder:text-white/35 bg-black/30 border border-white/15 rounded-2xl focus:outline-none focus:border-[#FAF8EC]/60"
+                    />
+                  </div>
+                </label>
+              </div>
+
+              {/* Network · Last 4 Digits · APR */}
+              <div className="grid grid-cols-3 gap-3">
+                <label className="block">
+                  <span className="block text-xs text-white/70 mb-1.5">
+                    {isEn ? 'Network' : 'เครือข่าย'}
+                  </span>
+                  <select
+                    value={cardNetwork}
+                    onChange={(e) => setCardNetwork(e.target.value as CardNetwork)}
+                    className="w-full px-3 py-2.5 text-sm text-white bg-black/40 border border-white/15 rounded-2xl focus:outline-none focus:border-[#FAF8EC]/60 cursor-pointer"
+                  >
+                    {CARD_NETWORKS.map((net) => (
+                      <option key={net.value} value={net.value} className="bg-[#1C1B19] text-white">
+                        {net.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label className="block">
+                  <span className="block text-xs text-white/70 mb-1.5">
+                    {isEn ? 'Last 4 Digits' : 'เลขท้าย 4 ตัว'}
+                  </span>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={4}
+                    value={cardLast4}
+                    onChange={(e) => setCardLast4(e.target.value.replace(/[^\d]/g, '').slice(0, 4))}
+                    placeholder="4821"
+                    className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums text-white placeholder:text-white/35 bg-black/30 border border-white/15 rounded-2xl focus:outline-none focus:border-[#FAF8EC]/60"
+                  />
+                </label>
+
+                <label className="block">
+                  <span className="block text-xs text-white/70 mb-1.5">
+                    {isEn ? 'APR (%/yr)' : 'ดอกเบี้ย (%/ปี)'}
+                  </span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={100}
+                    step={0.1}
+                    value={cardAprRaw}
+                    onChange={(e) => setCardAprRaw(e.target.value)}
+                    placeholder="16"
+                    className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums text-white placeholder:text-white/35 bg-black/30 border border-white/15 rounded-2xl focus:outline-none focus:border-[#FAF8EC]/60"
+                  />
+                </label>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <span className="block text-xs text-white/70 mb-1.5">
+                    {isEn ? 'Statement Date' : 'วันสรุปยอด (ปฏิทิน)'}
+                  </span>
+                  <ThaiDatePicker
+                    value={cardStatementDate}
+                    onChange={setCardStatementDate}
+                    lang={lang}
+                    allowClear={false}
+                  />
+                </div>
+                <div>
+                  <span className="block text-xs text-white/70 mb-1.5">
+                    {isEn ? 'Payment Due Date' : 'วันครบกำหนดจ่าย'}
+                  </span>
+                  <ThaiDatePicker
+                    value={cardDueDate}
+                    onChange={setCardDueDate}
+                    lang={lang}
+                    allowClear={false}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <span className="block text-xs text-white/70 mb-1.5">
+                  {isEn ? 'Card Tone' : 'โทนสีหน้าบัตร'}
+                </span>
+                <div className="grid grid-cols-4 gap-2">
+                  {CARD_TONES.map((tone) => (
+                    <button
+                      key={tone.value}
+                      type="button"
+                      onClick={() => setCardTone(tone.value)}
+                      className={`px-2 py-2 text-xs rounded-xl border transition-colors cursor-pointer ${
+                        cardTone === tone.value
+                          ? 'bg-[#FAF8EC] text-[#181816] border-[#FAF8EC] font-medium'
+                          : 'bg-white/[0.06] text-white/75 border-white/15 hover:bg-white/[0.12]'
+                      }`}
+                    >
+                      {isEn ? tone.labelEn : tone.labelTh}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {cardError && <p className="text-xs text-rose-300 font-medium">{cardError}</p>}
+
+              <div className="pt-2 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setCardModalOpen(false)}
+                  className="px-4 py-2.5 text-sm font-medium text-white/70 hover:text-white hover:bg-white/10 rounded-full cursor-pointer"
+                >
+                  {isEn ? 'Cancel' : 'ยกเลิก'}
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2.5 text-sm font-medium text-[#181816] bg-[#FAF8EC] rounded-full hover:bg-white cursor-pointer"
+                >
+                  {editingCard
+                    ? isEn
+                      ? 'Save'
+                      : 'บันทึก'
+                    : isEn
+                    ? 'Add Card'
+                    : 'เพิ่มบัตร'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Add / Edit Income Modal */}
+      {incomeModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm overflow-y-auto"
+          onClick={() => setIncomeModalOpen(false)}
+          role="dialog"
+          aria-modal="true"
+        >
+          <div
+            className="w-full max-w-md glass-window rounded-[28px] overflow-hidden text-white animate-panel-enter"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-6 py-4 flex items-center justify-between border-b border-white/10">
+              <h2 className="text-base font-semibold">
+                {editingIncome
+                  ? isEn
+                    ? 'Edit Income'
+                    : 'แก้ไขรายได้'
+                  : isEn
+                  ? 'Add Income Source'
+                  : 'เพิ่มแหล่งรายได้'}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setIncomeModalOpen(false)}
+                className="w-8 h-8 rounded-full text-white/60 hover:text-white hover:bg-white/10 inline-flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            <form onSubmit={handleIncomeSubmit} className="p-6 space-y-4">
+              <div className="grid grid-cols-2 gap-1 p-1 bg-black/30 border border-white/10 rounded-full">
+                <button
+                  type="button"
+                  onClick={() => setIncRecurring(true)}
+                  className={`py-2 text-xs font-medium rounded-full transition-colors cursor-pointer ${
+                    incRecurring ? 'bg-[#FAF8EC] text-[#181816]' : 'text-white/65 hover:text-white'
+                  }`}
+                >
+                  {isEn ? 'Recurring Monthly' : 'รายได้ประจำทุกเดือน'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIncRecurring(false)}
+                  className={`py-2 text-xs font-medium rounded-full transition-colors cursor-pointer ${
+                    !incRecurring ? 'bg-[#FAF8EC] text-[#181816]' : 'text-white/65 hover:text-white'
+                  }`}
+                >
+                  {isEn ? 'One-Off' : 'รายได้เฉพาะรอบนี้'}
+                </button>
+              </div>
+
+              <label className="block">
+                <span className="block text-xs text-white/70 mb-1.5">
+                  {isEn ? 'Income Name' : 'ชื่อแหล่งรายได้'}
+                </span>
+                <input
+                  type="text"
+                  value={incName}
+                  onChange={(e) => {
+                    setIncName(e.target.value);
+                    if (incError) setIncError('');
+                  }}
+                  placeholder={isEn ? 'e.g. Salary, Freelance, Bonus' : 'เช่น เงินเดือน, ฟรีแลนซ์, โบนัส'}
+                  autoFocus
+                  className="w-full px-4 py-2.5 text-sm text-white placeholder:text-white/35 bg-black/30 border border-white/15 rounded-2xl focus:outline-none focus:border-[#FAF8EC]/60"
+                />
+              </label>
+
+              <label className="block">
+                <span className="block text-xs text-white/70 mb-1.5">
+                  {isEn ? 'Amount (THB)' : 'จำนวนเงิน (บาท)'}
+                </span>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={incAmountRaw ? Number(incAmountRaw).toLocaleString('th-TH') : ''}
+                  onChange={(e) => {
+                    setIncAmountRaw(e.target.value.replace(/[^\d]/g, ''));
+                    if (incError) setIncError('');
+                  }}
+                  placeholder="45,000"
+                  className="w-full px-4 py-2.5 text-sm font-mono tabular-nums text-white bg-black/30 border border-white/15 rounded-2xl focus:outline-none focus:border-[#FAF8EC]/60"
+                />
+              </label>
+
+              <div>
+                <span className="block text-xs text-white/70 mb-1.5">
+                  {isEn ? 'Pay Date (Calendar)' : 'วันที่รับเงิน (ปฏิทิน)'}
+                </span>
+                <ThaiDatePicker value={incDate} onChange={setIncDate} lang={lang} />
+              </div>
+
+              <label className="block">
+                <span className="block text-xs text-white/70 mb-1.5">
+                  {isEn ? 'Note (Optional)' : 'หมายเหตุ (ไม่บังคับ)'}
+                </span>
+                <input
+                  type="text"
+                  value={incNote}
+                  onChange={(e) => setIncNote(e.target.value)}
+                  placeholder={isEn ? 'Short note' : 'เช่น หลังหักประกันสังคม'}
+                  className="w-full px-4 py-2.5 text-sm text-white placeholder:text-white/35 bg-black/30 border border-white/15 rounded-2xl focus:outline-none focus:border-[#FAF8EC]/60"
+                />
+              </label>
+
+              {incError && <p className="text-xs text-rose-300 font-medium">{incError}</p>}
+
+              <div className="pt-2 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIncomeModalOpen(false)}
+                  className="px-4 py-2.5 text-sm font-medium text-white/70 hover:text-white hover:bg-white/10 rounded-full cursor-pointer"
+                >
+                  {isEn ? 'Cancel' : 'ยกเลิก'}
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2.5 text-sm font-medium text-[#181816] bg-[#FAF8EC] rounded-full hover:bg-white cursor-pointer"
+                >
+                  {editingIncome
+                    ? isEn
+                      ? 'Save'
+                      : 'บันทึก'
+                    : isEn
+                    ? 'Add Income'
+                    : 'เพิ่มรายได้'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

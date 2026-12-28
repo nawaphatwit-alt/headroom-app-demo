@@ -1,0 +1,575 @@
+import { useMemo, useState } from 'react';
+import {
+  Bell,
+  CalendarPlus,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  CreditCard,
+  Plus,
+  Receipt,
+  Wallet,
+} from 'lucide-react';
+import {
+  ActiveDebtEntry,
+  AppLanguage,
+  CreditCardItem,
+  DailyExpenseItem,
+  DebtCategory,
+  MonthSummary,
+} from '../types/debt';
+import { downloadIcsFile } from '../utils/backupExport';
+import {
+  addMonths,
+  buildMonthlyBillsIcs,
+  formatNumber,
+  formatTHB,
+  formatThaiMonthFull,
+  getCategoryLabel,
+  getExpenseCategoryLabel,
+  getTodayDateKey,
+  parseMonthKey,
+} from '../utils/debtMath';
+import { SpotlightPanel } from './FintechPrimitives';
+
+interface MonthlyBillCalendarProps {
+  lang: AppLanguage;
+  activeMonth: string;
+  summary: MonthSummary;
+  creditCards: CreditCardItem[];
+  expenses: DailyExpenseItem[];
+  onSelectMonth: (monthKey: string) => void;
+  onTogglePaid: (itemId: string) => void;
+  onOpenAddDebt: (defaultCategory?: DebtCategory) => void;
+  onQuickLogExpenseForDate: (dateKey: string) => void;
+}
+
+const WEEKDAYS_TH = ['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'];
+const WEEKDAYS_EN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+interface DayBucket {
+  day: number;
+  dateKey: string;
+  debts: ActiveDebtEntry[];
+  cardStatements: CreditCardItem[];
+  cardDues: CreditCardItem[];
+  expenses: DailyExpenseItem[];
+  debtTotal: number;
+  expenseTotal: number;
+  hasUnpaidDebt: boolean;
+}
+
+export function MonthlyBillCalendar({
+  lang,
+  activeMonth,
+  summary,
+  creditCards,
+  expenses,
+  onSelectMonth,
+  onTogglePaid,
+  onOpenAddDebt,
+  onQuickLogExpenseForDate,
+}: MonthlyBillCalendarProps) {
+  const isEn = lang === 'en';
+  const todayKey = getTodayDateKey();
+  const todayMonth = todayKey.slice(0, 7);
+  const todayDay = Number(todayKey.slice(8, 10)) || 1;
+
+  const { year, month } = parseMonthKey(activeMonth);
+  const daysInMonth = new Date(year, month, 0).getDate();
+  const firstWeekday = new Date(year, month - 1, 1).getDay();
+
+  const [selectedDayRaw, setSelectedDayRaw] = useState<number>(() =>
+    activeMonth === todayMonth ? todayDay : 1
+  );
+  const [icsNotice, setIcsNotice] = useState<string | null>(null);
+
+  const selectedDay = Math.min(daysInMonth, Math.max(1, selectedDayRaw));
+
+  const dayBuckets = useMemo(() => {
+    const map = new Map<number, DayBucket>();
+    for (let d = 1; d <= daysInMonth; d++) {
+      const dateKey = `${activeMonth}-${String(d).padStart(2, '0')}`;
+      map.set(d, {
+        day: d,
+        dateKey,
+        debts: [],
+        cardStatements: [],
+        cardDues: [],
+        expenses: [],
+        debtTotal: 0,
+        expenseTotal: 0,
+        hasUnpaidDebt: false,
+      });
+    }
+
+    for (const entry of summary.entries) {
+      const day = Math.min(daysInMonth, Math.max(1, entry.item.dueDay ?? 1));
+      const bucket = map.get(day);
+      if (!bucket) continue;
+      bucket.debts.push(entry);
+      bucket.debtTotal += entry.item.amount;
+      if (!entry.isPaid) bucket.hasUnpaidDebt = true;
+    }
+
+    for (const card of creditCards) {
+      const stmtDay = Math.min(daysInMonth, Math.max(1, card.statementDay));
+      const dueDay = Math.min(daysInMonth, Math.max(1, card.dueDay));
+      map.get(stmtDay)?.cardStatements.push(card);
+      map.get(dueDay)?.cardDues.push(card);
+    }
+
+    for (const exp of expenses) {
+      if (!exp.date.startsWith(activeMonth)) continue;
+      const d = Number(exp.date.slice(8, 10));
+      const bucket = map.get(d);
+      if (!bucket) continue;
+      bucket.expenses.push(exp);
+      bucket.expenseTotal += exp.amount;
+    }
+
+    return map;
+  }, [activeMonth, daysInMonth, summary.entries, creditCards, expenses]);
+
+  // Upcoming / Overdue bills within 7 days (when inspecting current month)
+  const urgentBills = useMemo(() => {
+    if (activeMonth !== todayMonth) return [];
+    return summary.entries
+      .filter((e) => !e.isPaid && e.item.dueDay)
+      .map((e) => {
+        const due = Math.min(daysInMonth, Math.max(1, e.item.dueDay ?? 1));
+        const diff = due - todayDay;
+        return { entry: e, dueDay: due, diff };
+      })
+      .filter((b) => b.diff <= 7)
+      .sort((a, b) => a.diff - b.diff);
+  }, [activeMonth, todayMonth, todayDay, daysInMonth, summary.entries]);
+
+  const selectedBucket = dayBuckets.get(selectedDay);
+  const weekdays = isEn ? WEEKDAYS_EN : WEEKDAYS_TH;
+
+  const handleExportIcs = () => {
+    const ics = buildMonthlyBillsIcs(activeMonth, summary.entries, creditCards, lang);
+    const filename = downloadIcsFile(activeMonth, ics);
+    setIcsNotice(
+      isEn
+        ? `Exported ${filename} — import into Google or Apple Calendar.`
+        : `ส่งออกไฟล์ ${filename} แล้ว นำเข้า Google / Apple Calendar ได้ทันที`
+    );
+    window.setTimeout(() => setIcsNotice(null), 5000);
+  };
+
+  return (
+    <div className="space-y-5 animate-panel-enter">
+      {/* Top Calendar Toolbar + Due-Soon Alert Strip */}
+      <SpotlightPanel className="rounded-[28px] p-5 sm:p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="inline-flex items-center bg-black/30 border border-white/12 rounded-full p-0.5">
+              <button
+                type="button"
+                onClick={() => onSelectMonth(addMonths(activeMonth, -1))}
+                aria-label={isEn ? 'Previous month' : 'เดือนก่อนหน้า'}
+                className="p-1.5 text-white/65 hover:text-white hover:bg-white/10 rounded-full transition-colors cursor-pointer"
+              >
+                <ChevronLeft className="w-4 h-4" aria-hidden="true" />
+              </button>
+              <span className="px-3 text-sm font-semibold text-white whitespace-nowrap">
+                {formatThaiMonthFull(activeMonth, lang)}
+              </span>
+              <button
+                type="button"
+                onClick={() => onSelectMonth(addMonths(activeMonth, 1))}
+                aria-label={isEn ? 'Next month' : 'เดือนถัดไป'}
+                className="p-1.5 text-white/65 hover:text-white hover:bg-white/10 rounded-full transition-colors cursor-pointer"
+              >
+                <ChevronRight className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="hidden md:flex items-center gap-3 text-xs text-white/60">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-amber-300" aria-hidden="true" />
+                {isEn ? 'Bill unpaid' : 'บิลรอจ่าย'}
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-emerald-400" aria-hidden="true" />
+                {isEn ? 'Paid' : 'จ่ายแล้ว'}
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-sky-300" aria-hidden="true" />
+                {isEn ? 'Card cycle' : 'รอบบัตร'}
+              </span>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleExportIcs}
+              disabled={summary.entries.length === 0 && creditCards.length === 0}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium bg-[#FAF8EC] text-[#181816] hover:bg-white disabled:opacity-40 rounded-full transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <CalendarPlus className="w-3.5 h-3.5" aria-hidden="true" />
+              {isEn ? 'Export Calendar (.ics)' : 'ส่งออกปฏิทิน (.ics)'}
+            </button>
+          </div>
+        </div>
+
+        {icsNotice && (
+          <div className="text-xs text-emerald-200 bg-emerald-500/15 border border-emerald-400/25 rounded-xl px-4 py-2">
+            {icsNotice}
+          </div>
+        )}
+
+        {/* Due-Soon / Overdue Strip */}
+        {urgentBills.length > 0 && (
+          <div className="glass-subpanel rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2 text-xs text-amber-200">
+              <Bell className="w-4 h-4 shrink-0 text-amber-300" aria-hidden="true" />
+              <span className="font-medium">
+                {isEn
+                  ? `${urgentBills.length} unpaid bill(s) due within 7 days:`
+                  : `มีบิลรอจ่ายใกล้ครบกำหนด ${urgentBills.length} รายการ:`}
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {urgentBills.slice(0, 4).map(({ entry, dueDay, diff }) => (
+                <button
+                  key={entry.item.id}
+                  type="button"
+                  onClick={() => setSelectedDayRaw(dueDay)}
+                  className={`px-3 py-1 text-xs rounded-full border transition-colors cursor-pointer whitespace-nowrap ${
+                    diff < 0
+                      ? 'bg-rose-500/20 border-rose-300/40 text-rose-200'
+                      : 'bg-white/[0.06] border-white/15 text-white/85 hover:bg-white/[0.12]'
+                  }`}
+                >
+                  {entry.item.name} ·{' '}
+                  <span className="font-mono tabular-nums sensitive-value">
+                    {formatTHB(entry.item.amount)}
+                  </span>{' '}
+                  (
+                  {diff < 0
+                    ? isEn
+                      ? `${Math.abs(diff)}d late`
+                      : `เลย ${Math.abs(diff)} วัน`
+                    : diff === 0
+                    ? isEn
+                      ? 'Today'
+                      : 'วันนี้'
+                    : isEn
+                    ? `in ${diff}d`
+                    : `อีก ${diff} วัน`}
+                  )
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+      </SpotlightPanel>
+
+      {/* Main Split: 7-Column Full Calendar Grid (8 cols) + Selected Day Inspector (4 cols) */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+        <section className="xl:col-span-8 glass-panel rounded-[28px] p-4 sm:p-6">
+          {/* Weekday Headers */}
+          <div className="grid grid-cols-7 gap-1.5 sm:gap-2 mb-2 text-center">
+            {weekdays.map((w) => (
+              <div key={w} className="text-[11px] font-medium text-white/45 py-1">
+                {w}
+              </div>
+            ))}
+          </div>
+
+          {/* Month Day Cells */}
+          <div className="grid grid-cols-7 gap-1.5 sm:gap-2">
+            {Array.from({ length: firstWeekday }, (_, idx) => (
+              <div key={`pad-${idx}`} className="min-h-[72px] sm:min-h-[92px]" />
+            ))}
+
+            {Array.from({ length: daysInMonth }, (_, idx) => {
+              const day = idx + 1;
+              const bucket = dayBuckets.get(day);
+              const isSelected = selectedDay === day;
+              const isToday = activeMonth === todayMonth && day === todayDay;
+              const hasActivity = Boolean(
+                bucket &&
+                  (bucket.debts.length > 0 ||
+                    bucket.cardDues.length > 0 ||
+                    bucket.cardStatements.length > 0 ||
+                    bucket.expenses.length > 0)
+              );
+
+              return (
+                <button
+                  key={day}
+                  type="button"
+                  onClick={() => setSelectedDayRaw(day)}
+                  className={`min-h-[72px] sm:min-h-[92px] rounded-2xl p-2 text-left flex flex-col justify-between border transition-all cursor-pointer focus:outline-none ${
+                    isSelected
+                      ? 'bg-[#FAF8EC] text-[#181816] border-[#FAF8EC] shadow-md'
+                      : isToday
+                      ? 'bg-white/[0.11] text-white border-[#FAF8EC]/45'
+                      : hasActivity
+                      ? 'bg-white/[0.045] text-white border-white/10 hover:bg-white/[0.09]'
+                      : 'bg-black/20 text-white/55 border-white/[0.05] hover:bg-white/[0.05] hover:text-white'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-1 w-full">
+                    <span
+                      className={`font-mono tabular-nums text-xs font-semibold ${
+                        isSelected
+                          ? 'text-[#181816]'
+                          : isToday
+                          ? 'text-[#FAF8EC]'
+                          : 'text-current'
+                      }`}
+                    >
+                      {day}
+                    </span>
+                    <div className="flex items-center gap-0.5">
+                      {bucket?.hasUnpaidDebt && (
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full ${
+                            isSelected ? 'bg-amber-600' : 'bg-amber-300'
+                          }`}
+                          aria-hidden="true"
+                        />
+                      )}
+                      {bucket && bucket.debts.some((d) => d.isPaid) && (
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full ${
+                            isSelected ? 'bg-emerald-700' : 'bg-emerald-400'
+                          }`}
+                          aria-hidden="true"
+                        />
+                      )}
+                      {bucket &&
+                        (bucket.cardDues.length > 0 || bucket.cardStatements.length > 0) && (
+                          <span
+                            className={`w-1.5 h-1.5 rounded-full ${
+                              isSelected ? 'bg-sky-700' : 'bg-sky-300'
+                            }`}
+                            aria-hidden="true"
+                          />
+                        )}
+                    </div>
+                  </div>
+
+                  {/* Compact Day Totals */}
+                  <div className="space-y-0.5 w-full mt-1 overflow-hidden">
+                    {bucket && bucket.debtTotal > 0 && (
+                      <div
+                        className={`text-[10px] font-mono tabular-nums truncate font-medium sensitive-value ${
+                          isSelected
+                            ? 'text-[#181816]'
+                            : bucket.hasUnpaidDebt
+                            ? 'text-[#FAF8EC]'
+                            : 'text-emerald-300'
+                        }`}
+                      >
+                        {formatNumber(bucket.debtTotal)}฿
+                      </div>
+                    )}
+                    {bucket && bucket.expenseTotal > 0 && (
+                      <div
+                        className={`text-[10px] font-mono tabular-nums truncate sensitive-value ${
+                          isSelected ? 'text-[#57564F]' : 'text-white/55'
+                        }`}
+                      >
+                        -{formatNumber(bucket.expenseTotal)}฿
+                      </div>
+                    )}
+                    {bucket &&
+                      bucket.debtTotal === 0 &&
+                      bucket.expenseTotal === 0 &&
+                      bucket.cardDues.length > 0 && (
+                        <div
+                          className={`text-[10px] truncate ${
+                            isSelected ? 'text-[#57564F]' : 'text-sky-300/85'
+                          }`}
+                        >
+                          {isEn ? 'Card due' : 'จ่ายบัตร'}
+                        </div>
+                      )}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* Right Side Selected Day Inspector */}
+        <section className="xl:col-span-4 glass-panel rounded-[28px] p-5 sm:p-6 space-y-5">
+          <div className="flex items-start justify-between gap-3 pb-3 border-b border-white/10">
+            <div>
+              <div className="text-xs text-white/55">
+                {isEn ? 'Selected Date' : 'รายละเอียดวันที่เลือก'}
+              </div>
+              <h3 className="mt-0.5 text-lg font-semibold text-white">
+                {isEn
+                  ? `${formatThaiMonthFull(activeMonth, lang)} ${selectedDay}`
+                  : `วันที่ ${selectedDay} ${formatThaiMonthFull(activeMonth, lang)}`}
+              </h3>
+            </div>
+            <button
+              type="button"
+              onClick={() =>
+                selectedBucket && onQuickLogExpenseForDate(selectedBucket.dateKey)
+              }
+              className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium bg-[#FAF8EC] text-[#181816] hover:bg-white rounded-full transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+            >
+              <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+              {isEn ? 'Log Spend' : 'จดรายจ่าย'}
+            </button>
+          </div>
+
+          {selectedBucket && (
+            <div className="space-y-4">
+              {/* Scheduled Debt Bills */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between text-xs text-white/60">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Receipt className="w-3.5 h-3.5 text-[#FAF8EC]" aria-hidden="true" />
+                    {isEn ? 'Scheduled Bills' : 'บิลหนี้ครบกำหนด'}
+                  </span>
+                  <span className="font-mono tabular-nums sensitive-value">
+                    {formatTHB(selectedBucket.debtTotal)}
+                  </span>
+                </div>
+
+                {selectedBucket.debts.length === 0 ? (
+                  <p className="text-xs text-white/45 py-1">
+                    {isEn ? 'No debt bills due on this day.' : 'ไม่มีบิลหนี้ครบกำหนดในวันนี้'}
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    {selectedBucket.debts.map((entry) => (
+                      <div
+                        key={entry.item.id}
+                        className="glass-subpanel rounded-2xl p-3 flex items-center justify-between gap-3"
+                      >
+                        <div className="min-w-0">
+                          <div className="text-sm font-medium text-white truncate">
+                            {entry.item.name}
+                          </div>
+                          <div className="text-[11px] text-white/55">
+                            {getCategoryLabel(entry.item.category, lang)} ·{' '}
+                            <span className="font-mono tabular-nums text-white/80 sensitive-value">
+                              {formatTHB(entry.item.amount)}
+                            </span>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => onTogglePaid(entry.item.id)}
+                          className={`inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-full transition-colors cursor-pointer shrink-0 whitespace-nowrap ${
+                            entry.isPaid
+                              ? 'bg-emerald-400 text-[#121210]'
+                              : 'bg-white/12 text-white hover:bg-[#FAF8EC] hover:text-[#181816]'
+                          }`}
+                        >
+                          <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                          {entry.isPaid
+                            ? isEn
+                              ? 'Paid'
+                              : 'จ่ายแล้ว'
+                            : isEn
+                            ? 'Mark Paid'
+                            : 'ติ๊กจ่าย'}
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Credit Card Statement / Due Dates */}
+              {(selectedBucket.cardStatements.length > 0 ||
+                selectedBucket.cardDues.length > 0) && (
+                <div className="space-y-2 pt-3 border-t border-white/10">
+                  <div className="text-xs text-white/60 inline-flex items-center gap-1.5">
+                    <CreditCard className="w-3.5 h-3.5 text-sky-300" aria-hidden="true" />
+                    {isEn ? 'Credit Card Dates' : 'รอบบัญชีบัตรเครดิต'}
+                  </div>
+                  <div className="space-y-1.5 text-xs">
+                    {selectedBucket.cardStatements.map((c) => (
+                      <div
+                        key={`stmt-${c.id}`}
+                        className="glass-subpanel rounded-xl px-3 py-2 flex items-center justify-between"
+                      >
+                        <span className="text-white/85 truncate">{c.name}</span>
+                        <span className="text-sky-300 shrink-0">
+                          {isEn ? 'Statement close' : 'วันสรุปยอด'}
+                        </span>
+                      </div>
+                    ))}
+                    {selectedBucket.cardDues.map((c) => (
+                      <div
+                        key={`due-${c.id}`}
+                        className="glass-subpanel rounded-xl px-3 py-2 flex items-center justify-between"
+                      >
+                        <span className="text-white/85 truncate">{c.name}</span>
+                        <span className="text-amber-300 shrink-0">
+                          {isEn ? 'Payment due' : 'วันครบกำหนดจ่าย'}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Daily Expenses on Selected Date */}
+              <div className="space-y-2 pt-3 border-t border-white/10">
+                <div className="flex items-center justify-between text-xs text-white/60">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Wallet className="w-3.5 h-3.5 text-emerald-300" aria-hidden="true" />
+                    {isEn ? 'Daily Spending' : 'รายจ่ายประจำวัน'}
+                  </span>
+                  <span className="font-mono tabular-nums sensitive-value">
+                    {formatTHB(selectedBucket.expenseTotal)}
+                  </span>
+                </div>
+
+                {selectedBucket.expenses.length === 0 ? (
+                  <p className="text-xs text-white/45 py-1">
+                    {isEn ? 'No daily spending logged on this day.' : 'ยังไม่มีรายจ่ายที่จดไว้ในวันนี้'}
+                  </p>
+                ) : (
+                  <div className="space-y-1.5">
+                    {selectedBucket.expenses.map((exp) => (
+                      <div
+                        key={exp.id}
+                        className="glass-subpanel rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <div className="text-white font-medium truncate">{exp.title}</div>
+                          <div className="text-white/50">
+                            {getExpenseCategoryLabel(exp.category, lang)}
+                          </div>
+                        </div>
+                        <span className="font-mono tabular-nums text-white font-semibold shrink-0 sensitive-value">
+                          -{formatTHB(exp.amount)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="pt-2 border-t border-white/10 flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => onOpenAddDebt('fixed')}
+                  className="text-xs font-medium text-[#FAF8EC] hover:underline underline-offset-4 cursor-pointer"
+                >
+                  {isEn ? '+ Add scheduled bill' : '+ เพิ่มบิลหนี้ใหม่'}
+                </button>
+              </div>
+            </div>
+          )}
+        </section>
+      </div>
+    </div>
+  );
+}
