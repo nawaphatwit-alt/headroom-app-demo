@@ -1,4 +1,4 @@
-import { ChangeEvent, FormEvent, useMemo, useRef, useState } from 'react';
+import { ChangeEvent, FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Camera,
@@ -15,12 +15,15 @@ import {
   Pencil,
   Plus,
   ShoppingBag,
+  SlidersHorizontal,
   Trash2,
+  Wallet,
   X,
   Zap,
 } from 'lucide-react';
 import {
   AppLanguage,
+  AssetItem,
   CreditCardItem,
   DailyExpenseItem,
   ExpenseCategory,
@@ -29,16 +32,20 @@ import {
 import {
   buildMonthlyExpenseAnalytics,
   EXPENSE_CATEGORY_ORDER,
+  formatCurrencyInputValue,
   formatDateDisplay,
   formatNumber,
   formatTHB,
   formatThaiMonthShort,
   getExpenseCategoryLabel,
   getTodayDateKey,
+  parseCurrencyInput,
   parseMonthKey,
+  sanitizeDecimalInput,
 } from '../utils/debtMath';
 import { compressImageFile } from '../utils/imageUpload';
 import { AnimatedNumber, SpotlightPanel } from './FintechPrimitives';
+import { ModalPortal } from './ModalPortal';
 import { ThaiDatePicker } from './ThaiDatePicker';
 
 interface DailyExpensePanelProps {
@@ -47,6 +54,9 @@ interface DailyExpensePanelProps {
   livingExpense: number;
   expenses: DailyExpenseItem[];
   creditCards: CreditCardItem[];
+  assets?: AssetItem[];
+  defaultCashAssetId?: string;
+  categoryBudgets?: Partial<Record<ExpenseCategory, number>>;
   expensePresets: ExpensePreset[];
   defaultDate?: string;
   onSaveExpense: (expense: DailyExpenseItem) => void;
@@ -54,6 +64,7 @@ interface DailyExpensePanelProps {
   onAddPreset: (preset: ExpensePreset) => void;
   onDeletePreset: (presetId: string) => void;
   onUpdateLivingBudget?: (nextBudget: number) => void;
+  onUpdateCategoryBudget?: (category: ExpenseCategory, budget: number) => void;
 }
 
 const CATEGORY_META: Record<
@@ -84,6 +95,9 @@ export function DailyExpensePanel({
   livingExpense,
   expenses,
   creditCards,
+  assets = [],
+  defaultCashAssetId,
+  categoryBudgets = {},
   expensePresets,
   defaultDate,
   onSaveExpense,
@@ -91,14 +105,29 @@ export function DailyExpensePanel({
   onAddPreset,
   onDeletePreset,
   onUpdateLivingBudget,
+  onUpdateCategoryBudget,
 }: DailyExpensePanelProps) {
   const isEn = lang === 'en';
   const slipInputRef = useRef<HTMLInputElement | null>(null);
+
+  const cashAssets = useMemo(
+    () => assets.filter((a) => a.category === 'cash' || a.category === 'deposit'),
+    [assets]
+  );
+
+  const resolveDefaultPaymentSource = () => {
+    if (defaultCashAssetId && cashAssets.some((a) => a.id === defaultCashAssetId)) {
+      return `asset:${defaultCashAssetId}`;
+    }
+    if (cashAssets.length > 0) return `asset:${cashAssets[0].id}`;
+    return 'cash-unlinked';
+  };
+
   const [amountRaw, setAmountRaw] = useState('');
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState<ExpenseCategory>('food');
   const [date, setDate] = useState<string>(() => defaultDateForMonth(activeMonth, defaultDate));
-  const [cardId, setCardId] = useState('');
+  const [paymentSource, setPaymentSource] = useState<string>(() => resolveDefaultPaymentSource());
   const [note, setNote] = useState('');
   const [imageUrl, setImageUrl] = useState<string>('');
   const [uploadingSlip, setUploadingSlip] = useState(false);
@@ -108,14 +137,26 @@ export function DailyExpensePanel({
   const [formError, setFormError] = useState('');
   const [editingBudget, setEditingBudget] = useState(false);
   const [budgetDraft, setBudgetDraft] = useState(
-    livingExpense > 0 ? String(livingExpense) : ''
+    livingExpense > 0 ? formatCurrencyInputValue(livingExpense) : ''
   );
+
+  // Per-Category Budget Editor State
+  const [editingCatBudgets, setEditingCatBudgets] = useState(false);
+  const [catBudgetDrafts, setCatBudgetDrafts] = useState<Record<ExpenseCategory, string>>({
+    food: '',
+    transport: '',
+    shopping: '',
+    health: '',
+    entertainment: '',
+    other: '',
+  });
 
   // Offline 1-tap Quick Presets state
   const [managingPresets, setManagingPresets] = useState(false);
   const [presetTitle, setPresetTitle] = useState('');
   const [presetAmountRaw, setPresetAmountRaw] = useState('');
   const [presetCategory, setPresetCategory] = useState<ExpenseCategory>('food');
+  const [presetError, setPresetError] = useState('');
   const [presetFlash, setPresetFlash] = useState<string | null>(null);
 
   // Local Slip Lightbox
@@ -125,6 +166,29 @@ export function DailyExpensePanel({
     amount: number;
     date: string;
   } | null>(null);
+
+  // Keep paymentSource valid if defaultCashAssetId changes and user is not editing
+  useEffect(() => {
+    if (editingId) return;
+    if (paymentSource.startsWith('asset:')) {
+      const id = paymentSource.slice(6);
+      if (!cashAssets.some((a) => a.id === id)) {
+        setPaymentSource(resolveDefaultPaymentSource());
+      }
+    } else if (paymentSource === 'cash-unlinked' && defaultCashAssetId) {
+      if (cashAssets.some((a) => a.id === defaultCashAssetId)) {
+        setPaymentSource(`asset:${defaultCashAssetId}`);
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cashAssets, defaultCashAssetId, editingId]);
+
+  // Sync date when user jumps here from the Bill Calendar for a specific day
+  useEffect(() => {
+    if (defaultDate && /^\d{4}-\d{2}-\d{2}$/.test(defaultDate) && !editingId) {
+      setDate(defaultDate);
+    }
+  }, [defaultDate, editingId]);
 
   // Keep form date synced when month changes and not editing an existing item
   const effectiveDate = useMemo(() => {
@@ -144,17 +208,26 @@ export function DailyExpensePanel({
     return map;
   }, [creditCards]);
 
+  const assetNameMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const a of assets) map.set(a.id, a.name);
+    return map;
+  }, [assets]);
+
   const filteredExpenses = useMemo(() => {
     if (categoryFilter === 'all') return analytics.monthExpenses;
     return analytics.monthExpenses.filter((e) => e.category === categoryFilter);
   }, [analytics.monthExpenses, categoryFilter]);
+
+  const selectedCardId = paymentSource.startsWith('card:') ? paymentSource.slice(5) : undefined;
+  const selectedAssetId = paymentSource.startsWith('asset:') ? paymentSource.slice(6) : undefined;
 
   const resetForm = () => {
     setEditingId(null);
     setAmountRaw('');
     setTitle('');
     setNote('');
-    setCardId('');
+    setPaymentSource(resolveDefaultPaymentSource());
     setImageUrl('');
     setFormError('');
   };
@@ -193,22 +266,36 @@ export function DailyExpensePanel({
       category: preset.category,
       amount: preset.amount,
       date: effectiveDate,
+      cardId: selectedCardId,
+      assetId: selectedCardId ? undefined : selectedAssetId,
     });
+    const sourceName = selectedCardId
+      ? cardNameMap.get(selectedCardId)
+      : selectedAssetId
+      ? assetNameMap.get(selectedAssetId)
+      : undefined;
     setPresetFlash(
       isEn
-        ? `Logged "${preset.title}" (${formatTHB(preset.amount)})`
-        : `บันทึก “${preset.title}” ${formatTHB(preset.amount)} แล้ว`
+        ? `Logged "${preset.title}" (${formatTHB(preset.amount)})${sourceName ? ` · ${sourceName}` : ''}`
+        : `บันทึก “${preset.title}” ${formatTHB(preset.amount)}${sourceName ? ` · ตัดจาก ${sourceName}` : ''} แล้ว`
     );
     window.setTimeout(() => {
       setPresetFlash((prev) => (prev && prev.includes(preset.title) ? null : prev));
-    }, 2600);
+    }, 2800);
   };
 
   const handleCreatePreset = (e: FormEvent) => {
     e.preventDefault();
-    const amount = Math.max(0, Number(presetAmountRaw.replace(/,/g, '')) || 0);
+    const amount = parseCurrencyInput(presetAmountRaw);
     const trimmed = presetTitle.trim();
-    if (!trimmed || amount <= 0) return;
+    if (!trimmed) {
+      setPresetError(isEn ? 'Please enter a preset name.' : 'กรุณากรอกชื่อปุ่มลัด');
+      return;
+    }
+    if (amount <= 0) {
+      setPresetError(isEn ? 'Please enter an amount greater than 0.' : 'กรุณากรอกจำนวนเงินมากกว่า 0');
+      return;
+    }
 
     const id =
       typeof crypto !== 'undefined' && 'randomUUID' in crypto
@@ -223,11 +310,12 @@ export function DailyExpensePanel({
     });
     setPresetTitle('');
     setPresetAmountRaw('');
+    setPresetError('');
   };
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
-    const amount = Number(amountRaw.replace(/,/g, '')) || 0;
+    const amount = parseCurrencyInput(amountRaw);
     if (amount <= 0) {
       setFormError(isEn ? 'Enter an amount greater than 0.' : 'กรุณากรอกจำนวนเงินที่มากกว่า 0');
       return;
@@ -246,7 +334,8 @@ export function DailyExpensePanel({
       category,
       amount,
       date: effectiveDate,
-      cardId: cardId || undefined,
+      cardId: selectedCardId,
+      assetId: selectedCardId ? undefined : selectedAssetId,
       note: note.trim() || undefined,
       imageUrl: imageUrl || undefined,
     });
@@ -256,11 +345,17 @@ export function DailyExpensePanel({
 
   const handleStartEdit = (item: DailyExpenseItem) => {
     setEditingId(item.id);
-    setAmountRaw(String(item.amount));
+    setAmountRaw(formatCurrencyInputValue(item.amount));
     setTitle(item.title);
     setCategory(item.category);
     setDate(item.date);
-    setCardId(item.cardId ?? '');
+    if (item.cardId) {
+      setPaymentSource(`card:${item.cardId}`);
+    } else if (item.assetId && cashAssets.some((a) => a.id === item.assetId)) {
+      setPaymentSource(`asset:${item.assetId}`);
+    } else {
+      setPaymentSource('cash-unlinked');
+    }
     setNote(item.note ?? '');
     setImageUrl(item.imageUrl ?? '');
     setShowDetails(true);
@@ -270,9 +365,28 @@ export function DailyExpensePanel({
   const handleSaveBudget = (e: FormEvent) => {
     e.preventDefault();
     if (!onUpdateLivingBudget) return;
-    const val = Math.max(0, Number(budgetDraft.replace(/,/g, '')) || 0);
+    const val = parseCurrencyInput(budgetDraft);
     onUpdateLivingBudget(val);
     setEditingBudget(false);
+  };
+
+  const openCatBudgetEditor = () => {
+    const nextDrafts = {} as Record<ExpenseCategory, string>;
+    for (const cat of EXPENSE_CATEGORY_ORDER) {
+      const cap = categoryBudgets[cat] ?? 0;
+      nextDrafts[cat] = cap > 0 ? formatCurrencyInputValue(cap) : '';
+    }
+    setCatBudgetDrafts(nextDrafts);
+    setEditingCatBudgets(true);
+  };
+
+  const handleSaveCatBudgets = (e: FormEvent) => {
+    e.preventDefault();
+    if (!onUpdateCategoryBudget) return;
+    for (const cat of EXPENSE_CATEGORY_ORDER) {
+      onUpdateCategoryBudget(cat, parseCurrencyInput(catBudgetDrafts[cat] ?? ''));
+    }
+    setEditingCatBudgets(false);
   };
 
   const isOverBudget = analytics.budget > 0 && analytics.overBudgetAmount > 0;
@@ -350,7 +464,7 @@ export function DailyExpensePanel({
               <button
                 type="button"
                 onClick={() => {
-                  setBudgetDraft(livingExpense > 0 ? String(livingExpense) : '');
+                  setBudgetDraft(livingExpense > 0 ? formatCurrencyInputValue(livingExpense) : '');
                   setEditingBudget((v) => !v);
                 }}
                 className="px-3.5 py-2 text-xs font-medium text-white/80 hover:text-white bg-white/[0.08] hover:bg-white/[0.14] border border-white/12 rounded-full transition-colors cursor-pointer whitespace-nowrap"
@@ -373,10 +487,10 @@ export function DailyExpensePanel({
               </span>
               <input
                 type="text"
-                inputMode="numeric"
-                value={budgetDraft ? Number(budgetDraft).toLocaleString('th-TH') : ''}
-                onChange={(e) => setBudgetDraft(e.target.value.replace(/[^\d]/g, ''))}
-                placeholder="12,000"
+                inputMode="decimal"
+                value={budgetDraft}
+                onChange={(e) => setBudgetDraft(sanitizeDecimalInput(e.target.value))}
+                placeholder="12000.00"
                 className="w-full px-3.5 py-2 text-sm font-mono tabular-nums text-white bg-black/35 border border-white/15 rounded-xl focus:outline-none focus:border-[#FAF8EC]/60"
               />
             </label>
@@ -518,7 +632,10 @@ export function DailyExpensePanel({
                 <input
                   type="text"
                   value={presetTitle}
-                  onChange={(e) => setPresetTitle(e.target.value)}
+                  onChange={(e) => {
+                    setPresetTitle(e.target.value);
+                    if (presetError) setPresetError('');
+                  }}
                   placeholder={isEn ? 'Preset label (e.g. Iced Latte)' : 'ชื่อปุ่มลัด เช่น กาแฟ, BTS'}
                   className="sm:col-span-4 px-3 py-2 text-xs text-white placeholder:text-white/35 bg-black/30 border border-white/15 rounded-xl focus:outline-none focus:border-[#FAF8EC]/60"
                 />
@@ -528,10 +645,13 @@ export function DailyExpensePanel({
                   </span>
                   <input
                     type="text"
-                    inputMode="numeric"
-                    value={presetAmountRaw ? Number(presetAmountRaw).toLocaleString('th-TH') : ''}
-                    onChange={(e) => setPresetAmountRaw(e.target.value.replace(/[^\d]/g, ''))}
-                    placeholder="65"
+                    inputMode="decimal"
+                    value={presetAmountRaw}
+                    onChange={(e) => {
+                      setPresetAmountRaw(sanitizeDecimalInput(e.target.value));
+                      if (presetError) setPresetError('');
+                    }}
+                    placeholder="65.00"
                     className="w-full pl-7 pr-3 py-2 text-xs font-mono tabular-nums text-white placeholder:text-white/35 bg-black/30 border border-white/15 rounded-xl focus:outline-none focus:border-[#FAF8EC]/60"
                   />
                 </div>
@@ -553,6 +673,9 @@ export function DailyExpensePanel({
                   <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                   {isEn ? 'Add' : 'เพิ่ม'}
                 </button>
+                {presetError && (
+                  <p className="sm:col-span-12 text-xs text-rose-300 font-medium">{presetError}</p>
+                )}
               </form>
             )}
           </div>
@@ -656,35 +779,73 @@ export function DailyExpensePanel({
 
           {/* Primary Amount + Optional Title + Save Button */}
           <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center">
-            <div className="sm:col-span-4 relative">
+            <div className="sm:col-span-3 relative">
               <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-mono text-white/45 pointer-events-none">
                 ฿
               </span>
               <input
                 type="text"
-                inputMode="numeric"
-                value={amountRaw ? Number(amountRaw).toLocaleString('th-TH') : ''}
+                inputMode="decimal"
+                value={amountRaw}
                 onChange={(e) => {
-                  setAmountRaw(e.target.value.replace(/[^\d]/g, ''));
+                  setAmountRaw(sanitizeDecimalInput(e.target.value));
                   if (formError) setFormError('');
                 }}
-                placeholder={isEn ? 'Amount (e.g. 120)' : 'ยอดจ่าย (เช่น 120)'}
+                placeholder={isEn ? 'Amount (120.50)' : 'ยอดจ่าย (120.50)'}
                 className="w-full pl-8 pr-3.5 py-2.5 text-sm font-mono tabular-nums text-white placeholder:text-white/35 bg-black/30 border border-white/15 rounded-2xl focus:outline-none focus:border-[#FAF8EC]/60"
               />
             </div>
 
-            <div className="sm:col-span-5">
+            <div className="sm:col-span-3">
               <input
                 type="text"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder={
                   isEn
-                    ? 'Note / item name (optional)'
-                    : 'ชื่อรายการ เช่น กาแฟ ข้าวมันไก่ BTS (ไม่บังคับ)'
+                    ? 'Note / item name'
+                    : 'ชื่อรายการ เช่น กาแฟ BTS'
                 }
-                className="w-full px-4 py-2.5 text-sm text-white placeholder:text-white/35 bg-black/30 border border-white/15 rounded-2xl focus:outline-none focus:border-[#FAF8EC]/60"
+                className="w-full px-3.5 py-2.5 text-sm text-white placeholder:text-white/35 bg-black/30 border border-white/15 rounded-2xl focus:outline-none focus:border-[#FAF8EC]/60"
               />
+            </div>
+
+            <div className="sm:col-span-3">
+              <select
+                aria-label={isEn ? 'Payment Source' : 'จ่ายจากบัญชี / บัตร'}
+                value={paymentSource}
+                onChange={(e) => setPaymentSource(e.target.value)}
+                className="w-full px-3 py-2.5 text-xs sm:text-sm text-white bg-[#1B1A18] border border-white/15 rounded-2xl focus:outline-none focus:border-[#FAF8EC]/60 cursor-pointer"
+              >
+                {cashAssets.length > 0 && (
+                  <optgroup
+                    label={
+                      isEn ? 'Cash / Bank (Auto-Deduct)' : 'บัญชีเงินสด / ธนาคาร (หักอัตโนมัติ)'
+                    }
+                  >
+                    {cashAssets.map((a) => (
+                      <option key={a.id} value={`asset:${a.id}`}>
+                        {a.name} ({formatTHB(a.amount)})
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                <optgroup label={isEn ? 'Budget Only' : 'ไม่ผูกบัญชี'}>
+                  <option value="cash-unlinked">
+                    {isEn ? 'Cash / PromptPay' : 'เงินสดทั่วไป (ไม่หักบัญชี)'}
+                  </option>
+                </optgroup>
+                {creditCards.length > 0 && (
+                  <optgroup label={isEn ? 'Credit Cards' : 'บัตรเครดิต'}>
+                    {creditCards.map((c) => (
+                      <option key={c.id} value={`card:${c.id}`}>
+                        {c.name}
+                        {c.last4 ? ` ••${c.last4}` : ''}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+              </select>
             </div>
 
             <div className="sm:col-span-3">
@@ -706,10 +867,10 @@ export function DailyExpensePanel({
             </div>
           </div>
 
-          {/* Expandable Details (Calendar Date, Card Link, Note, Local Slip Photo) */}
+          {/* Expandable Details (Calendar Date, Note, Local Slip Photo) */}
           {showDetails && (
             <div className="space-y-3 pt-2 border-t border-white/10 animate-panel-enter">
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div>
                   <span className="block text-xs text-white/65 mb-1">
                     {isEn ? 'Date' : 'วันที่ใช้จ่าย'}
@@ -720,27 +881,6 @@ export function DailyExpensePanel({
                     lang={lang}
                   />
                 </div>
-
-                <label className="block">
-                  <span className="block text-xs text-white/65 mb-1">
-                    {isEn ? 'Payment Method' : 'ช่องทางชำระ'}
-                  </span>
-                  <select
-                    value={cardId}
-                    onChange={(e) => setCardId(e.target.value)}
-                    className="w-full px-3.5 py-2.5 text-sm text-white bg-[#1B1A18] border border-white/15 rounded-2xl focus:outline-none focus:border-[#FAF8EC]/60"
-                  >
-                    <option value="">
-                      {isEn ? 'Cash / PromptPay / Bank' : 'เงินสด / โอน / พร้อมเพย์'}
-                    </option>
-                    {creditCards.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                        {c.last4 ? ` ••${c.last4}` : ''}
-                      </option>
-                    ))}
-                  </select>
-                </label>
 
                 <label className="block">
                   <span className="block text-xs text-white/65 mb-1">
@@ -802,31 +942,112 @@ export function DailyExpensePanel({
 
       {/* Row 3: Category Breakdown (5 cols) + Daily Expense List (7 cols) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        {/* Category Breakdown */}
+        {/* Category Breakdown & Per-Category Budgets */}
         <section className="lg:col-span-5 glass-panel rounded-[28px] p-5 sm:p-6 space-y-4">
           <div className="flex items-center justify-between gap-2">
-            <h3 className="text-sm font-semibold text-white">
-              {isEn ? 'Spending by Category' : 'สัดส่วนรายจ่ายแยกหมวด'}
-            </h3>
-            <span className="text-xs text-white/50 font-mono tabular-nums">
-              {analytics.monthExpenses.length} {isEn ? 'entries' : 'รายการ'}
-            </span>
+            <div>
+              <h3 className="text-sm font-semibold text-white">
+                {isEn ? 'Category Budgets & Split' : 'งบและสัดส่วนแยกตามหมวด'}
+              </h3>
+              <span className="text-[11px] text-white/50 font-mono tabular-nums">
+                {analytics.monthExpenses.length} {isEn ? 'entries' : 'รายการ'}
+              </span>
+            </div>
+            {onUpdateCategoryBudget && (
+              <button
+                type="button"
+                onClick={() =>
+                  editingCatBudgets ? setEditingCatBudgets(false) : openCatBudgetEditor()
+                }
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white/75 hover:text-white bg-white/[0.07] hover:bg-white/[0.13] border border-white/12 rounded-full transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <SlidersHorizontal className="w-3 h-3" aria-hidden="true" />
+                {editingCatBudgets
+                  ? isEn
+                    ? 'Close'
+                    : 'ปิด'
+                  : isEn
+                  ? 'Set Caps'
+                  : 'ตั้งงบรายหมวด'}
+              </button>
+            )}
           </div>
 
-          {analytics.totalSpent === 0 ? (
+          {editingCatBudgets && onUpdateCategoryBudget && (
+            <form
+              onSubmit={handleSaveCatBudgets}
+              className="glass-subpanel rounded-2xl p-3.5 space-y-2.5 animate-panel-enter"
+            >
+              <div className="text-[11px] text-white/60">
+                {isEn
+                  ? 'Optional monthly spending limit per category (leave blank for no limit).'
+                  : 'ตั้งเพดานงบต่อเดือนแยกรายหมวด (เว้นว่างหากไม่จำกัด)'}
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {EXPENSE_CATEGORY_ORDER.map((cat) => (
+                  <label key={cat} className="block">
+                    <span className="block text-[11px] text-white/65 mb-1 truncate">
+                      {getExpenseCategoryLabel(cat, lang)}
+                    </span>
+                    <div className="relative">
+                      <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-mono text-white/40 pointer-events-none">
+                        ฿
+                      </span>
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        value={catBudgetDrafts[cat]}
+                        onChange={(e) =>
+                          setCatBudgetDrafts((prev) => ({
+                            ...prev,
+                            [cat]: sanitizeDecimalInput(e.target.value),
+                          }))
+                        }
+                        placeholder="0.00"
+                        className="w-full pl-6 pr-2.5 py-1.5 text-xs font-mono tabular-nums text-white bg-black/35 border border-white/15 rounded-xl focus:outline-none focus:border-[#FAF8EC]/60"
+                      />
+                    </div>
+                  </label>
+                ))}
+              </div>
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setEditingCatBudgets(false)}
+                  className="px-3 py-1.5 text-xs text-white/65 hover:text-white cursor-pointer"
+                >
+                  {isEn ? 'Cancel' : 'ยกเลิก'}
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-1.5 text-xs font-medium bg-[#FAF8EC] text-[#181816] hover:bg-white rounded-full cursor-pointer whitespace-nowrap"
+                >
+                  {isEn ? 'Save Caps' : 'บันทึกงบรายหมวด'}
+                </button>
+              </div>
+            </form>
+          )}
+
+          {analytics.totalSpent === 0 &&
+          Object.values(categoryBudgets).every((v) => !v || v <= 0) ? (
             <p className="text-xs text-white/55 py-6 text-center">
               {isEn
-                ? 'Log your first daily expense above to see category distribution.'
-                : 'เริ่มจดรายจ่ายรายการแรกด้านบน เพื่อดูสัดส่วนแยกหมวดหมู่'}
+                ? 'Log your first daily expense above or set category caps to track spending.'
+                : 'เริ่มจดรายจ่ายด้านบน หรือกดตั้งงบรายหมวดเพื่อคุมค่าใช้จ่ายแต่ละประเภท'}
             </p>
           ) : (
             <div className="space-y-3">
               {analytics.byCategory
-                .filter((row) => row.amount > 0)
+                .filter((row) => row.amount > 0 || (categoryBudgets[row.category] ?? 0) > 0)
                 .map((row) => {
                   const meta = CATEGORY_META[row.category];
                   const Icon = meta.Icon;
                   const active = categoryFilter === row.category;
+                  const cap = categoryBudgets[row.category] ?? 0;
+                  const hasCap = cap > 0;
+                  const capPct = hasCap ? (row.amount / cap) * 100 : row.sharePercent;
+                  const isCatOver = hasCap && row.amount > cap;
+                  const isCatNear = hasCap && !isCatOver && capPct >= 80;
                   return (
                     <button
                       key={row.category}
@@ -849,16 +1070,53 @@ export function DailyExpensePanel({
                           <span className="text-white/45 font-mono">({row.count})</span>
                         </span>
                         <span className="font-mono tabular-nums text-white shrink-0 sensitive-value">
-                          {formatTHB(row.amount)}{' '}
-                          <span className="text-white/50">({Math.round(row.sharePercent)}%)</span>
+                          {formatTHB(row.amount)}
+                          {hasCap ? (
+                            <span
+                              className={`ml-1 ${
+                                isCatOver
+                                  ? 'text-rose-300'
+                                  : isCatNear
+                                  ? 'text-amber-300'
+                                  : 'text-white/50'
+                              }`}
+                            >
+                              / {formatTHB(cap)}
+                            </span>
+                          ) : (
+                            <span className="text-white/50 ml-1">
+                              ({Math.round(row.sharePercent)}%)
+                            </span>
+                          )}
                         </span>
                       </div>
                       <div className="mt-1.5 h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
                         <div
-                          style={{ width: `${Math.max(4, row.sharePercent)}%` }}
-                          className={`h-full rounded-full ${meta.barClass} transition-all duration-200`}
+                          style={{ width: `${Math.min(100, Math.max(row.amount > 0 ? 4 : 0, capPct))}%` }}
+                          className={`h-full rounded-full transition-all duration-200 ${
+                            isCatOver
+                              ? 'bg-rose-400'
+                              : isCatNear
+                              ? 'bg-amber-300'
+                              : meta.barClass
+                          }`}
                         />
                       </div>
+                      {hasCap && (isCatOver || isCatNear) && (
+                        <div
+                          className={`mt-1 text-[11px] ${
+                            isCatOver ? 'text-rose-300' : 'text-amber-300'
+                          }`}
+                        >
+                          {isCatOver
+                            ? isEn
+                              ? `Over cap by ${formatTHB(row.amount - cap)}`
+                              : `เกินงบหมวดนี้แล้ว ${formatTHB(row.amount - cap)}`
+                            : isEn
+                            ? `${Math.round(capPct)}% of cap used`
+                            : `ใช้ไปแล้ว ${Math.round(capPct)}% ของงบหมวด`}
+                        </div>
+                      )}
                     </button>
                   );
                 })}
@@ -895,6 +1153,7 @@ export function DailyExpensePanel({
                 const meta = CATEGORY_META[exp.category];
                 const Icon = meta.Icon;
                 const linkedCard = exp.cardId ? cardNameMap.get(exp.cardId) : undefined;
+                const linkedAsset = !linkedCard && exp.assetId ? assetNameMap.get(exp.assetId) : undefined;
                 return (
                   <div
                     key={exp.id}
@@ -938,6 +1197,15 @@ export function DailyExpensePanel({
                               <span className="inline-flex items-center gap-1 text-[#FAF8EC]/85">
                                 <CreditCard className="w-3 h-3" aria-hidden="true" />
                                 {linkedCard}
+                              </span>
+                            </>
+                          )}
+                          {linkedAsset && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span className="inline-flex items-center gap-1 text-emerald-300/90">
+                                <Wallet className="w-3 h-3" aria-hidden="true" />
+                                {linkedAsset}
                               </span>
                             </>
                           )}
@@ -999,45 +1267,47 @@ export function DailyExpensePanel({
 
       {/* Offline Slip / Receipt Lightbox Modal */}
       {previewSlip && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4"
-          onClick={() => setPreviewSlip(null)}
-          role="dialog"
-          aria-modal="true"
-        >
+        <ModalPortal onClose={() => setPreviewSlip(null)}>
           <div
-            className="w-full max-w-md glass-window rounded-[28px] overflow-hidden animate-panel-enter"
-            onClick={(e) => e.stopPropagation()}
+            className="no-print fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4"
+            onClick={() => setPreviewSlip(null)}
+            role="dialog"
+            aria-modal="true"
           >
-            <div className="px-5 py-4 border-b border-white/10 flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <div className="text-sm font-semibold text-white truncate">{previewSlip.title}</div>
-                <div className="text-xs text-white/55 flex items-center gap-2">
-                  <span>{formatDateDisplay(previewSlip.date, lang)}</span>
-                  <span aria-hidden="true">·</span>
-                  <span className="font-mono tabular-nums text-[#FAF8EC] sensitive-value">
-                    {formatTHB(previewSlip.amount)}
-                  </span>
+            <div
+              className="w-full max-w-md glass-window rounded-[28px] overflow-hidden animate-panel-enter"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="px-5 py-4 border-b border-white/10 flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="text-sm font-semibold text-white truncate">{previewSlip.title}</div>
+                  <div className="text-xs text-white/55 flex items-center gap-2">
+                    <span>{formatDateDisplay(previewSlip.date, lang)}</span>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-mono tabular-nums text-[#FAF8EC] sensitive-value">
+                      {formatTHB(previewSlip.amount)}
+                    </span>
+                  </div>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => setPreviewSlip(null)}
+                  aria-label={isEn ? 'Close preview' : 'ปิดรูปสลิป'}
+                  className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white inline-flex items-center justify-center cursor-pointer shrink-0"
+                >
+                  <X className="w-4 h-4" aria-hidden="true" />
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => setPreviewSlip(null)}
-                aria-label={isEn ? 'Close preview' : 'ปิดรูปสลิป'}
-                className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white inline-flex items-center justify-center cursor-pointer shrink-0"
-              >
-                <X className="w-4 h-4" aria-hidden="true" />
-              </button>
-            </div>
-            <div className="p-4 bg-black/40 flex items-center justify-center max-h-[72vh] overflow-auto">
-              <img
-                src={previewSlip.url}
-                alt={previewSlip.title}
-                className="max-w-full max-h-[65vh] rounded-2xl object-contain"
-              />
+              <div className="p-4 bg-black/40 flex items-center justify-center max-h-[72vh] overflow-auto">
+                <img
+                  src={previewSlip.url}
+                  alt={previewSlip.title}
+                  className="max-w-full max-h-[65vh] rounded-2xl object-contain"
+                />
+              </div>
             </div>
           </div>
-        </div>
+        </ModalPortal>
       )}
     </div>
   );

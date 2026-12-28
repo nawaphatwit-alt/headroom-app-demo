@@ -20,6 +20,9 @@ import {
   formatThaiMonthShort,
   getInterestLabel,
   getVerdictCopy,
+  parseCurrencyInput,
+  roundCurrency,
+  sanitizeDecimalInput,
 } from '../utils/debtMath';
 
 export interface SimulatedDebtPayload {
@@ -106,7 +109,7 @@ export function SimulatorTab({
   const [savedNotice, setSavedNotice] = useState('');
   const [goalNotice, setGoalNotice] = useState('');
 
-  const simRawNum = Math.max(0, Number(simValueRaw.replace(/,/g, '')) || 0);
+  const simRawNum = parseCurrencyInput(simValueRaw);
   const simMonths = Math.max(1, Math.min(360, Math.round(Number(simMonthsRaw) || 1)));
   const annualRate =
     interestType === 'zero' ? 0 : Math.max(0, Math.min(100, Number(interestRateRaw) || 0));
@@ -115,23 +118,25 @@ export function SimulatorTab({
     simInputMode === 'total'
       ? calculateLoan(simRawNum, annualRate, simMonths, interestType)
       : {
-          principal: simRawNum * simMonths,
+          principal: roundCurrency(simRawNum * simMonths),
           annualRate: 0,
           months: simMonths,
           interestType: 'zero' as InterestType,
           monthlyPayment: simRawNum,
-          totalPayment: simRawNum * simMonths,
+          totalPayment: roundCurrency(simRawNum * simMonths),
           totalInterest: 0,
         };
 
-  const cashPrice = simInputMode === 'total' ? simRawNum : simRawNum * simMonths;
+  const cashPrice = simInputMode === 'total' ? simRawNum : roundCurrency(simRawNum * simMonths);
   const simMonthlyAmount = loanCalc.monthlyPayment;
   const simTotalAmount = loanCalc.totalPayment;
   const simTotalInterest = loanCalc.totalInterest;
   const hasSim = simMonthlyAmount > 0;
 
-  const afterTotalDebt = summary.totalDebt + simMonthlyAmount;
-  const afterHeadroom = monthlyIncome - livingExpense - afterTotalDebt;
+  const effectiveLiving =
+    summary.headroomMode === 'live' ? summary.effectiveLivingExpense : livingExpense;
+  const afterTotalDebt = roundCurrency(summary.totalDebt + simMonthlyAmount);
+  const afterHeadroom = roundCurrency(monthlyIncome - effectiveLiving - afterTotalDebt);
   const afterDsr = monthlyIncome > 0 ? (afterTotalDebt / monthlyIncome) * 100 : 0;
   const afterVerdict = evaluateVerdict(
     monthlyIncome,
@@ -286,17 +291,17 @@ export function SimulatorTab({
                     </span>
                     <input
                       type="text"
-                      inputMode="numeric"
-                      value={simValueRaw ? Number(simValueRaw).toLocaleString('th-TH') : ''}
-                      onChange={(e) => setSimValueRaw(e.target.value.replace(/[^\d]/g, ''))}
+                      inputMode="decimal"
+                      value={simValueRaw}
+                      onChange={(e) => setSimValueRaw(sanitizeDecimalInput(e.target.value))}
                       placeholder={
                         simInputMode === 'total'
                           ? isEn
-                            ? 'e.g. 25,000'
-                            : 'เช่น 25,000'
+                            ? 'e.g. 25000.00'
+                            : 'เช่น 25000.00'
                           : isEn
-                          ? 'e.g. 2,500'
-                          : 'เช่น 2,500'
+                          ? 'e.g. 2500.00'
+                          : 'เช่น 2500.00'
                       }
                       className="w-full pl-9 pr-4 py-3 text-lg font-mono tabular-nums font-medium text-white placeholder:text-white/35 bg-black/30 border border-white/12 rounded-2xl focus:outline-none focus:border-[#FAF8EC]/60 transition-colors"
                     />

@@ -27,19 +27,23 @@ import {
   ASSET_CATEGORY_ORDER,
   buildWealthAnalytics,
   defaultIsEmergencyAsset,
+  formatCurrencyInputValue,
   formatDateDisplay,
   formatNumber,
   formatTHB,
   getAssetCategoryLabel,
   getTodayDateKey,
+  parseCurrencyInput,
+  sanitizeDecimalInput,
 } from '../utils/debtMath';
 import { AnimatedNumber, SpotlightPanel } from './FintechPrimitives';
+import { ModalPortal } from './ModalPortal';
 
 interface WealthTabProps {
   lang: AppLanguage;
   state: FinanceState;
   summary: MonthSummary;
-  onSaveAsset: (asset: AssetItem) => void;
+  onSaveAsset: (asset: AssetItem, syncYieldToIncome?: boolean) => void;
   onDeleteAsset: (assetId: string) => void;
   onQuickAdjustAsset: (assetId: string, delta: number) => void;
   onToggleEmergencyFlag: (assetId: string) => void;
@@ -80,6 +84,8 @@ export function WealthTab({
   const [name, setName] = useState('');
   const [category, setCategory] = useState<AssetCategory>('cash');
   const [amountRaw, setAmountRaw] = useState('');
+  const [monthlyYieldRaw, setMonthlyYieldRaw] = useState('');
+  const [syncYieldToIncome, setSyncYieldToIncome] = useState(false);
   const [isEmergencyFund, setIsEmergencyFund] = useState(true);
   const [institution, setInstitution] = useState('');
   const [note, setNote] = useState('');
@@ -105,6 +111,8 @@ export function WealthTab({
     setName('');
     setCategory(presetCat);
     setAmountRaw('');
+    setMonthlyYieldRaw('');
+    setSyncYieldToIncome(false);
     setIsEmergencyFund(defaultIsEmergencyAsset(presetCat));
     setInstitution('');
     setNote('');
@@ -116,7 +124,13 @@ export function WealthTab({
     setEditingAsset(asset);
     setName(asset.name);
     setCategory(asset.category);
-    setAmountRaw(String(asset.amount));
+    setAmountRaw(formatCurrencyInputValue(asset.amount));
+    setMonthlyYieldRaw(
+      asset.monthlyYield && asset.monthlyYield > 0
+        ? formatCurrencyInputValue(asset.monthlyYield)
+        : ''
+    );
+    setSyncYieldToIncome(Boolean(asset.linkedIncomeId));
     setIsEmergencyFund(asset.isEmergencyFund);
     setInstitution(asset.institution ?? '');
     setNote(asset.note ?? '');
@@ -134,13 +148,10 @@ export function WealthTab({
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     const cleanedName = name.trim();
-    const amount = Number(amountRaw.replace(/,/g, '')) || 0;
+    const amount = parseCurrencyInput(amountRaw);
+    const monthlyYield = parseCurrencyInput(monthlyYieldRaw);
     if (!cleanedName) {
       setFormError(isEn ? 'Please enter an asset name.' : 'กรุณากรอกชื่อสินทรัพย์หรือบัญชี');
-      return;
-    }
-    if (amount < 0) {
-      setFormError(isEn ? 'Amount cannot be negative.' : 'มูลค่าต้องไม่ติดลบ');
       return;
     }
 
@@ -150,16 +161,21 @@ export function WealthTab({
         ? crypto.randomUUID()
         : `asset-${Date.now()}`);
 
-    onSaveAsset({
-      id,
-      name: cleanedName,
-      category,
-      amount,
-      isEmergencyFund,
-      institution: institution.trim() || undefined,
-      note: note.trim() || undefined,
-      updatedAt: getTodayDateKey(),
-    });
+    onSaveAsset(
+      {
+        id,
+        name: cleanedName,
+        category,
+        amount,
+        monthlyYield: monthlyYield > 0 ? monthlyYield : undefined,
+        linkedIncomeId: editingAsset?.linkedIncomeId,
+        isEmergencyFund,
+        institution: institution.trim() || undefined,
+        note: note.trim() || undefined,
+        updatedAt: getTodayDateKey(),
+      },
+      monthlyYield > 0 && syncYieldToIncome
+    );
     setModalOpen(false);
   };
 
@@ -842,6 +858,27 @@ export function WealthTab({
                             </span>
                           </>
                         )}
+                        {asset.monthlyYield !== undefined && asset.monthlyYield > 0 && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="text-[#FAF8EC]/85 font-mono tabular-nums">
+                              +{formatTHB(asset.monthlyYield)}/{isEn ? 'mo' : 'ด.'}
+                              {asset.linkedIncomeId
+                                ? isEn
+                                  ? ' (in Income)'
+                                  : ' (ส่งเข้ารายได้แล้ว)'
+                                : ''}
+                            </span>
+                          </>
+                        )}
+                        {asset.amount < 0 && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="text-rose-300">
+                              {isEn ? 'Overdrawn' : 'ยอดติดลบจากการตัดรายจ่าย'}
+                            </span>
+                          </>
+                        )}
                         <span aria-hidden="true">·</span>
                         <span>{formatDateDisplay(asset.updatedAt, lang)}</span>
                         {asset.note && (
@@ -860,14 +897,17 @@ export function WealthTab({
                       <button
                         type="button"
                         onClick={() => onQuickAdjustAsset(asset.id, -1000)}
-                        disabled={asset.amount <= 0}
                         title={isEn ? 'Subtract ฿1,000' : 'ลดยอด ฿1,000'}
                         aria-label={isEn ? 'Subtract 1000 baht' : 'ลดยอด 1,000 บาท'}
-                        className="w-7 h-7 rounded-full text-white/65 hover:text-white hover:bg-white/10 disabled:opacity-30 inline-flex items-center justify-center transition-colors cursor-pointer"
+                        className="w-7 h-7 rounded-full text-white/65 hover:text-white hover:bg-white/10 inline-flex items-center justify-center transition-colors cursor-pointer"
                       >
                         <Minus className="w-3.5 h-3.5" aria-hidden="true" />
                       </button>
-                      <span className="px-2.5 font-mono tabular-nums text-sm font-semibold text-white sensitive-value">
+                      <span
+                        className={`px-2.5 font-mono tabular-nums text-sm font-semibold sensitive-value ${
+                          asset.amount < 0 ? 'text-rose-300' : 'text-white'
+                        }`}
+                      >
                         {formatNumber(asset.amount)}฿
                       </span>
                       <button
@@ -932,38 +972,39 @@ export function WealthTab({
 
       {/* Add / Edit Asset Modal */}
       {modalOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md"
-          onClick={() => setModalOpen(false)}
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="asset-modal-title"
-        >
+        <ModalPortal onClose={() => setModalOpen(false)}>
           <div
-            className="w-full max-w-lg glass-window rounded-[28px] p-6 space-y-5 animate-panel-enter"
-            onClick={(e) => e.stopPropagation()}
+            className="no-print fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/75 backdrop-blur-md overflow-y-auto"
+            onClick={() => setModalOpen(false)}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="asset-modal-title"
           >
-            <div className="flex items-center justify-between gap-3">
-              <h2 id="asset-modal-title" className="text-lg font-semibold text-white">
-                {editingAsset
-                  ? isEn
-                    ? 'Edit Asset'
-                    : 'แก้ไขรายการสินทรัพย์'
-                  : isEn
-                  ? 'Add Asset / Savings Account'
-                  : 'เพิ่มสินทรัพย์ / บัญชีเงินเก็บ'}
-              </h2>
-              <button
-                type="button"
-                onClick={() => setModalOpen(false)}
-                aria-label={isEn ? 'Close' : 'ปิด'}
-                className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white inline-flex items-center justify-center cursor-pointer"
-              >
-                <X className="w-4 h-4" aria-hidden="true" />
-              </button>
-            </div>
+            <div
+              className="w-full sm:max-w-lg glass-window rounded-t-[28px] sm:rounded-[28px] p-6 space-y-5 animate-panel-enter max-h-[92vh] overflow-y-auto"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between gap-3">
+                <h2 id="asset-modal-title" className="text-lg font-semibold text-white">
+                  {editingAsset
+                    ? isEn
+                      ? 'Edit Asset'
+                      : 'แก้ไขรายการสินทรัพย์'
+                    : isEn
+                    ? 'Add Asset / Savings Account'
+                    : 'เพิ่มสินทรัพย์ / บัญชีเงินเก็บ'}
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setModalOpen(false)}
+                  aria-label={isEn ? 'Close' : 'ปิด'}
+                  className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white inline-flex items-center justify-center cursor-pointer"
+                >
+                  <X className="w-4 h-4" aria-hidden="true" />
+                </button>
+              </div>
 
-            <form onSubmit={handleSubmit} className="space-y-4">
+              <form onSubmit={handleSubmit} className="space-y-4">
               {/* Category Selector */}
               <div>
                 <span className="block text-xs text-white/65 mb-2">
@@ -1017,13 +1058,13 @@ export function WealthTab({
                     </span>
                     <input
                       type="text"
-                      inputMode="numeric"
-                      value={amountRaw ? Number(amountRaw).toLocaleString('th-TH') : ''}
+                      inputMode="decimal"
+                      value={amountRaw}
                       onChange={(e) => {
-                        setAmountRaw(e.target.value.replace(/[^\d]/g, ''));
+                        setAmountRaw(sanitizeDecimalInput(e.target.value));
                         if (formError) setFormError('');
                       }}
-                      placeholder="100,000"
+                      placeholder="100000.00"
                       className="w-full pl-8 pr-3.5 py-2.5 text-sm font-mono tabular-nums text-white placeholder:text-white/35 bg-black/30 border border-white/15 rounded-2xl focus:outline-none focus:border-[#FAF8EC]/60"
                     />
                   </div>
@@ -1046,17 +1087,59 @@ export function WealthTab({
 
                 <label className="block">
                   <span className="block text-xs text-white/65 mb-1.5">
-                    {isEn ? 'Note (optional)' : 'หมายเหตุ (ไม่บังคับ)'}
+                    {isEn ? 'Monthly Passive Yield (optional)' : 'ดอกผล/ปันผลต่อเดือน (ไม่บังคับ)'}
                   </span>
-                  <input
-                    type="text"
-                    value={note}
-                    onChange={(e) => setNote(e.target.value)}
-                    placeholder={isEn ? 'e.g. 1.5% e-savings' : 'เช่น ดอกเบี้ย 1.5% ต่อปี'}
-                    className="w-full px-3.5 py-2.5 text-sm text-white placeholder:text-white/35 bg-black/30 border border-white/15 rounded-2xl focus:outline-none focus:border-[#FAF8EC]/60"
-                  />
+                  <div className="relative">
+                    <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-mono text-white/45 pointer-events-none">
+                      ฿
+                    </span>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      value={monthlyYieldRaw}
+                      onChange={(e) => setMonthlyYieldRaw(sanitizeDecimalInput(e.target.value))}
+                      placeholder={isEn ? 'e.g. 450.00' : 'เช่น 450.00'}
+                      className="w-full pl-8 pr-3.5 py-2.5 text-sm font-mono tabular-nums text-white placeholder:text-white/35 bg-black/30 border border-white/15 rounded-2xl focus:outline-none focus:border-[#FAF8EC]/60"
+                    />
+                  </div>
                 </label>
               </div>
+
+              {parseCurrencyInput(monthlyYieldRaw) > 0 && (
+                <label className="flex items-start gap-3 p-3.5 rounded-2xl bg-emerald-400/10 border border-emerald-300/25 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={syncYieldToIncome}
+                    onChange={(e) => setSyncYieldToIncome(e.target.checked)}
+                    className="mt-0.5 accent-[#FAF8EC] w-4 h-4 cursor-pointer"
+                  />
+                  <div className="text-xs">
+                    <div className="font-medium text-emerald-100">
+                      {isEn
+                        ? 'Send monthly yield to recurring Income'
+                        : 'ส่งยอดดอกผลนี้เข้าแหล่งรายได้ประจำอัตโนมัติ'}
+                    </div>
+                    <div className="text-emerald-200/75 mt-0.5">
+                      {isEn
+                        ? 'Adds only this passive cashflow (never the asset principal) to your monthly income.'
+                        : 'เพิ่มเฉพาะยอดดอกเบี้ย/ค่าเช่า/ปันผลนี้เข้ารายได้รายเดือน โดยไม่รวมเงินต้น'}
+                    </div>
+                  </div>
+                </label>
+              )}
+
+              <label className="block">
+                <span className="block text-xs text-white/65 mb-1.5">
+                  {isEn ? 'Note (optional)' : 'หมายเหตุ (ไม่บังคับ)'}
+                </span>
+                <input
+                  type="text"
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                  placeholder={isEn ? 'e.g. 1.5% e-savings' : 'เช่น ดอกเบี้ย 1.5% ต่อปี'}
+                  className="w-full px-3.5 py-2.5 text-sm text-white placeholder:text-white/35 bg-black/30 border border-white/15 rounded-2xl focus:outline-none focus:border-[#FAF8EC]/60"
+                />
+              </label>
 
               {/* Liquid Emergency Fund Toggle */}
               <label className="flex items-start gap-3 p-3.5 rounded-2xl bg-white/[0.05] border border-white/10 cursor-pointer">
@@ -1101,9 +1184,10 @@ export function WealthTab({
                     : 'บันทึกสินทรัพย์'}
                 </button>
               </div>
-            </form>
+              </form>
+            </div>
           </div>
-        </div>
+        </ModalPortal>
       )}
     </div>
   );

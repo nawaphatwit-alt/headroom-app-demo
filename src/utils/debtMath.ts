@@ -3,6 +3,7 @@ import {
   AppLanguage,
   AssetCategory,
   CardNetwork,
+  CardPaymentRecord,
   CreditCardItem,
   CreditCardType,
   DailyExpenseItem,
@@ -15,6 +16,7 @@ import {
   InterestType,
   LoanCalculation,
   MonthSummary,
+  UpcomingBillAlert,
   VerdictLevel,
 } from '../types/debt';
 
@@ -221,20 +223,72 @@ export function formatDateDisplay(dateKey: string, lang: AppLanguage = 'th'): st
   return `${d} ${THAI_MONTHS_SHORT[m - 1]} ${y + 543}`;
 }
 
+/**
+ * Satang-safe currency rounding to 2 decimal places, preventing IEEE-754 drift.
+ */
+export function roundCurrency(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  const rounded = Math.round((value + Number.EPSILON) * 100) / 100;
+  return Object.is(rounded, -0) ? 0 : rounded;
+}
+
+/**
+ * Sanitize user decimal input allowing digits, optional commas, and at most one decimal point with up to 2 decimal digits.
+ */
+export function sanitizeDecimalInput(raw: string): string {
+  const cleaned = raw.replace(/[^\d.,]/g, '');
+  const dotIdx = cleaned.indexOf('.');
+  if (dotIdx === -1) return cleaned;
+  const intPart = cleaned.slice(0, dotIdx);
+  const decPart = cleaned
+    .slice(dotIdx + 1)
+    .replace(/\./g, '')
+    .replace(/,/g, '')
+    .slice(0, 2);
+  return `${intPart}.${decPart}`;
+}
+
+/**
+ * Parse currency string (allowing commas and 2 decimals) into a non-negative 2-decimal number.
+ */
+export function parseCurrencyInput(raw: string): number {
+  const normalized = raw.replace(/,/g, '').trim();
+  if (!normalized) return 0;
+  const parsed = Number(normalized);
+  if (!Number.isFinite(parsed)) return 0;
+  return roundCurrency(Math.max(0, parsed));
+}
+
+/**
+ * Format a numeric value for pre-filling decimal text inputs (preserves up to 2 decimals without trailing .00 unless needed).
+ */
+export function formatCurrencyInputValue(value: number): string {
+  const rounded = roundCurrency(value);
+  if (rounded === 0) return '0';
+  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(2);
+}
+
 export function formatTHB(value: number, showSign = false): string {
-  const rounded = Math.round(value);
-  const abs = Math.abs(rounded).toLocaleString('th-TH');
+  const rounded = roundCurrency(value);
+  const abs = Math.abs(rounded).toLocaleString('th-TH', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
   if (rounded < 0) return `-฿${abs}`;
   if (showSign && rounded > 0) return `+฿${abs}`;
   return `฿${abs}`;
 }
 
-export function formatNumber(value: number): string {
-  return Math.round(value).toLocaleString('th-TH');
+export function formatNumber(value: number, decimals = 2): string {
+  const safeVal = decimals === 2 ? roundCurrency(value) : value;
+  return safeVal.toLocaleString('th-TH', {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  });
 }
 
 /**
- * Calculate installment payment for 0%, Flat Rate, or Effective Rate (Reducing Balance).
+ * Calculate installment payment for 0%, Flat Rate, or Effective Rate (Reducing Balance) with 2-decimal precision.
  */
 export function calculateLoan(
   principal: number,
@@ -242,7 +296,7 @@ export function calculateLoan(
   months: number,
   interestType: InterestType
 ): LoanCalculation {
-  const safePrincipal = Math.max(0, principal);
+  const safePrincipal = roundCurrency(Math.max(0, principal));
   const safeMonths = Math.max(1, Math.round(months));
   const safeRate = interestType === 'zero' ? 0 : Math.max(0, annualRate);
 
@@ -259,7 +313,7 @@ export function calculateLoan(
   }
 
   if (interestType === 'zero' || safeRate === 0) {
-    const monthlyPayment = Math.ceil(safePrincipal / safeMonths);
+    const monthlyPayment = roundCurrency(safePrincipal / safeMonths);
     return {
       principal: safePrincipal,
       annualRate: 0,
@@ -272,9 +326,9 @@ export function calculateLoan(
   }
 
   if (interestType === 'flat') {
-    const totalInterest = Math.round(safePrincipal * (safeRate / 100) * (safeMonths / 12));
-    const totalPayment = safePrincipal + totalInterest;
-    const monthlyPayment = Math.ceil(totalPayment / safeMonths);
+    const totalInterest = roundCurrency(safePrincipal * (safeRate / 100) * (safeMonths / 12));
+    const totalPayment = roundCurrency(safePrincipal + totalInterest);
+    const monthlyPayment = roundCurrency(totalPayment / safeMonths);
     return {
       principal: safePrincipal,
       annualRate: safeRate,
@@ -290,9 +344,9 @@ export function calculateLoan(
   const monthlyRate = safeRate / 100 / 12;
   const factor = Math.pow(1 + monthlyRate, safeMonths);
   const exactMonthly = (safePrincipal * monthlyRate * factor) / (factor - 1);
-  const monthlyPayment = Math.ceil(exactMonthly);
-  const totalPayment = Math.round(exactMonthly * safeMonths);
-  const totalInterest = Math.max(0, totalPayment - safePrincipal);
+  const monthlyPayment = roundCurrency(exactMonthly);
+  const totalPayment = roundCurrency(exactMonthly * safeMonths);
+  const totalInterest = roundCurrency(Math.max(0, totalPayment - safePrincipal));
 
   return {
     principal: safePrincipal,
@@ -405,7 +459,7 @@ export function getInstallmentMetrics(item: DebtItem) {
 
   const paidCount = Math.min(total, initialPaid + validPaidInWindow);
   const remainingCount = Math.max(0, total - paidCount);
-  const remainingBalance = remainingCount * item.amount;
+  const remainingBalance = roundCurrency(remainingCount * item.amount);
 
   let totalInterest = 0;
   if (item.principal && item.principal > 0) {
@@ -519,10 +573,11 @@ export function getCreditCardUsage(
   card: CreditCardItem,
   items: DebtItem[],
   monthKey: string,
-  expenses: DailyExpenseItem[] = []
+  expenses: DailyExpenseItem[] = [],
+  cardPayments: CardPaymentRecord[] = []
 ) {
   const linkedItems = items.filter((i) => i.cardId === card.id);
-  const initialUsed = Math.max(0, card.initialUsedBalance ?? 0);
+  const initialUsed = roundCurrency(Math.max(0, card.initialUsedBalance ?? 0));
   const cycleWindow = getCardStatementWindow(card, monthKey);
   let linkedUsedCredit = 0;
   let linkedDebtDue = 0;
@@ -532,12 +587,12 @@ export function getCreditCardUsage(
     const active = isItemActiveInMonth(item, monthKey);
     if (active) {
       activeCount += 1;
-      linkedDebtDue += item.amount;
+      linkedDebtDue = roundCurrency(linkedDebtDue + item.amount);
     }
     if (item.category === 'installment') {
-      linkedUsedCredit += getInstallmentMetrics(item).remainingBalance;
+      linkedUsedCredit = roundCurrency(linkedUsedCredit + getInstallmentMetrics(item).remainingBalance);
     } else if (active && !item.paidMonths.includes(monthKey)) {
-      linkedUsedCredit += item.amount;
+      linkedUsedCredit = roundCurrency(linkedUsedCredit + item.amount);
     }
   }
 
@@ -549,16 +604,30 @@ export function getCreditCardUsage(
     (e) => e.date >= cycleWindow.openStart && e.date <= cycleWindow.openEnd
   );
 
-  const cycleExpenseTotal = cycleExpenses.reduce((sum, e) => sum + Math.max(0, e.amount), 0);
-  const openCycleExpenseTotal = openCycleExpenses.reduce(
-    (sum, e) => sum + Math.max(0, e.amount),
-    0
+  const cycleExpenseTotal = roundCurrency(
+    cycleExpenses.reduce((sum, e) => sum + Math.max(0, e.amount), 0)
+  );
+  const openCycleExpenseTotal = roundCurrency(
+    openCycleExpenses.reduce((sum, e) => sum + Math.max(0, e.amount), 0)
   );
 
-  const thisMonthDue = linkedDebtDue + cycleExpenseTotal;
-  const usedCredit =
-    initialUsed + linkedUsedCredit + cycleExpenseTotal + openCycleExpenseTotal;
-  const availableCredit = Math.max(0, card.creditLimit - usedCredit);
+  const paymentsForCard = cardPayments.filter((p) => p.cardId === card.id);
+  const monthPaidAmount = roundCurrency(
+    paymentsForCard
+      .filter((p) => p.date.startsWith(monthKey))
+      .reduce((sum, p) => sum + Math.max(0, p.amount), 0)
+  );
+  const totalPaidAmount = roundCurrency(
+    paymentsForCard.reduce((sum, p) => sum + Math.max(0, p.amount), 0)
+  );
+
+  const rawThisMonthDue = roundCurrency(linkedDebtDue + cycleExpenseTotal);
+  const thisMonthDue = roundCurrency(Math.max(0, rawThisMonthDue - monthPaidAmount));
+  const rawUsedCredit = roundCurrency(
+    initialUsed + linkedUsedCredit + cycleExpenseTotal + openCycleExpenseTotal
+  );
+  const usedCredit = roundCurrency(Math.max(0, rawUsedCredit - totalPaidAmount));
+  const availableCredit = roundCurrency(Math.max(0, card.creditLimit - usedCredit));
   const utilizationPct =
     card.creditLimit > 0 ? Math.min(100, (usedCredit / card.creditLimit) * 100) : 0;
 
@@ -573,6 +642,8 @@ export function getCreditCardUsage(
     cycleExpenseTotal,
     openCycleExpenses,
     openCycleExpenseTotal,
+    monthPaidAmount,
+    totalPaidAmount,
     usedCredit,
     availableCredit,
     thisMonthDue,
@@ -590,9 +661,10 @@ export function buildMonthSummary(
   incomes: IncomeItem[] = [],
   creditCards: CreditCardItem[] = [],
   expenses: DailyExpenseItem[] = [],
-  headroomMode: HeadroomMode = 'live'
+  headroomMode: HeadroomMode = 'live',
+  cardPayments: CardPaymentRecord[] = []
 ): MonthSummary {
-  const totalIncome = getMonthlyIncomeTotal(incomes, monthlyIncome, monthKey);
+  const totalIncome = roundCurrency(getMonthlyIncomeTotal(incomes, monthlyIncome, monthKey));
   const entries: ActiveDebtEntry[] = [];
   const endingItems: DebtItem[] = [];
 
@@ -605,7 +677,7 @@ export function buildMonthSummary(
   for (const item of items) {
     if (item.category === 'installment') {
       const m = getInstallmentMetrics(item);
-      remainingInstallmentBalance += m.remainingBalance;
+      remainingInstallmentBalance = roundCurrency(remainingInstallmentBalance + m.remainingBalance);
     }
   }
 
@@ -613,16 +685,16 @@ export function buildMonthSummary(
     if (!isItemActiveInMonth(item, monthKey)) continue;
 
     const isPaid = item.paidMonths.includes(monthKey);
-    if (isPaid) paidTotal += item.amount;
+    if (isPaid) paidTotal = roundCurrency(paidTotal + item.amount);
 
     if (item.category === 'fixed') {
-      fixedTotal += item.amount;
+      fixedTotal = roundCurrency(fixedTotal + item.amount);
       entries.push({ item, isPaid });
     } else if (item.category === 'oneoff') {
-      oneOffTotal += item.amount;
+      oneOffTotal = roundCurrency(oneOffTotal + item.amount);
       entries.push({ item, isPaid });
     } else {
-      installmentTotal += item.amount;
+      installmentTotal = roundCurrency(installmentTotal + item.amount);
       const metrics = getInstallmentMetrics(item);
       const diff = monthDiff(item.startMonth, monthKey);
       const currentInstallment = metrics.initialPaid + diff + 1;
@@ -665,43 +737,55 @@ export function buildMonthSummary(
   let cashDailySpent = 0;
   let cardDailySpent = 0;
   for (const exp of monthExpenses) {
-    const amt = Math.max(0, exp.amount);
+    const amt = roundCurrency(Math.max(0, exp.amount));
     if (exp.cardId && cardIdSet.has(exp.cardId)) {
-      cardDailySpent += amt;
+      cardDailySpent = roundCurrency(cardDailySpent + amt);
     } else {
-      cashDailySpent += amt;
+      cashDailySpent = roundCurrency(cashDailySpent + amt);
     }
   }
-  const totalDailySpent = cashDailySpent + cardDailySpent;
+  const totalDailySpent = roundCurrency(cashDailySpent + cardDailySpent);
 
-  let cardSwipeDue = 0;
+  let rawCardSwipeDue = 0;
   for (const card of creditCards) {
     const win = getCardStatementWindow(card, monthKey);
     for (const exp of expenses) {
       if (exp.cardId === card.id && exp.date >= win.periodStart && exp.date <= win.periodEnd) {
-        cardSwipeDue += Math.max(0, exp.amount);
+        rawCardSwipeDue = roundCurrency(rawCardSwipeDue + Math.max(0, exp.amount));
       }
     }
   }
 
-  const scheduledDebt = fixedTotal + installmentTotal + oneOffTotal;
-  const effectiveTotalDebt = scheduledDebt + cardSwipeDue;
+  const monthCardPayments = roundCurrency(
+    cardPayments
+      .filter((p) => p.date.startsWith(monthKey) && cardIdSet.has(p.cardId))
+      .reduce((sum, p) => sum + Math.max(0, p.amount), 0)
+  );
+  const cardSwipeDue = rawCardSwipeDue;
+  const paidCardTowardSwipe = roundCurrency(Math.min(cardSwipeDue, monthCardPayments));
 
-  const baseLiving = Math.max(0, livingExpense);
-  const dailyOverspend =
-    baseLiving > 0 ? Math.max(0, cashDailySpent - baseLiving) : cashDailySpent;
-  const effectiveLivingExpense = baseLiving + dailyOverspend;
+  const scheduledDebt = roundCurrency(fixedTotal + installmentTotal + oneOffTotal);
+  const effectiveTotalDebt = roundCurrency(scheduledDebt + cardSwipeDue);
 
-  const plannedHeadroom = totalIncome - baseLiving - scheduledDebt;
-  const liveHeadroom = totalIncome - effectiveLivingExpense - effectiveTotalDebt;
+  const baseLiving = roundCurrency(Math.max(0, livingExpense));
+  const dailyOverspend = roundCurrency(
+    baseLiving > 0 ? Math.max(0, cashDailySpent - baseLiving) : cashDailySpent
+  );
+  const effectiveLivingExpense = roundCurrency(baseLiving + dailyOverspend);
+
+  const plannedHeadroom = roundCurrency(totalIncome - baseLiving - scheduledDebt);
+  const liveHeadroom = roundCurrency(totalIncome - effectiveLivingExpense - effectiveTotalDebt);
 
   const totalDebt = headroomMode === 'live' ? effectiveTotalDebt : scheduledDebt;
-  const unpaidTotal = Math.max(0, totalDebt - paidTotal);
+  const effectivePaidTotal = roundCurrency(
+    headroomMode === 'live' ? paidTotal + paidCardTowardSwipe : paidTotal
+  );
+  const unpaidTotal = roundCurrency(Math.max(0, totalDebt - effectivePaidTotal));
   const headroom = headroomMode === 'live' ? liveHeadroom : plannedHeadroom;
   const dsrPercent = totalIncome > 0 ? (totalDebt / totalIncome) * 100 : 0;
-  const maxByDsr = Math.max(0, Math.floor((totalIncome * safeDsrLimit) / 100 - totalDebt));
-  const maxByCash = Math.max(0, Math.floor(headroom));
-  const safeExtraMonthly = totalIncome > 0 ? Math.min(maxByDsr, maxByCash) : 0;
+  const maxByDsr = roundCurrency(Math.max(0, (totalIncome * safeDsrLimit) / 100 - totalDebt));
+  const maxByCash = roundCurrency(Math.max(0, headroom));
+  const safeExtraMonthly = totalIncome > 0 ? roundCurrency(Math.min(maxByDsr, maxByCash)) : 0;
   const verdict = evaluateVerdict(
     totalIncome,
     totalDebt,
@@ -720,7 +804,7 @@ export function buildMonthSummary(
     scheduledDebt,
     cardSwipeDue,
     totalDebt,
-    paidTotal,
+    paidTotal: effectivePaidTotal,
     unpaidTotal,
     remainingInstallmentBalance,
     cashDailySpent,
@@ -806,10 +890,12 @@ export function buildMonthlyExpenseAnalytics(
     .filter((e) => e.date.startsWith(monthKey))
     .sort((a, b) => b.date.localeCompare(a.date));
 
-  const totalSpent = monthExpenses.reduce((sum, e) => sum + Math.max(0, e.amount), 0);
-  const budget = Math.max(0, livingBudget);
-  const remainingBudget = budget - totalSpent;
-  const overBudgetAmount = budget > 0 ? Math.max(0, totalSpent - budget) : 0;
+  const totalSpent = roundCurrency(
+    monthExpenses.reduce((sum, e) => sum + Math.max(0, e.amount), 0)
+  );
+  const budget = roundCurrency(Math.max(0, livingBudget));
+  const remainingBudget = roundCurrency(budget - totalSpent);
+  const overBudgetAmount = budget > 0 ? roundCurrency(Math.max(0, totalSpent - budget)) : 0;
   const usedPercent = budget > 0 ? (totalSpent / budget) * 100 : 0;
 
   const { year, month } = parseMonthKey(monthKey);
@@ -826,7 +912,7 @@ export function buildMonthlyExpenseAnalytics(
   }
 
   const safeDailySpend =
-    daysRemaining > 0 && remainingBudget > 0 ? Math.floor(remainingBudget / daysRemaining) : 0;
+    daysRemaining > 0 && remainingBudget > 0 ? roundCurrency(remainingBudget / daysRemaining) : 0;
 
   const catTotals = new Map<ExpenseCategory, { amount: number; count: number }>();
   for (const cat of EXPENSE_CATEGORY_ORDER) {
@@ -834,7 +920,7 @@ export function buildMonthlyExpenseAnalytics(
   }
   for (const e of monthExpenses) {
     const bucket = catTotals.get(e.category) ?? { amount: 0, count: 0 };
-    bucket.amount += Math.max(0, e.amount);
+    bucket.amount = roundCurrency(bucket.amount + Math.max(0, e.amount));
     bucket.count += 1;
     catTotals.set(e.category, bucket);
   }
@@ -1038,34 +1124,45 @@ export function buildWealthAnalytics(
 ): WealthAnalytics {
   const isEn = lang === 'en';
   const assets = state.assets ?? [];
-  const totalAssets = assets.reduce((sum, a) => sum + Math.max(0, a.amount), 0);
-  const liquidEmergencyTotal = assets
-    .filter((a) => a.isEmergencyFund)
-    .reduce((sum, a) => sum + Math.max(0, a.amount), 0);
-  const nonLiquidTotal = Math.max(0, totalAssets - liquidEmergencyTotal);
+  const totalAssets = roundCurrency(assets.reduce((sum, a) => sum + a.amount, 0));
+  const liquidEmergencyTotal = roundCurrency(
+    assets
+      .filter((a) => a.isEmergencyFund)
+      .reduce((sum, a) => sum + Math.max(0, a.amount), 0)
+  );
+  const nonLiquidTotal = roundCurrency(Math.max(0, totalAssets - liquidEmergencyTotal));
 
-  // Real-time liabilities aggregated from existing installments + manual card balances
-  const installmentLiabilities = state.items
-    .filter((i) => i.category === 'installment')
-    .reduce((sum, item) => sum + getInstallmentMetrics(item).remainingBalance, 0);
-
-  const cardManualLiabilities = state.creditCards.reduce(
-    (sum, c) => sum + Math.max(0, c.initialUsedBalance ?? 0),
-    0
+  // Real-time liabilities aggregated from existing installments + remaining card balances
+  const installmentLiabilities = roundCurrency(
+    state.items
+      .filter((i) => i.category === 'installment')
+      .reduce((sum, item) => sum + getInstallmentMetrics(item).remainingBalance, 0)
   );
 
-  const totalLiabilities = installmentLiabilities + cardManualLiabilities;
-  const netWorth = totalAssets - totalLiabilities;
+  const cardPayments = state.cardPayments ?? [];
+  const cardManualLiabilities = roundCurrency(
+    state.creditCards.reduce((sum, c) => {
+      const paidForCard = cardPayments
+        .filter((p) => p.cardId === c.id)
+        .reduce((pSum, p) => pSum + Math.max(0, p.amount), 0);
+      return sum + Math.max(0, (c.initialUsedBalance ?? 0) - paidForCard);
+    }, 0)
+  );
 
-  const monthlyEssentialBurn = Math.max(0, state.livingExpense) + Math.max(0, summary.totalDebt);
+  const totalLiabilities = roundCurrency(installmentLiabilities + cardManualLiabilities);
+  const netWorth = roundCurrency(totalAssets - totalLiabilities);
+
+  const monthlyEssentialBurn = roundCurrency(
+    Math.max(0, state.livingExpense) + Math.max(0, summary.totalDebt)
+  );
   const targetMonths = Math.max(1, state.emergencyTargetMonths || 6);
-  const targetFundAmount = monthlyEssentialBurn * targetMonths;
+  const targetFundAmount = roundCurrency(monthlyEssentialBurn * targetMonths);
   const runwayMonths =
     monthlyEssentialBurn > 0 ? liquidEmergencyTotal / monthlyEssentialBurn : 0;
   const runwayProgressPct =
     targetFundAmount > 0 ? Math.min(100, (liquidEmergencyTotal / targetFundAmount) * 100) : 0;
-  const shortfallAmount = Math.max(0, targetFundAmount - liquidEmergencyTotal);
-  const suggestedMonthlySave = summary.headroom > 0 ? Math.round(summary.headroom * 0.5) : 0;
+  const shortfallAmount = roundCurrency(Math.max(0, targetFundAmount - liquidEmergencyTotal));
+  const suggestedMonthlySave = summary.headroom > 0 ? roundCurrency(summary.headroom * 0.5) : 0;
   const monthsToTarget =
     shortfallAmount > 0 && suggestedMonthlySave > 0
       ? Math.ceil(shortfallAmount / suggestedMonthlySave)
@@ -1209,7 +1306,13 @@ export function buildWealthAnalytics(
     let totalLimit = 0;
     let totalUsed = 0;
     for (const card of state.creditCards) {
-      const usage = getCreditCardUsage(card, state.items, summary.monthKey, state.expenses);
+      const usage = getCreditCardUsage(
+        card,
+        state.items,
+        summary.monthKey,
+        state.expenses,
+        state.cardPayments ?? []
+      );
       totalLimit += card.creditLimit;
       totalUsed += usage.usedCredit;
     }
@@ -1322,4 +1425,83 @@ export function buildWealthAnalytics(
     healthChecks,
   };
 }
+
+/**
+ * Scan unpaid debts and credit card bills due within the next 7 days (or already overdue) for the active month.
+ */
+export function buildUpcomingBillAlerts(
+  summary: MonthSummary,
+  creditCards: CreditCardItem[],
+  items: DebtItem[],
+  expenses: DailyExpenseItem[],
+  cardPayments: CardPaymentRecord[] = [],
+  lang: AppLanguage = 'th',
+  windowDays = 7
+): UpcomingBillAlert[] {
+  const isEn = lang === 'en';
+  const todayKey = getTodayDateKey();
+  const [ty, tm, td] = todayKey.split('-').map(Number);
+  const todayMs = new Date(ty, tm - 1, td).getTime();
+  const { year, month } = parseMonthKey(summary.monthKey);
+
+  const alerts: UpcomingBillAlert[] = [];
+
+  // 1. Unpaid scheduled debt entries in active month
+  for (const entry of summary.entries) {
+    if (entry.isPaid) continue;
+    const dueDay = entry.item.dueDay;
+    if (!dueDay) continue;
+    const safeDay = clampDayInMonth(year, month, dueDay);
+    const dueDate = formatDateKey(year, month, safeDay);
+    const dueMs = new Date(year, month - 1, safeDay).getTime();
+    const daysUntilDue = Math.round((dueMs - todayMs) / 86400000);
+
+    if (daysUntilDue <= windowDays) {
+      const urgency: UpcomingBillAlert['urgency'] =
+        daysUntilDue < 0 ? 'overdue' : daysUntilDue === 0 ? 'today' : 'soon';
+      alerts.push({
+        id: `debt-${entry.item.id}-${summary.monthKey}`,
+        kind: 'debt',
+        sourceId: entry.item.id,
+        name: entry.item.name,
+        amount: roundCurrency(entry.item.amount),
+        dueDate,
+        daysUntilDue,
+        urgency,
+        subtitle: getCategoryLabel(entry.item.category, lang),
+      });
+    }
+  }
+
+  // 2. Credit cards with positive balance due this month
+  for (const card of creditCards) {
+    const usage = getCreditCardUsage(card, items, summary.monthKey, expenses, cardPayments);
+    const dueAmount = usage.thisMonthDue > 0 ? usage.thisMonthDue : usage.usedCredit;
+    if (dueAmount <= 0) continue;
+
+    const safeDay = clampDayInMonth(year, month, card.dueDay);
+    const dueDate = formatDateKey(year, month, safeDay);
+    const dueMs = new Date(year, month - 1, safeDay).getTime();
+    const daysUntilDue = Math.round((dueMs - todayMs) / 86400000);
+
+    if (daysUntilDue <= windowDays) {
+      const urgency: UpcomingBillAlert['urgency'] =
+        daysUntilDue < 0 ? 'overdue' : daysUntilDue === 0 ? 'today' : 'soon';
+      alerts.push({
+        id: `card-${card.id}-${summary.monthKey}`,
+        kind: 'card',
+        sourceId: card.id,
+        name: card.name,
+        amount: roundCurrency(dueAmount),
+        dueDate,
+        daysUntilDue,
+        urgency,
+        subtitle: isEn ? 'Credit Card Bill' : 'บิลบัตรเครดิต',
+      });
+    }
+  }
+
+  return alerts.sort((a, b) => a.daysUntilDue - b.daysUntilDue || b.amount - a.amount);
+}
+
 

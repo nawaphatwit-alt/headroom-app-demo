@@ -9,12 +9,16 @@ import {
 } from '../types/debt';
 import {
   calculateLoan,
+  formatCurrencyInputValue,
   formatTHB,
   formatThaiMonthShort,
   getCardTypeLabel,
   getCategoryLabel,
   getTodayDateKey,
+  parseCurrencyInput,
   parseMonthKey,
+  roundCurrency,
+  sanitizeDecimalInput,
 } from '../utils/debtMath';
 import { compressImageFile } from '../utils/imageUpload';
 import { ThaiDatePicker } from './ThaiDatePicker';
@@ -80,13 +84,13 @@ export function DebtModal({
     if (editingItem) {
       setCategory(editingItem.category);
       setName(editingItem.name);
-      setAmountRaw(String(editingItem.amount));
+      setAmountRaw(formatCurrencyInputValue(editingItem.amount));
       setInterestType(editingItem.interestType ?? 'zero');
       setInterestRateRaw(String(editingItem.interestRate ?? 0));
       setTotalInstallmentsRaw(String(editingItem.totalInstallments ?? 10));
       setAlreadyPaidRaw(String(editingItem.initialPaidInstallments ?? 0));
       if (editingItem.principal && editingItem.principal > 0) {
-        setPrincipalRaw(String(editingItem.principal));
+        setPrincipalRaw(formatCurrencyInputValue(editingItem.principal));
         setInstallInputMode('principal');
       } else {
         setPrincipalRaw('');
@@ -146,18 +150,19 @@ export function DebtModal({
     Math.max(0, Math.round(Number(alreadyPaidRaw) || 0))
   );
   const annualRate = Math.max(0, Number(interestRateRaw) || 0);
-  const principalNum = Math.max(0, Number(principalRaw.replace(/,/g, '')) || 0);
-  const directAmountNum = Math.max(0, Number(amountRaw.replace(/,/g, '')) || 0);
+  const principalNum = parseCurrencyInput(principalRaw);
+  const directAmountNum = parseCurrencyInput(amountRaw);
 
   const loanCalc =
     category === 'installment' && installInputMode === 'principal'
       ? calculateLoan(principalNum, annualRate, totalInstallments, interestType)
       : null;
 
-  const effectiveMonthlyAmount =
+  const effectiveMonthlyAmount = roundCurrency(
     category === 'installment' && installInputMode === 'principal'
       ? loanCalc?.monthlyPayment ?? 0
-      : directAmountNum;
+      : directAmountNum
+  );
 
   const startMonthDerived =
     selectedDate && /^\d{4}-\d{2}-\d{2}$/.test(selectedDate)
@@ -169,8 +174,9 @@ export function DebtModal({
       ? Number(selectedDate.slice(8, 10))
       : undefined;
 
-  const previewRemaining =
-    Math.max(0, totalInstallments - alreadyPaid) * effectiveMonthlyAmount;
+  const previewRemaining = roundCurrency(
+    Math.max(0, totalInstallments - alreadyPaid) * effectiveMonthlyAmount
+  );
 
   const handleImageChange = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -390,13 +396,13 @@ export function DebtModal({
                         </span>
                         <input
                           type="text"
-                          inputMode="numeric"
-                          value={principalRaw ? Number(principalRaw).toLocaleString('th-TH') : ''}
+                          inputMode="decimal"
+                          value={principalRaw}
                           onChange={(e) => {
-                            setPrincipalRaw(e.target.value.replace(/[^\d]/g, ''));
+                            setPrincipalRaw(sanitizeDecimalInput(e.target.value));
                             if (error) setError('');
                           }}
-                          placeholder="30,000"
+                          placeholder="30000.00"
                           className="w-full pl-8 pr-3 py-2.5 text-sm font-mono tabular-nums text-white placeholder:text-white/35 bg-black/30 border border-white/15 rounded-2xl focus:outline-none focus:border-[#FAF8EC]/60"
                         />
                       </div>
@@ -436,13 +442,13 @@ export function DebtModal({
                     </span>
                     <input
                       type="text"
-                      inputMode="numeric"
-                      value={amountRaw ? Number(amountRaw).toLocaleString('th-TH') : ''}
+                      inputMode="decimal"
+                      value={amountRaw}
                       onChange={(e) => {
-                        setAmountRaw(e.target.value.replace(/[^\d]/g, ''));
+                        setAmountRaw(sanitizeDecimalInput(e.target.value));
                         if (error) setError('');
                       }}
-                      placeholder="0"
+                      placeholder="0.00"
                       className="w-full pl-8 pr-3.5 py-2.5 text-sm font-mono tabular-nums text-white placeholder:text-white/35 bg-black/30 border border-white/15 rounded-2xl focus:outline-none focus:border-[#FAF8EC]/60"
                     />
                   </div>
@@ -518,13 +524,13 @@ export function DebtModal({
                 </span>
                 <input
                   type="text"
-                  inputMode="numeric"
-                  value={amountRaw ? Number(amountRaw).toLocaleString('th-TH') : ''}
+                  inputMode="decimal"
+                  value={amountRaw}
                   onChange={(e) => {
-                    setAmountRaw(e.target.value.replace(/[^\d]/g, ''));
+                    setAmountRaw(sanitizeDecimalInput(e.target.value));
                     if (error) setError('');
                   }}
-                  placeholder="0"
+                  placeholder="0.00"
                   className="w-full pl-8 pr-3.5 py-2.5 text-sm font-mono tabular-nums text-white placeholder:text-white/35 bg-black/30 border border-white/15 rounded-2xl focus:outline-none focus:border-[#FAF8EC]/60"
                 />
               </div>

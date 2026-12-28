@@ -1,8 +1,9 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
   Banknote,
+  BellRing,
   CalendarDays,
   Check,
   CheckCircle2,
@@ -22,6 +23,7 @@ import {
 import {
   ActiveDebtEntry,
   AppLanguage,
+  CardPaymentRecord,
   CreditCardItem,
   DailyExpenseItem,
   DebtCategory,
@@ -34,18 +36,23 @@ import {
 } from '../types/debt';
 import { FintechAnalyticsChart } from './FintechAnalyticsChart';
 import { AnimatedNumber, MiniSparkline, SpotlightPanel } from './FintechPrimitives';
+import { ModalPortal } from './ModalPortal';
 import { ProgressDashboardSection } from './ProgressDashboardSection';
 import {
   addMonths,
   buildMonthSummary,
   buildMonthlyExpenseAnalytics,
+  buildUpcomingBillAlerts,
+  formatCurrencyInputValue,
   formatNumber,
   formatTHB,
   formatThaiMonthShort,
   getCategoryLabel,
   getInterestLabel,
   getVerdictCopy,
+  parseCurrencyInput,
   parseMonthKey,
+  sanitizeDecimalInput,
 } from '../utils/debtMath';
 import { t } from '../utils/i18n';
 
@@ -65,6 +72,7 @@ interface OverviewTabProps {
   items: DebtItem[];
   incomes: IncomeItem[];
   creditCards: CreditCardItem[];
+  cardPayments?: CardPaymentRecord[];
   goals: GoalItem[];
   expenses: DailyExpenseItem[];
   monthlyIncome: number;
@@ -128,6 +136,7 @@ export function OverviewTab({
   items,
   incomes,
   creditCards,
+  cardPayments = [],
   goals,
   expenses,
   monthlyIncome,
@@ -157,6 +166,20 @@ export function OverviewTab({
   const [showBudgetEditor, setShowBudgetEditor] = useState(false);
   const [previewImage, setPreviewImage] = useState<{ url: string; title: string } | null>(null);
   const [hoveredThreeIdx, setHoveredThreeIdx] = useState<number | null>(null);
+  const [incomeInput, setIncomeInput] = useState(() => formatCurrencyInputValue(monthlyIncome));
+  const [livingInput, setLivingInput] = useState(() => formatCurrencyInputValue(livingExpense));
+
+  useEffect(() => {
+    if (parseCurrencyInput(incomeInput) !== monthlyIncome) {
+      setIncomeInput(formatCurrencyInputValue(monthlyIncome));
+    }
+  }, [monthlyIncome]);
+
+  useEffect(() => {
+    if (parseCurrencyInput(livingInput) !== livingExpense) {
+      setLivingInput(formatCurrencyInputValue(livingExpense));
+    }
+  }, [livingExpense]);
 
   const isEn = lang === 'en';
   const activeIncome = summary.totalIncome;
@@ -208,6 +231,21 @@ export function OverviewTab({
     return focusedEntry ? [focusedEntry] : [];
   }, [filteredEntries, focusedEntry]);
 
+  // 7-day Upcoming Bill & Credit Card Alerts
+  const upcomingAlerts = useMemo(
+    () =>
+      buildUpcomingBillAlerts(
+        summary,
+        creditCards,
+        items,
+        expenses,
+        cardPayments,
+        lang,
+        7
+      ),
+    [summary, creditCards, items, expenses, cardPayments, lang]
+  );
+
   // 6-month upcoming summaries for Fintech Analytics Chart & KPI Sparklines
   const sixMonthSummaries = useMemo(() => {
     return Array.from({ length: 6 }, (_, offset) => {
@@ -223,7 +261,8 @@ export function OverviewTab({
         incomes,
         creditCards,
         expenses,
-        headroomMode
+        headroomMode,
+        cardPayments
       );
     });
   }, [
@@ -237,6 +276,7 @@ export function OverviewTab({
     creditCards,
     expenses,
     headroomMode,
+    cardPayments,
   ]);
 
   const prevMonthSummary = useMemo(
@@ -251,7 +291,8 @@ export function OverviewTab({
         incomes,
         creditCards,
         expenses,
-        headroomMode
+        headroomMode,
+        cardPayments
       ),
     [
       items,
@@ -264,6 +305,7 @@ export function OverviewTab({
       creditCards,
       expenses,
       headroomMode,
+      cardPayments,
     ]
   );
 
@@ -315,13 +357,15 @@ export function OverviewTab({
   const strokeDashoffset = circumference - (dsrClamped / 100) * circumference;
 
   const handleIncomeInput = (raw: string) => {
-    const cleaned = raw.replace(/[^\d]/g, '');
-    onChangeIncome(cleaned ? Number(cleaned) : 0);
+    const cleaned = sanitizeDecimalInput(raw);
+    setIncomeInput(cleaned);
+    onChangeIncome(parseCurrencyInput(cleaned));
   };
 
   const handleLivingInput = (raw: string) => {
-    const cleaned = raw.replace(/[^\d]/g, '');
-    onChangeLivingExpense(cleaned ? Number(cleaned) : 0);
+    const cleaned = sanitizeDecimalInput(raw);
+    setLivingInput(cleaned);
+    onChangeLivingExpense(parseCurrencyInput(cleaned));
   };
 
   const handleSafeSlider = (next: number) => {
@@ -594,10 +638,10 @@ export function OverviewTab({
                 </span>
                 <input
                   type="text"
-                  inputMode="numeric"
-                  value={monthlyIncome > 0 ? monthlyIncome.toLocaleString('th-TH') : ''}
+                  inputMode="decimal"
+                  value={incomeInput}
                   onChange={(e) => handleIncomeInput(e.target.value)}
-                  placeholder={isEn ? 'e.g. 45,000' : 'เช่น 45,000'}
+                  placeholder={isEn ? 'e.g. 45000.00' : 'เช่น 45000.00'}
                   className="w-full pl-8 pr-3.5 py-2 text-sm font-mono tabular-nums text-white placeholder:text-white/35 bg-black/30 border border-white/15 rounded-xl focus:outline-none focus:border-[#FAF8EC]/60 transition-colors"
                 />
               </div>
@@ -613,10 +657,10 @@ export function OverviewTab({
                 </span>
                 <input
                   type="text"
-                  inputMode="numeric"
-                  value={livingExpense > 0 ? livingExpense.toLocaleString('th-TH') : ''}
+                  inputMode="decimal"
+                  value={livingInput}
                   onChange={(e) => handleLivingInput(e.target.value)}
-                  placeholder={isEn ? 'e.g. 12,000' : 'เช่น 12,000'}
+                  placeholder={isEn ? 'e.g. 12000.00' : 'เช่น 12000.00'}
                   className="w-full pl-8 pr-3.5 py-2 text-sm font-mono tabular-nums text-white placeholder:text-white/35 bg-black/30 border border-white/15 rounded-xl focus:outline-none focus:border-[#FAF8EC]/60 transition-colors"
                 />
               </div>
@@ -688,6 +732,102 @@ export function OverviewTab({
             )}
           </div>
         </div>
+      )}
+
+      {/* 7-Day Upcoming Bills & Overdue Alerts Strip */}
+      {upcomingAlerts.length > 0 && (
+        <section
+          aria-label={isEn ? 'Upcoming bills due within 7 days' : 'แจ้งเตือนบิลใกล้ครบกำหนด 7 วัน'}
+          className="glass-panel rounded-2xl p-4 sm:p-5 space-y-3"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <BellRing className="w-4 h-4 text-amber-300 shrink-0" aria-hidden="true" />
+              <h2 className="text-sm font-semibold text-white">
+                {isEn ? 'Upcoming & Overdue Bills (7 Days)' : 'บิลครบกำหนดภายใน 7 วัน'}
+              </h2>
+              <span className="text-xs text-white/55 tabular-nums">
+                · {upcomingAlerts.length} {isEn ? 'due' : 'รายการ'}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={onOpenBillCalendar}
+              className="text-xs font-medium text-[#FAF8EC] hover:underline underline-offset-4 cursor-pointer"
+            >
+              {isEn ? 'View Bill Calendar' : 'ดูปฏิทินบิลทั้งหมด'}
+            </button>
+          </div>
+
+          <div className="divide-y divide-white/10">
+            {upcomingAlerts.slice(0, 5).map((alert) => {
+              const statusTone =
+                alert.urgency === 'overdue'
+                  ? 'text-rose-300'
+                  : alert.urgency === 'today'
+                  ? 'text-amber-300'
+                  : 'text-white/70';
+
+              const dueLabel =
+                alert.urgency === 'overdue'
+                  ? isEn
+                    ? `Overdue ${Math.abs(alert.daysUntilDue)}d`
+                    : `เกินกำหนด ${Math.abs(alert.daysUntilDue)} วัน`
+                  : alert.urgency === 'today'
+                  ? isEn
+                    ? 'Due today'
+                    : 'ครบกำหนดวันนี้'
+                  : isEn
+                  ? `Due in ${alert.daysUntilDue}d`
+                  : `อีก ${alert.daysUntilDue} วัน`;
+
+              return (
+                <div
+                  key={alert.id}
+                  className="py-2.5 first:pt-1 last:pb-0 flex items-center justify-between gap-3"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-sm font-medium text-white truncate">
+                        {alert.name}
+                      </span>
+                      <span className={`text-xs font-medium whitespace-nowrap ${statusTone}`}>
+                        · {dueLabel}
+                      </span>
+                    </div>
+                    <p className="text-xs text-white/50 tabular-nums mt-0.5">
+                      {alert.subtitle} · {alert.dueDate}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-3 shrink-0">
+                    <span className="font-mono tabular-nums text-sm font-semibold text-white sensitive-value">
+                      {formatTHB(alert.amount)}
+                    </span>
+                    {alert.kind === 'debt' ? (
+                      <button
+                        type="button"
+                        onClick={() => onTogglePaid(alert.sourceId)}
+                        className="min-h-[34px] px-3 py-1.5 text-xs font-medium rounded-full bg-[#FAF8EC] text-[#181816] hover:bg-white transition-colors whitespace-nowrap cursor-pointer inline-flex items-center gap-1"
+                      >
+                        <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>{isEn ? 'Mark Paid' : 'จ่ายแล้ว'}</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={onOpenCardManager}
+                        className="min-h-[34px] px-3 py-1.5 text-xs font-medium rounded-full bg-white/10 hover:bg-white/20 text-[#FAF8EC] border border-white/15 transition-colors whitespace-nowrap cursor-pointer"
+                      >
+                        {isEn ? 'Pay Bill' : 'ชำระบิล'}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
       )}
 
       {/* Row 2: Category Filter Capsule Strip + Right Quick Action Circles */}
@@ -1412,31 +1552,36 @@ export function OverviewTab({
 
       {/* Image Lightbox */}
       {previewImage && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4"
-          onClick={() => setPreviewImage(null)}
-        >
+        <ModalPortal onClose={() => setPreviewImage(null)}>
           <div
-            className="relative max-w-lg w-full glass-window rounded-[24px] p-3 space-y-2 animate-panel-enter"
-            onClick={(e) => e.stopPropagation()}
+            className="no-print fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4"
+            onClick={() => setPreviewImage(null)}
+            role="dialog"
+            aria-modal="true"
           >
-            <div className="flex items-center justify-between px-2 py-1">
-              <span className="text-sm font-medium text-white truncate">{previewImage.title}</span>
-              <button
-                type="button"
-                onClick={() => setPreviewImage(null)}
-                className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white inline-flex items-center justify-center cursor-pointer"
-              >
-                <X className="w-4 h-4" aria-hidden="true" />
-              </button>
+            <div
+              className="relative max-w-lg w-full glass-window rounded-[24px] p-3 space-y-2 animate-panel-enter"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between px-2 py-1">
+                <span className="text-sm font-medium text-white truncate">{previewImage.title}</span>
+                <button
+                  type="button"
+                  onClick={() => setPreviewImage(null)}
+                  aria-label={lang === 'en' ? 'Close' : 'ปิด'}
+                  className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white inline-flex items-center justify-center cursor-pointer"
+                >
+                  <X className="w-4 h-4" aria-hidden="true" />
+                </button>
+              </div>
+              <img
+                src={previewImage.url}
+                alt={previewImage.title}
+                className="w-full max-h-[70vh] object-contain rounded-2xl bg-black/40"
+              />
             </div>
-            <img
-              src={previewImage.url}
-              alt={previewImage.title}
-              className="w-full max-h-[70vh] object-contain rounded-2xl bg-black/40"
-            />
           </div>
-        </div>
+        </ModalPortal>
       )}
     </div>
   );

@@ -12,13 +12,18 @@ import {
 import { AppLanguage, GoalItem } from '../types/debt';
 import {
   addMonths,
+  formatCurrencyInputValue,
   formatDateDisplay,
   formatNumber,
   formatTHB,
   formatThaiMonthShort,
   monthDiff,
+  parseCurrencyInput,
+  roundCurrency,
+  sanitizeDecimalInput,
 } from '../utils/debtMath';
 import { compressImageFile } from '../utils/imageUpload';
+import { ModalPortal } from './ModalPortal';
 import { ThaiDatePicker } from './ThaiDatePicker';
 
 interface GoalsTabProps {
@@ -63,8 +68,8 @@ export function GoalsTab({
   const openEdit = (g: GoalItem) => {
     setEditingGoal(g);
     setName(g.name);
-    setTargetRaw(String(g.targetAmount));
-    setSavedRaw(String(g.savedAmount));
+    setTargetRaw(formatCurrencyInputValue(g.targetAmount));
+    setSavedRaw(g.savedAmount > 0 ? formatCurrencyInputValue(g.savedAmount) : '');
     setTargetDate(g.targetDate);
     setImageUrl(g.imageUrl);
     setNote(g.note ?? '');
@@ -88,8 +93,8 @@ export function GoalsTab({
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
-    const targetAmount = Math.max(0, Number(targetRaw.replace(/,/g, '')) || 0);
-    const savedAmount = Math.max(0, Number(savedRaw.replace(/,/g, '')) || 0);
+    const targetAmount = parseCurrencyInput(targetRaw);
+    const savedAmount = parseCurrencyInput(savedRaw);
     if (!name.trim()) {
       setError(lang === 'en' ? 'Please enter a goal name.' : 'กรุณากรอกชื่อสิ่งที่อยากได้');
       return;
@@ -109,7 +114,7 @@ export function GoalsTab({
       id,
       name: name.trim(),
       targetAmount,
-      savedAmount: Math.min(targetAmount * 2, savedAmount),
+      savedAmount: roundCurrency(Math.min(targetAmount * 2, savedAmount)),
       targetDate,
       imageUrl,
       note: note.trim() || undefined,
@@ -120,7 +125,7 @@ export function GoalsTab({
   const handleQuickAddSaving = (goal: GoalItem, delta: number) => {
     onSaveGoal({
       ...goal,
-      savedAmount: Math.min(goal.targetAmount, goal.savedAmount + delta),
+      savedAmount: roundCurrency(Math.min(goal.targetAmount, goal.savedAmount + delta)),
     });
   };
 
@@ -191,7 +196,7 @@ export function GoalsTab({
               const targetMk = goal.targetDate.slice(0, 7);
               const diff = Math.max(1, monthDiff(activeMonth, targetMk));
               monthsToTargetDate = diff;
-              requiredPerMonthForDate = Math.ceil(remaining / diff);
+              requiredPerMonthForDate = roundCurrency(remaining / diff);
             }
 
             // 3 Savings Pace Recommendations from live Headroom
@@ -499,37 +504,38 @@ export function GoalsTab({
 
       {/* Add / Edit Goal Modal */}
       {modalOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm overflow-y-auto"
-          onClick={() => setModalOpen(false)}
-          role="dialog"
-          aria-modal="true"
-        >
+        <ModalPortal onClose={() => setModalOpen(false)}>
           <div
-            className="w-full max-w-md glass-window rounded-[28px] overflow-hidden text-white animate-panel-enter"
-            onClick={(e) => e.stopPropagation()}
+            className="no-print fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/70 backdrop-blur-sm overflow-y-auto"
+            onClick={() => setModalOpen(false)}
+            role="dialog"
+            aria-modal="true"
           >
-            <div className="px-6 py-4 flex items-center justify-between border-b border-white/10">
-              <h2 className="text-base font-semibold text-white">
-                {editingGoal
-                  ? lang === 'en'
-                    ? 'Edit Goal'
-                    : 'แก้ไขเป้าหมาย'
-                  : lang === 'en'
-                  ? 'Add Wishlist Goal'
-                  : 'เพิ่มเป้าหมายสิ่งที่อยากได้'}
-              </h2>
-              <button
-                type="button"
-                onClick={() => setModalOpen(false)}
-                className="w-8 h-8 rounded-full text-white/60 hover:text-white hover:bg-white/10 inline-flex items-center justify-center cursor-pointer"
-                aria-label="Close"
-              >
-                <X className="w-4 h-4" aria-hidden="true" />
-              </button>
-            </div>
+            <div
+              className="w-full sm:max-w-md glass-window rounded-t-[28px] sm:rounded-[28px] overflow-hidden text-white animate-panel-enter sm:my-auto max-h-[92vh] flex flex-col"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="px-6 py-4 flex items-center justify-between border-b border-white/10 shrink-0">
+                <h2 className="text-base font-semibold text-white">
+                  {editingGoal
+                    ? lang === 'en'
+                      ? 'Edit Goal'
+                      : 'แก้ไขเป้าหมาย'
+                    : lang === 'en'
+                    ? 'Add Wishlist Goal'
+                    : 'เพิ่มเป้าหมายสิ่งที่อยากได้'}
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setModalOpen(false)}
+                  className="w-8 h-8 rounded-full text-white/60 hover:text-white hover:bg-white/10 inline-flex items-center justify-center cursor-pointer"
+                  aria-label="Close"
+                >
+                  <X className="w-4 h-4" aria-hidden="true" />
+                </button>
+              </div>
 
-            <form onSubmit={handleSubmit} className="p-6 space-y-4">
+              <form onSubmit={handleSubmit} className="p-6 space-y-4 overflow-y-auto">
               <label className="block">
                 <span className="block text-xs text-white/70 mb-1.5">
                   {lang === 'en' ? 'What do you want?' : 'สิ่งที่อยากได้'}
@@ -554,13 +560,13 @@ export function GoalsTab({
                   </span>
                   <input
                     type="text"
-                    inputMode="numeric"
-                    value={targetRaw ? Number(targetRaw).toLocaleString('th-TH') : ''}
+                    inputMode="decimal"
+                    value={targetRaw}
                     onChange={(e) => {
-                      setTargetRaw(e.target.value.replace(/[^\d]/g, ''));
+                      setTargetRaw(sanitizeDecimalInput(e.target.value));
                       if (error) setError('');
                     }}
-                    placeholder="35,000"
+                    placeholder="35000.00"
                     className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums text-white bg-black/30 border border-white/15 rounded-2xl focus:outline-none focus:border-[#FAF8EC]/60"
                   />
                 </label>
@@ -571,9 +577,10 @@ export function GoalsTab({
                   </span>
                   <input
                     type="text"
-                    inputMode="numeric"
-                    value={savedRaw ? Number(savedRaw).toLocaleString('th-TH') : '0'}
-                    onChange={(e) => setSavedRaw(e.target.value.replace(/[^\d]/g, ''))}
+                    inputMode="decimal"
+                    value={savedRaw}
+                    onChange={(e) => setSavedRaw(sanitizeDecimalInput(e.target.value))}
+                    placeholder="0.00"
                     className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums text-white bg-black/30 border border-white/15 rounded-2xl focus:outline-none focus:border-[#FAF8EC]/60"
                   />
                 </label>
@@ -658,9 +665,10 @@ export function GoalsTab({
                     : 'เพิ่มเป้าหมาย'}
                 </button>
               </div>
-            </form>
+              </form>
+            </div>
           </div>
-        </div>
+        </ModalPortal>
       )}
     </div>
   );

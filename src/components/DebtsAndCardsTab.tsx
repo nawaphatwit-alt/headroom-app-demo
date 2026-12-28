@@ -1,26 +1,32 @@
 import { FormEvent, useMemo, useState } from 'react';
 import {
   Banknote,
+  CheckCircle2,
   CreditCard,
   Pencil,
   Plus,
   Trash2,
+  Wallet,
   X,
 } from 'lucide-react';
 import {
   AppLanguage,
+  AssetItem,
   CardNetwork,
+  CardPaymentRecord,
   CardTone,
   CreditCardItem,
   CreditCardType,
   DailyExpenseItem,
   DebtCategory,
   DebtItem,
+  ExpenseCategory,
   ExpensePreset,
   IncomeItem,
   MonthSummary,
 } from '../types/debt';
 import {
+  formatCurrencyInputValue,
   formatDateDisplay,
   formatNumber,
   formatTHB,
@@ -29,11 +35,22 @@ import {
   getCreditCardUsage,
   getTodayDateKey,
   isIncomeActiveInMonth,
+  parseCurrencyInput,
+  parseMonthKey,
+  sanitizeDecimalInput,
 } from '../utils/debtMath';
 import { t } from '../utils/i18n';
 import { DailyExpensePanel } from './DailyExpensePanel';
 import { DebtLedger, LedgerFilter } from './DebtLedger';
+import { ModalPortal } from './ModalPortal';
 import { ThaiDatePicker } from './ThaiDatePicker';
+
+function clampDateToMonth(monthKey: string, day: number): string {
+  const { year, month } = parseMonthKey(monthKey);
+  const maxDay = new Date(year, month, 0).getDate();
+  const safeDay = Math.min(maxDay, Math.max(1, Math.round(day) || 1));
+  return `${monthKey}-${String(safeDay).padStart(2, '0')}`;
+}
 
 export type DebtsSubTab = 'debts' | 'cards' | 'income' | 'expenses';
 
@@ -47,6 +64,10 @@ interface DebtsAndCardsTabProps {
   creditCards: CreditCardItem[];
   incomes: IncomeItem[];
   expenses: DailyExpenseItem[];
+  assets: AssetItem[];
+  defaultCashAssetId?: string;
+  categoryBudgets?: Partial<Record<ExpenseCategory, number>>;
+  cardPayments?: CardPaymentRecord[];
   expensePresets: ExpensePreset[];
   livingExpense: number;
   defaultExpenseDate?: string;
@@ -59,6 +80,7 @@ interface DebtsAndCardsTabProps {
   onOpenQuickExpenseForCard: (cardId: string) => void;
   onSaveCard: (card: CreditCardItem) => void;
   onDeleteCard: (cardId: string) => void;
+  onPayCardBill: (payment: CardPaymentRecord) => void;
   onSaveIncome: (income: IncomeItem) => void;
   onDeleteIncome: (incomeId: string) => void;
   onSaveExpense: (expense: DailyExpenseItem) => void;
@@ -66,6 +88,7 @@ interface DebtsAndCardsTabProps {
   onAddPreset: (preset: ExpensePreset) => void;
   onDeletePreset: (presetId: string) => void;
   onChangeLivingExpense: (val: number) => void;
+  onUpdateCategoryBudget: (category: ExpenseCategory, budget: number) => void;
 }
 
 const CARD_TYPES: CreditCardType[] = ['credit', 'cash', 'paylater', 'loan'];
@@ -122,6 +145,10 @@ export function DebtsAndCardsTab({
   creditCards,
   incomes,
   expenses,
+  assets,
+  defaultCashAssetId,
+  categoryBudgets = {},
+  cardPayments = [],
   expensePresets,
   livingExpense,
   defaultExpenseDate,
@@ -134,6 +161,7 @@ export function DebtsAndCardsTab({
   onOpenQuickExpenseForCard,
   onSaveCard,
   onDeleteCard,
+  onPayCardBill,
   onSaveIncome,
   onDeleteIncome,
   onSaveExpense,
@@ -141,8 +169,22 @@ export function DebtsAndCardsTab({
   onAddPreset,
   onDeletePreset,
   onChangeLivingExpense,
+  onUpdateCategoryBudget,
 }: DebtsAndCardsTabProps) {
   const isEn = lang === 'en';
+
+  const cashAssets = useMemo(
+    () => assets.filter((a) => a.category === 'cash' || a.category === 'deposit'),
+    [assets]
+  );
+
+  // Pay Credit Card Bill Modal State
+  const [payingCard, setPayingCard] = useState<CreditCardItem | null>(null);
+  const [payAmountRaw, setPayAmountRaw] = useState('');
+  const [payAssetId, setPayAssetId] = useState('');
+  const [payDate, setPayDate] = useState<string>(() => getTodayDateKey());
+  const [payNote, setPayNote] = useState('');
+  const [payError, setPayError] = useState('');
 
   // Credit Card Filter & Modal State
   const [cardTypeFilter, setCardTypeFilter] = useState<'all' | CreditCardType>('all');
@@ -171,6 +213,48 @@ export function DebtsAndCardsTab({
   const [incNote, setIncNote] = useState('');
   const [incError, setIncError] = useState('');
 
+  const openPayCardModal = (card: CreditCardItem, suggestedAmount: number) => {
+    setPayingCard(card);
+    setPayAmountRaw(suggestedAmount > 0 ? formatCurrencyInputValue(suggestedAmount) : '');
+    const preferredAsset =
+      defaultCashAssetId && cashAssets.some((a) => a.id === defaultCashAssetId)
+        ? defaultCashAssetId
+        : cashAssets[0]?.id ?? '';
+    setPayAssetId(preferredAsset);
+    setPayDate(
+      getTodayDateKey().startsWith(activeMonth)
+        ? getTodayDateKey()
+        : clampDateToMonth(activeMonth, card.dueDay)
+    );
+    setPayNote('');
+    setPayError('');
+  };
+
+  const handlePayCardSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!payingCard) return;
+    const amount = parseCurrencyInput(payAmountRaw);
+    if (amount <= 0) {
+      setPayError(isEn ? 'Please enter payment amount.' : 'กรุณากรอกจำนวนเงินที่ชำระ');
+      return;
+    }
+
+    const id =
+      typeof crypto !== 'undefined' && 'randomUUID' in crypto
+        ? crypto.randomUUID()
+        : `cardpay-${Date.now()}`;
+
+    onPayCardBill({
+      id,
+      cardId: payingCard.id,
+      amount,
+      date: payDate || getTodayDateKey(),
+      assetId: payAssetId || undefined,
+      note: payNote.trim() || undefined,
+    });
+    setPayingCard(null);
+  };
+
   const openAddCard = () => {
     setEditingCard(null);
     setCardType('credit');
@@ -181,8 +265,8 @@ export function DebtsAndCardsTab({
     setCardLimitRaw('');
     setCardInitialUsedRaw('');
     setCardAprRaw(DEFAULT_APR_BY_TYPE.credit);
-    setCardStatementDate(`${activeMonth}-15`);
-    setCardDueDate(`${activeMonth}-28`);
+    setCardStatementDate(clampDateToMonth(activeMonth, 15));
+    setCardDueDate(clampDateToMonth(activeMonth, 28));
     setCardTone('charcoal');
     setCardError('');
     setCardModalOpen(true);
@@ -195,17 +279,17 @@ export function DebtsAndCardsTab({
     setCardBank(card.bank ?? '');
     setCardNetwork(card.network ?? 'other');
     setCardLast4(card.last4 ?? '');
-    setCardLimitRaw(String(card.creditLimit));
+    setCardLimitRaw(formatCurrencyInputValue(card.creditLimit));
     setCardInitialUsedRaw(
       card.initialUsedBalance && card.initialUsedBalance > 0
-        ? String(card.initialUsedBalance)
+        ? formatCurrencyInputValue(card.initialUsedBalance)
         : ''
     );
     setCardAprRaw(
       card.apr !== undefined ? String(card.apr) : DEFAULT_APR_BY_TYPE[card.cardType ?? 'credit']
     );
-    setCardStatementDate(`${activeMonth}-${String(card.statementDay).padStart(2, '0')}`);
-    setCardDueDate(`${activeMonth}-${String(card.dueDay).padStart(2, '0')}`);
+    setCardStatementDate(clampDateToMonth(activeMonth, card.statementDay));
+    setCardDueDate(clampDateToMonth(activeMonth, card.dueDay));
     setCardTone(card.tone);
     setCardError('');
     setCardModalOpen(true);
@@ -225,8 +309,8 @@ export function DebtsAndCardsTab({
 
   const handleCardSubmit = (e: FormEvent) => {
     e.preventDefault();
-    const limit = Math.max(0, Number(cardLimitRaw.replace(/,/g, '')) || 0);
-    const initialUsed = Math.max(0, Number(cardInitialUsedRaw.replace(/,/g, '')) || 0);
+    const limit = parseCurrencyInput(cardLimitRaw);
+    const initialUsed = parseCurrencyInput(cardInitialUsedRaw);
     const aprVal = cardAprRaw.trim() === '' ? undefined : Math.max(0, Math.min(100, Number(cardAprRaw) || 0));
 
     if (!cardName.trim()) {
@@ -270,7 +354,7 @@ export function DebtsAndCardsTab({
     setIncName('');
     setIncAmountRaw('');
     setIncRecurring(true);
-    setIncDate(`${activeMonth}-${getTodayDateKey().slice(-2)}`);
+    setIncDate(clampDateToMonth(activeMonth, Number(getTodayDateKey().slice(-2)) || 1));
     setIncNote('');
     setIncError('');
     setIncomeModalOpen(true);
@@ -279,9 +363,9 @@ export function DebtsAndCardsTab({
   const openEditIncome = (inc: IncomeItem) => {
     setEditingIncome(inc);
     setIncName(inc.name);
-    setIncAmountRaw(String(inc.amount));
+    setIncAmountRaw(formatCurrencyInputValue(inc.amount));
     setIncRecurring(inc.recurring);
-    setIncDate(inc.receiveDate ?? `${inc.startMonth}-25`);
+    setIncDate(inc.receiveDate ?? clampDateToMonth(inc.startMonth, 25));
     setIncNote(inc.note ?? '');
     setIncError('');
     setIncomeModalOpen(true);
@@ -289,7 +373,7 @@ export function DebtsAndCardsTab({
 
   const handleIncomeSubmit = (e: FormEvent) => {
     e.preventDefault();
-    const amount = Math.max(0, Number(incAmountRaw.replace(/,/g, '')) || 0);
+    const amount = parseCurrencyInput(incAmountRaw);
     if (!incName.trim()) {
       setIncError(isEn ? 'Please enter income source name.' : 'กรุณากรอกชื่อแหล่งรายได้');
       return;
@@ -335,7 +419,7 @@ export function DebtsAndCardsTab({
     let totalUsed = 0;
     let totalThisMonthDue = 0;
     for (const card of creditCards) {
-      const usage = getCreditCardUsage(card, items, activeMonth, expenses);
+      const usage = getCreditCardUsage(card, items, activeMonth, expenses, cardPayments);
       totalLimit += card.creditLimit;
       totalUsed += usage.usedCredit;
       totalThisMonthDue += usage.thisMonthDue;
@@ -343,7 +427,7 @@ export function DebtsAndCardsTab({
     const totalAvailable = Math.max(0, totalLimit - totalUsed);
     const utilizationPct = totalLimit > 0 ? Math.min(100, (totalUsed / totalLimit) * 100) : 0;
     return { totalLimit, totalUsed, totalAvailable, totalThisMonthDue, utilizationPct };
-  }, [creditCards, items, expenses, activeMonth]);
+  }, [creditCards, items, expenses, cardPayments, activeMonth]);
 
   return (
     <div className="space-y-5 animate-panel-enter">
@@ -386,6 +470,17 @@ export function DebtsAndCardsTab({
             );
           })}
         </div>
+
+        {subTab === 'debts' && (
+          <button
+            type="button"
+            onClick={() => onOpenAddDebt(ledgerFilter === 'all' ? 'fixed' : ledgerFilter)}
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium bg-[#FAF8EC] text-[#181816] hover:bg-white rounded-full transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+            {isEn ? 'Add Debt Item' : 'เพิ่มรายการหนี้'}
+          </button>
+        )}
 
         {subTab === 'cards' && (
           <button
@@ -433,6 +528,9 @@ export function DebtsAndCardsTab({
           livingExpense={livingExpense}
           expenses={expenses}
           creditCards={creditCards}
+          assets={assets}
+          defaultCashAssetId={defaultCashAssetId}
+          categoryBudgets={categoryBudgets}
           expensePresets={expensePresets}
           defaultDate={defaultExpenseDate}
           onSaveExpense={onSaveExpense}
@@ -440,6 +538,7 @@ export function DebtsAndCardsTab({
           onAddPreset={onAddPreset}
           onDeletePreset={onDeletePreset}
           onUpdateLivingBudget={onChangeLivingExpense}
+          onUpdateCategoryBudget={onUpdateCategoryBudget}
         />
       )}
 
@@ -550,7 +649,13 @@ export function DebtsAndCardsTab({
               {/* Cards Grid */}
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
                 {filteredCards.map((card) => {
-                  const usage = getCreditCardUsage(card, items, activeMonth, expenses);
+                  const usage = getCreditCardUsage(
+                    card,
+                    items,
+                    activeMonth,
+                    expenses,
+                    cardPayments
+                  );
                   const toneObj =
                     CARD_TONES.find((ct) => ct.value === card.tone) ?? CARD_TONES[0];
                   const isIvory = card.tone === 'ivory';
@@ -729,9 +834,37 @@ export function DebtsAndCardsTab({
                           <span className="font-mono tabular-nums font-semibold">
                             {formatTHB(usage.thisMonthDue)}
                           </span>
+                          {usage.monthPaidAmount > 0 && (
+                            <span
+                              className={`ml-1.5 text-[10px] font-mono ${
+                                isIvory ? 'text-emerald-800' : 'text-emerald-300'
+                              }`}
+                            >
+                              ({isEn ? 'Paid' : 'จ่ายแล้ว'} {formatTHB(usage.monthPaidAmount)})
+                            </span>
+                          )}
                         </div>
 
-                        <div className="flex items-center gap-1.5 shrink-0">
+                        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                          {(usage.thisMonthDue > 0 || usage.usedCredit > 0) && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                openPayCardModal(
+                                  card,
+                                  usage.thisMonthDue > 0 ? usage.thisMonthDue : usage.usedCredit
+                                )
+                              }
+                              className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded-full transition-colors cursor-pointer shrink-0 whitespace-nowrap ${
+                                isIvory
+                                  ? 'bg-emerald-800 text-white hover:bg-emerald-900'
+                                  : 'bg-emerald-400/20 text-emerald-200 border border-emerald-300/30 hover:bg-emerald-400/30'
+                              }`}
+                            >
+                              <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
+                              {isEn ? 'Pay Bill' : 'ชำระบิล'}
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => onOpenQuickExpenseForCard(card.id)}
@@ -892,36 +1025,38 @@ export function DebtsAndCardsTab({
 
       {/* Add / Edit Credit Card Modal */}
       {cardModalOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm overflow-y-auto"
-          onClick={() => setCardModalOpen(false)}
-          role="dialog"
-          aria-modal="true"
-        >
+        <ModalPortal onClose={() => setCardModalOpen(false)}>
           <div
-            className="w-full max-w-lg glass-window rounded-[28px] overflow-hidden text-white animate-panel-enter my-auto"
-            onClick={(e) => e.stopPropagation()}
+            className="no-print fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/70 backdrop-blur-sm overflow-y-auto"
+            onClick={() => setCardModalOpen(false)}
+            role="dialog"
+            aria-modal="true"
           >
-            <div className="px-6 py-4 flex items-center justify-between border-b border-white/10">
-              <h2 className="text-base font-semibold">
-                {editingCard
-                  ? isEn
-                    ? 'Edit Credit Card / Line'
-                    : 'แก้ไขบัตรเครดิต / วงเงิน'
-                  : isEn
-                  ? 'Add Credit Card / Line'
-                  : 'เพิ่มบัตรเครดิต / วงเงิน'}
-              </h2>
-              <button
-                type="button"
-                onClick={() => setCardModalOpen(false)}
-                className="w-8 h-8 rounded-full text-white/60 hover:text-white hover:bg-white/10 inline-flex items-center justify-center cursor-pointer"
-              >
-                <X className="w-4 h-4" aria-hidden="true" />
-              </button>
-            </div>
+            <div
+              className="w-full sm:max-w-lg glass-window rounded-t-[28px] sm:rounded-[28px] overflow-hidden text-white animate-panel-enter sm:my-auto max-h-[92vh] flex flex-col"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="px-6 py-4 flex items-center justify-between border-b border-white/10 shrink-0">
+                <h2 className="text-base font-semibold">
+                  {editingCard
+                    ? isEn
+                      ? 'Edit Credit Card / Line'
+                      : 'แก้ไขบัตรเครดิต / วงเงิน'
+                    : isEn
+                    ? 'Add Credit Card / Line'
+                    : 'เพิ่มบัตรเครดิต / วงเงิน'}
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setCardModalOpen(false)}
+                  aria-label={isEn ? 'Close' : 'ปิด'}
+                  className="w-8 h-8 rounded-full text-white/60 hover:text-white hover:bg-white/10 inline-flex items-center justify-center cursor-pointer"
+                >
+                  <X className="w-4 h-4" aria-hidden="true" />
+                </button>
+              </div>
 
-            <form onSubmit={handleCardSubmit} className="p-6 space-y-4 max-h-[82vh] overflow-y-auto">
+              <form onSubmit={handleCardSubmit} className="p-6 space-y-4 overflow-y-auto">
               {/* Card / Account Type Selector */}
               <div>
                 <span className="block text-xs text-white/70 mb-1.5">
@@ -998,13 +1133,13 @@ export function DebtsAndCardsTab({
                     </span>
                     <input
                       type="text"
-                      inputMode="numeric"
-                      value={cardLimitRaw ? Number(cardLimitRaw).toLocaleString('th-TH') : ''}
+                      inputMode="decimal"
+                      value={cardLimitRaw}
                       onChange={(e) => {
-                        setCardLimitRaw(e.target.value.replace(/[^\d]/g, ''));
+                        setCardLimitRaw(sanitizeDecimalInput(e.target.value));
                         if (cardError) setCardError('');
                       }}
-                      placeholder="100,000"
+                      placeholder="100000.00"
                       className="w-full pl-8 pr-3.5 py-2.5 text-sm font-mono tabular-nums text-white placeholder:text-white/35 bg-black/30 border border-white/15 rounded-2xl focus:outline-none focus:border-[#FAF8EC]/60"
                     />
                   </div>
@@ -1020,16 +1155,12 @@ export function DebtsAndCardsTab({
                     </span>
                     <input
                       type="text"
-                      inputMode="numeric"
-                      value={
-                        cardInitialUsedRaw
-                          ? Number(cardInitialUsedRaw).toLocaleString('th-TH')
-                          : ''
-                      }
+                      inputMode="decimal"
+                      value={cardInitialUsedRaw}
                       onChange={(e) =>
-                        setCardInitialUsedRaw(e.target.value.replace(/[^\d]/g, ''))
+                        setCardInitialUsedRaw(sanitizeDecimalInput(e.target.value))
                       }
-                      placeholder="0"
+                      placeholder="0.00"
                       className="w-full pl-8 pr-3.5 py-2.5 text-sm font-mono tabular-nums text-white placeholder:text-white/35 bg-black/30 border border-white/15 rounded-2xl focus:outline-none focus:border-[#FAF8EC]/60"
                     />
                   </div>
@@ -1157,43 +1288,46 @@ export function DebtsAndCardsTab({
                     : 'เพิ่มบัตร'}
                 </button>
               </div>
-            </form>
+              </form>
+            </div>
           </div>
-        </div>
+        </ModalPortal>
       )}
 
       {/* Add / Edit Income Modal */}
       {incomeModalOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm overflow-y-auto"
-          onClick={() => setIncomeModalOpen(false)}
-          role="dialog"
-          aria-modal="true"
-        >
+        <ModalPortal onClose={() => setIncomeModalOpen(false)}>
           <div
-            className="w-full max-w-md glass-window rounded-[28px] overflow-hidden text-white animate-panel-enter"
-            onClick={(e) => e.stopPropagation()}
+            className="no-print fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/70 backdrop-blur-sm overflow-y-auto"
+            onClick={() => setIncomeModalOpen(false)}
+            role="dialog"
+            aria-modal="true"
           >
-            <div className="px-6 py-4 flex items-center justify-between border-b border-white/10">
-              <h2 className="text-base font-semibold">
-                {editingIncome
-                  ? isEn
-                    ? 'Edit Income'
-                    : 'แก้ไขรายได้'
-                  : isEn
-                  ? 'Add Income Source'
-                  : 'เพิ่มแหล่งรายได้'}
-              </h2>
-              <button
-                type="button"
-                onClick={() => setIncomeModalOpen(false)}
-                className="w-8 h-8 rounded-full text-white/60 hover:text-white hover:bg-white/10 inline-flex items-center justify-center cursor-pointer"
-              >
-                <X className="w-4 h-4" aria-hidden="true" />
-              </button>
-            </div>
+            <div
+              className="w-full sm:max-w-md glass-window rounded-t-[28px] sm:rounded-[28px] overflow-hidden text-white animate-panel-enter sm:my-auto max-h-[92vh] flex flex-col"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="px-6 py-4 flex items-center justify-between border-b border-white/10 shrink-0">
+                <h2 className="text-base font-semibold">
+                  {editingIncome
+                    ? isEn
+                      ? 'Edit Income'
+                      : 'แก้ไขรายได้'
+                    : isEn
+                    ? 'Add Income Source'
+                    : 'เพิ่มแหล่งรายได้'}
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setIncomeModalOpen(false)}
+                  aria-label={isEn ? 'Close' : 'ปิด'}
+                  className="w-8 h-8 rounded-full text-white/60 hover:text-white hover:bg-white/10 inline-flex items-center justify-center cursor-pointer"
+                >
+                  <X className="w-4 h-4" aria-hidden="true" />
+                </button>
+              </div>
 
-            <form onSubmit={handleIncomeSubmit} className="p-6 space-y-4">
+              <form onSubmit={handleIncomeSubmit} className="p-6 space-y-4 overflow-y-auto">
               <div className="grid grid-cols-2 gap-1 p-1 bg-black/30 border border-white/10 rounded-full">
                 <button
                   type="button"
@@ -1238,13 +1372,13 @@ export function DebtsAndCardsTab({
                 </span>
                 <input
                   type="text"
-                  inputMode="numeric"
-                  value={incAmountRaw ? Number(incAmountRaw).toLocaleString('th-TH') : ''}
+                  inputMode="decimal"
+                  value={incAmountRaw}
                   onChange={(e) => {
-                    setIncAmountRaw(e.target.value.replace(/[^\d]/g, ''));
+                    setIncAmountRaw(sanitizeDecimalInput(e.target.value));
                     if (incError) setIncError('');
                   }}
-                  placeholder="45,000"
+                  placeholder="45000.00"
                   className="w-full px-4 py-2.5 text-sm font-mono tabular-nums text-white bg-black/30 border border-white/15 rounded-2xl focus:outline-none focus:border-[#FAF8EC]/60"
                 />
               </label>
@@ -1292,9 +1426,144 @@ export function DebtsAndCardsTab({
                     : 'เพิ่มรายได้'}
                 </button>
               </div>
-            </form>
+              </form>
+            </div>
           </div>
-        </div>
+        </ModalPortal>
+      )}
+      {/* Pay Credit Card Bill Modal */}
+      {payingCard && (
+        <ModalPortal onClose={() => setPayingCard(null)}>
+          <div
+            className="no-print fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/75 backdrop-blur-md overflow-y-auto"
+            onClick={() => setPayingCard(null)}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="pay-card-modal-title"
+          >
+            <div
+              className="w-full sm:max-w-md glass-window rounded-t-[28px] sm:rounded-[28px] overflow-hidden text-white animate-panel-enter sm:my-auto max-h-[92vh] flex flex-col"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="px-6 py-4 flex items-center justify-between border-b border-white/10 shrink-0">
+                <div>
+                  <h2 id="pay-card-modal-title" className="text-base font-semibold">
+                    {isEn ? 'Pay Credit Card Bill' : 'ชำระบิลบัตรเครดิต'}
+                  </h2>
+                  <p className="text-xs text-white/55 mt-0.5">{payingCard.name}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPayingCard(null)}
+                  aria-label={isEn ? 'Close' : 'ปิด'}
+                  className="w-8 h-8 rounded-full text-white/60 hover:text-white hover:bg-white/10 inline-flex items-center justify-center cursor-pointer"
+                >
+                  <X className="w-4 h-4" aria-hidden="true" />
+                </button>
+              </div>
+
+              <form onSubmit={handlePayCardSubmit} className="p-6 space-y-4 overflow-y-auto">
+                <label className="block">
+                  <span className="block text-xs text-white/70 mb-1.5">
+                    {isEn ? 'Payment Amount (THB)' : 'จำนวนเงินที่ชำระ (บาท)'}
+                  </span>
+                  <div className="relative">
+                    <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-mono text-white/45 pointer-events-none">
+                      ฿
+                    </span>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      autoFocus
+                      value={payAmountRaw}
+                      onChange={(e) => {
+                        setPayAmountRaw(sanitizeDecimalInput(e.target.value));
+                        if (payError) setPayError('');
+                      }}
+                      placeholder="0.00"
+                      className="w-full pl-8 pr-3.5 py-2.5 text-sm font-mono tabular-nums text-white bg-black/30 border border-white/15 rounded-2xl focus:outline-none focus:border-[#FAF8EC]/60"
+                    />
+                  </div>
+                </label>
+
+                <label className="block">
+                  <span className="block text-xs text-white/70 mb-1.5">
+                    {isEn ? 'Pay From Cash / Bank Account' : 'ตัดเงินจากบัญชีเงินสด / ธนาคาร'}
+                  </span>
+                  <div className="relative">
+                    <Wallet
+                      className="w-3.5 h-3.5 text-white/50 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                      aria-hidden="true"
+                    />
+                    <select
+                      value={payAssetId}
+                      onChange={(e) => setPayAssetId(e.target.value)}
+                      className="w-full pl-9 pr-3 py-2.5 text-sm text-white bg-black/35 border border-white/15 rounded-2xl focus:outline-none focus:border-[#FAF8EC]/60 cursor-pointer"
+                    >
+                      <option value="" className="bg-[#1B1A18] text-white">
+                        {isEn
+                          ? 'Record card payment only (no account deduction)'
+                          : 'บันทึกแค่ลดยอดบัตร (ไม่ตัดยอดบัญชีเงินสด)'}
+                      </option>
+                      {cashAssets.map((asset) => (
+                        <option
+                          key={asset.id}
+                          value={asset.id}
+                          className="bg-[#1B1A18] text-white"
+                        >
+                          {asset.name} ({formatTHB(asset.amount)})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </label>
+
+                <div>
+                  <span className="block text-xs text-white/70 mb-1.5">
+                    {isEn ? 'Payment Date' : 'วันที่ชำระ'}
+                  </span>
+                  <ThaiDatePicker
+                    value={payDate}
+                    onChange={(val) => setPayDate(val ?? getTodayDateKey())}
+                    lang={lang}
+                    allowClear={false}
+                  />
+                </div>
+
+                <label className="block">
+                  <span className="block text-xs text-white/70 mb-1.5">
+                    {isEn ? 'Note (Optional)' : 'หมายเหตุ (ไม่บังคับ)'}
+                  </span>
+                  <input
+                    type="text"
+                    value={payNote}
+                    onChange={(e) => setPayNote(e.target.value)}
+                    placeholder={isEn ? 'e.g. Full statement payment' : 'เช่น จ่ายเต็มจำนวนรอบบิล'}
+                    className="w-full px-3.5 py-2.5 text-sm text-white placeholder:text-white/35 bg-black/30 border border-white/15 rounded-2xl focus:outline-none focus:border-[#FAF8EC]/60"
+                  />
+                </label>
+
+                {payError && <p className="text-xs text-rose-300 font-medium">{payError}</p>}
+
+                <div className="pt-2 flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setPayingCard(null)}
+                    className="px-4 py-2.5 text-sm font-medium text-white/70 hover:text-white hover:bg-white/10 rounded-full cursor-pointer"
+                  >
+                    {isEn ? 'Cancel' : 'ยกเลิก'}
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-5 py-2.5 text-sm font-medium text-[#181816] bg-[#FAF8EC] rounded-full hover:bg-white cursor-pointer whitespace-nowrap"
+                  >
+                    {isEn ? 'Confirm Payment' : 'ยืนยันชำระบิล'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </ModalPortal>
       )}
     </div>
   );

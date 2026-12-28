@@ -1,5 +1,5 @@
 import { DebtItem, InterestType } from '../types/debt';
-import { addMonths, getInstallmentMetrics } from './debtMath';
+import { addMonths, getInstallmentMetrics, roundCurrency } from './debtMath';
 
 export type PayoffStrategy = 'snowball' | 'avalanche';
 
@@ -80,12 +80,12 @@ function buildInitialDebts(items: DebtItem[]): InternalDebtState[] {
     if (interestType === 'effective' && monthlyRate > 0) {
       const pv =
         (item.amount * (1 - Math.pow(1 + monthlyRate, -m.remainingCount))) / monthlyRate;
-      startingBalance = Math.min(m.remainingBalance, Math.max(1, Math.round(pv)));
+      startingBalance = roundCurrency(Math.min(m.remainingBalance, Math.max(0.01, pv)));
     } else if (interestType === 'flat' && annualRate > 0) {
       // Approximate remaining principal component vs contractual interest component
       const totalFactor = 1 + (annualRate / 100) * (m.total / 12);
       const estPrincipal = m.remainingBalance / totalFactor;
-      startingBalance = Math.min(m.remainingBalance, Math.max(1, Math.round(estPrincipal)));
+      startingBalance = roundCurrency(Math.min(m.remainingBalance, Math.max(0.01, estPrincipal)));
     }
 
     result.push({
@@ -142,11 +142,11 @@ function runSimulation(
     {
       monthIndex: 0,
       monthKey: activeMonth,
-      remainingTotal: Math.round(debts.reduce((s, d) => s + d.balance, 0)),
+      remainingTotal: roundCurrency(debts.reduce((s, d) => s + d.balance, 0)),
     },
   ];
 
-  while (monthIndex < MAX_SIM_MONTHS && debts.some((d) => d.balance > 0.5)) {
+  while (monthIndex < MAX_SIM_MONTHS && debts.some((d) => d.balance > 0.005)) {
     monthIndex += 1;
 
     // 1. Accrue monthly interest on remaining balances
@@ -210,7 +210,7 @@ function runSimulation(
       }
     }
 
-    const remainingTotal = Math.round(debts.reduce((s, d) => s + d.balance, 0));
+    const remainingTotal = roundCurrency(debts.reduce((s, d) => s + d.balance, 0));
     monthlyCurve.push({
       monthIndex,
       monthKey: addMonths(activeMonth, monthIndex - 1),
@@ -242,8 +242,8 @@ function runSimulation(
     strategy: mode,
     totalMonths: monthIndex,
     debtFreeMonth: addMonths(activeMonth, Math.max(0, monthIndex - 1)),
-    totalPaid: Math.round(totalPaid),
-    totalInterestPaid: Math.round(totalInterestPaid),
+    totalPaid: roundCurrency(totalPaid),
+    totalInterestPaid: roundCurrency(totalInterestPaid),
     payoffOrder,
     monthlyCurve,
   };
@@ -255,7 +255,7 @@ export function simulateDebtPayoff(
   extraMonthly: number
 ): PayoffComparison {
   const seed = buildInitialDebts(items);
-  const safeExtra = Math.max(0, Math.round(extraMonthly));
+  const safeExtra = roundCurrency(Math.max(0, extraMonthly));
 
   const baselineRaw = runSimulation(seed, activeMonth, 'baseline', 0);
   const snowballRaw = runSimulation(seed, activeMonth, 'snowball', safeExtra);
@@ -270,13 +270,17 @@ export function simulateDebtPayoff(
   const snowball: PayoffStrategyResult = {
     ...snowballRaw,
     monthsSaved: Math.max(0, baseline.totalMonths - snowballRaw.totalMonths),
-    interestSaved: Math.max(0, baseline.totalInterestPaid - snowballRaw.totalInterestPaid),
+    interestSaved: roundCurrency(
+      Math.max(0, baseline.totalInterestPaid - snowballRaw.totalInterestPaid)
+    ),
   };
 
   const avalanche: PayoffStrategyResult = {
     ...avalancheRaw,
     monthsSaved: Math.max(0, baseline.totalMonths - avalancheRaw.totalMonths),
-    interestSaved: Math.max(0, baseline.totalInterestPaid - avalancheRaw.totalInterestPaid),
+    interestSaved: roundCurrency(
+      Math.max(0, baseline.totalInterestPaid - avalancheRaw.totalInterestPaid)
+    ),
   };
 
   // Recommend Avalanche if it saves strictly more interest (>= 100 THB), otherwise Snowball for faster early wins
@@ -286,8 +290,8 @@ export function simulateDebtPayoff(
   return {
     hasInstallments: seed.length > 0,
     activeCount: seed.length,
-    totalRemainingBalance: seed.reduce((s, d) => s + d.startingBalance, 0),
-    totalMinimumMonthly: seed.reduce((s, d) => s + d.monthlyPayment, 0),
+    totalRemainingBalance: roundCurrency(seed.reduce((s, d) => s + d.startingBalance, 0)),
+    totalMinimumMonthly: roundCurrency(seed.reduce((s, d) => s + d.monthlyPayment, 0)),
     extraMonthly: safeExtra,
     baseline,
     snowball,

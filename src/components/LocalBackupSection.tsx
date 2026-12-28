@@ -18,6 +18,7 @@ import {
   ParsedBackupResult,
 } from '../utils/backupExport';
 import { formatTHB } from '../utils/debtMath';
+import { ModalPortal } from './ModalPortal';
 
 interface LocalBackupSectionProps {
   lang: AppLanguage;
@@ -266,7 +267,7 @@ export function LocalBackupSection({
           <input
             ref={fileInputRef}
             type="file"
-            accept=".json,application/json"
+            accept=".json,application/json,text/plain"
             onChange={handleFileChange}
             className="hidden"
           />
@@ -289,10 +290,11 @@ export function LocalBackupSection({
 
       {/* Validated Restore Confirmation Modal */}
       {pendingRestore && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-md p-4"
-          onClick={() => setPendingRestore(null)}
-        >
+        <ModalPortal onClose={() => setPendingRestore(null)}>
+          <div
+            className="no-print fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-md p-4 overflow-y-auto"
+            onClick={() => setPendingRestore(null)}
+          >
           <div
             className="w-full max-w-md glass-window rounded-[28px] p-6 space-y-5 animate-panel-enter"
             onClick={(e) => e.stopPropagation()}
@@ -368,6 +370,13 @@ export function LocalBackupSection({
                   </span>
                 </div>
               )}
+              {pendingRestore.migratedFromLegacy && (
+                <div className="pt-2 border-t border-white/10 text-emerald-300/90 leading-relaxed">
+                  {isEn
+                    ? 'Older backup format detected — your records will be upgraded automatically with 2-decimal precision.'
+                    : 'ตรวจพบไฟล์สำรองเวอร์ชันเก่า — ระบบจะอัปเกรดโครงสร้างให้อัตโนมัติโดยข้อมูลเดิมอยู่ครบ'}
+                </div>
+              )}
             </div>
 
             <div className="flex items-center justify-end gap-2.5 pt-1">
@@ -386,8 +395,9 @@ export function LocalBackupSection({
                 {isEn ? 'Restore Data' : 'ยืนยันนำเข้าข้อมูล'}
               </button>
             </div>
+            </div>
           </div>
-        </div>
+        </ModalPortal>
       )}
     </>
   );

@@ -14,6 +14,7 @@ import {
   getCategoryLabel,
   getInterestLabel,
 } from '../utils/debtMath';
+import { ModalPortal } from './ModalPortal';
 
 export type LedgerFilter = 'all' | DebtCategory;
 
@@ -186,38 +187,40 @@ export function DebtLedger({
 
       {/* Lightbox Image Preview */}
       {previewImage && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm"
-          onClick={() => setPreviewImage(null)}
-          role="dialog"
-          aria-modal="true"
-        >
+        <ModalPortal onClose={() => setPreviewImage(null)}>
           <div
-            className="max-w-md w-full glass-window rounded-3xl overflow-hidden animate-panel-enter"
-            onClick={(e) => e.stopPropagation()}
+            className="no-print fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm"
+            onClick={() => setPreviewImage(null)}
+            role="dialog"
+            aria-modal="true"
           >
-            <div className="px-5 py-3.5 flex items-center justify-between border-b border-white/10">
-              <span className="text-sm font-medium text-white truncate">
-                {previewImage.title}
-              </span>
-              <button
-                type="button"
-                onClick={() => setPreviewImage(null)}
-                className="w-8 h-8 rounded-full text-white/65 hover:text-white hover:bg-white/10 inline-flex items-center justify-center cursor-pointer"
-                aria-label="Close preview"
-              >
-                <X className="w-4 h-4" aria-hidden="true" />
-              </button>
-            </div>
-            <div className="p-4 flex justify-center bg-black/40">
-              <img
-                src={previewImage.src}
-                alt={previewImage.title}
-                className="max-h-[65vh] rounded-2xl object-contain"
-              />
+            <div
+              className="max-w-md w-full glass-window rounded-3xl overflow-hidden animate-panel-enter"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="px-5 py-3.5 flex items-center justify-between border-b border-white/10">
+                <span className="text-sm font-medium text-white truncate">
+                  {previewImage.title}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setPreviewImage(null)}
+                  className="w-8 h-8 rounded-full text-white/65 hover:text-white hover:bg-white/10 inline-flex items-center justify-center cursor-pointer"
+                  aria-label="Close preview"
+                >
+                  <X className="w-4 h-4" aria-hidden="true" />
+                </button>
+              </div>
+              <div className="p-4 flex justify-center bg-black/40">
+                <img
+                  src={previewImage.src}
+                  alt={previewImage.title}
+                  className="max-h-[65vh] rounded-2xl object-contain"
+                />
+              </div>
             </div>
           </div>
-        </div>
+        </ModalPortal>
       )}
     </section>
   );

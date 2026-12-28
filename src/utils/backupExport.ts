@@ -19,6 +19,8 @@ interface HeadroomBackupEnvelope {
 export interface ParsedBackupResult {
   state: FinanceState;
   exportedAt?: string;
+  sourceSchemaVersion?: number;
+  migratedFromLegacy?: boolean;
 }
 
 function triggerFileDownload(filename: string, content: string, mimeType: string): void {
@@ -112,15 +114,15 @@ export function exportDebtsAsCsv(state: FinanceState, lang: AppLanguage): string
     rows.push([
       item.name,
       getCategoryLabel(item.category, lang),
-      item.amount,
+      item.amount.toFixed(2),
       item.startMonth,
       item.startDate ?? '',
       item.dueDay ?? '',
       metrics ? `${metrics.paidCount}/${metrics.total}` : '-',
-      metrics ? metrics.remainingBalance : item.amount,
+      (metrics ? metrics.remainingBalance : item.amount).toFixed(2),
       isInst ? getInterestLabel(item.interestType ?? 'zero', lang) : '-',
       isInst ? item.interestRate ?? 0 : '',
-      isInst ? item.principal ?? '' : '',
+      isInst && item.principal !== undefined ? item.principal.toFixed(2) : '',
       item.cardId ? cardMap.get(item.cardId) ?? '' : '',
       item.note ?? '',
     ]);
@@ -144,6 +146,11 @@ export function exportExpensesAsCsv(state: FinanceState, lang: AppLanguage): str
     cardMap.set(card.id, card.name);
   }
 
+  const assetMap = new Map<string, string>();
+  for (const asset of state.assets) {
+    assetMap.set(asset.id, asset.name);
+  }
+
   const headers = isEn
     ? ['Date', 'Title', 'Category', 'Amount (THB)', 'Payment Method', 'Note']
     : ['วันที่', 'รายการ', 'หมวดหมู่', 'จำนวนเงิน (บาท)', 'ช่องทางชำระ', 'หมายเหตุ'];
@@ -152,12 +159,19 @@ export function exportExpensesAsCsv(state: FinanceState, lang: AppLanguage): str
   const sorted = [...state.expenses].sort((a, b) => b.date.localeCompare(a.date));
 
   for (const exp of sorted) {
+    const method = exp.cardId
+      ? cardMap.get(exp.cardId) ?? ''
+      : exp.assetId
+      ? assetMap.get(exp.assetId) ?? (isEn ? 'Cash / Bank' : 'เงินสด / บัญชี')
+      : isEn
+      ? 'Cash / Bank'
+      : 'เงินสด / บัญชี';
     rows.push([
       exp.date,
       exp.title,
       getExpenseCategoryLabel(exp.category, lang),
-      exp.amount,
-      exp.cardId ? cardMap.get(exp.cardId) ?? '' : isEn ? 'Cash / Bank' : 'เงินสด / บัญชี',
+      exp.amount.toFixed(2),
+      method,
       exp.note ?? '',
     ]);
   }
@@ -175,8 +189,26 @@ export function exportAssetsAsCsv(state: FinanceState, lang: AppLanguage): strin
   const isEn = lang === 'en';
 
   const headers = isEn
-    ? ['Asset Name', 'Category', 'Amount (THB)', 'Emergency Fund', 'Institution', 'Updated', 'Note']
-    : ['ชื่อสินทรัพย์', 'ประเภท', 'มูลค่า (บาท)', 'เงินสำรองฉุกเฉิน', 'ธนาคาร / แพลตฟอร์ม', 'อัปเดตล่าสุด', 'หมายเหตุ'];
+    ? [
+        'Asset Name',
+        'Category',
+        'Amount (THB)',
+        'Monthly Yield (THB)',
+        'Emergency Fund',
+        'Institution',
+        'Updated',
+        'Note',
+      ]
+    : [
+        'ชื่อสินทรัพย์',
+        'ประเภท',
+        'มูลค่า (บาท)',
+        'ดอกผลต่อเดือน (บาท)',
+        'เงินสำรองฉุกเฉิน',
+        'ธนาคาร / แพลตฟอร์ม',
+        'อัปเดตล่าสุด',
+        'หมายเหตุ',
+      ];
 
   const rows: (string | number)[][] = [headers];
   const sorted = [...state.assets].sort((a, b) => b.amount - a.amount);
@@ -185,7 +217,8 @@ export function exportAssetsAsCsv(state: FinanceState, lang: AppLanguage): strin
     rows.push([
       asset.name,
       getAssetCategoryLabel(asset.category, lang),
-      asset.amount,
+      asset.amount.toFixed(2),
+      (asset.monthlyYield ?? 0).toFixed(2),
       asset.isEmergencyFund ? (isEn ? 'Yes' : 'ใช่') : isEn ? 'No' : 'ไม่ใช่',
       asset.institution ?? '',
       asset.updatedAt,
@@ -206,12 +239,103 @@ export function downloadIcsFile(monthKey: string, icsContent: string): string {
   return filename;
 }
 
+function unwrapBackupCandidate(parsed: unknown): {
+  candidate: Record<string, unknown> | null;
+  exportedAt?: string;
+  sourceSchemaVersion?: number;
+} {
+  if (typeof parsed === 'string') {
+    try {
+      const inner = JSON.parse(parsed);
+      return unwrapBackupCandidate(inner);
+    } catch {
+      return { candidate: null };
+    }
+  }
+
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return { candidate: null };
+  }
+
+  const obj = parsed as Record<string, unknown>;
+  const exportedAt =
+    typeof obj.exportedAt === 'string'
+      ? obj.exportedAt
+      : typeof obj.createdAt === 'string'
+      ? obj.createdAt
+      : undefined;
+  const sourceSchemaVersion =
+    typeof obj.schemaVersion === 'number'
+      ? obj.schemaVersion
+      : typeof obj.version === 'number'
+      ? obj.version
+      : undefined;
+
+  // Envelope formats: { app: 'Headroom', data: {...} }, { data: {...} }, { state: {...} }, { financeState: {...} }
+  for (const wrapperKey of ['data', 'state', 'financeState', 'backup']) {
+    const wrapped = obj[wrapperKey];
+    if (wrapped && typeof wrapped === 'object' && !Array.isArray(wrapped)) {
+      return {
+        candidate: wrapped as Record<string, unknown>,
+        exportedAt,
+        sourceSchemaVersion,
+      };
+    }
+    if (typeof wrapped === 'string' && wrapped.trim().startsWith('{')) {
+      try {
+        const inner = JSON.parse(wrapped);
+        if (inner && typeof inner === 'object' && !Array.isArray(inner)) {
+          return {
+            candidate: inner as Record<string, unknown>,
+            exportedAt,
+            sourceSchemaVersion,
+          };
+        }
+      } catch {
+        // continue checking
+      }
+    }
+  }
+
+  // Direct localStorage export dump: { headroom_local_finance_v1: "..." | {...} }
+  if ('headroom_local_finance_v1' in obj) {
+    const dumped = obj.headroom_local_finance_v1;
+    if (typeof dumped === 'string') {
+      try {
+        const inner = JSON.parse(dumped);
+        if (inner && typeof inner === 'object' && !Array.isArray(inner)) {
+          return {
+            candidate: inner as Record<string, unknown>,
+            exportedAt,
+            sourceSchemaVersion: 1,
+          };
+        }
+      } catch {
+        // fall through
+      }
+    } else if (dumped && typeof dumped === 'object' && !Array.isArray(dumped)) {
+      return {
+        candidate: dumped as Record<string, unknown>,
+        exportedAt,
+        sourceSchemaVersion: 1,
+      };
+    }
+  }
+
+  return {
+    candidate: obj,
+    exportedAt,
+    sourceSchemaVersion,
+  };
+}
+
 export function parseBackupJsonText(rawText: string, lang: AppLanguage): ParsedBackupResult {
   const isEn = lang === 'en';
+  const cleanedText = rawText.replace(/^\uFEFF/, '').trim();
   let parsed: unknown;
 
   try {
-    parsed = JSON.parse(rawText);
+    parsed = JSON.parse(cleanedText);
   } catch {
     throw new Error(
       isEn
@@ -220,26 +344,33 @@ export function parseBackupJsonText(rawText: string, lang: AppLanguage): ParsedB
     );
   }
 
-  if (!parsed || typeof parsed !== 'object') {
+  const { candidate, exportedAt, sourceSchemaVersion } = unwrapBackupCandidate(parsed);
+
+  if (!candidate) {
     throw new Error(
       isEn ? 'Backup file is empty or corrupted.' : 'ข้อมูลในไฟล์สำรองไม่สมบูรณ์'
     );
   }
 
-  const obj = parsed as Record<string, unknown>;
-  const candidate =
-    obj.app === 'Headroom' && obj.data && typeof obj.data === 'object'
-      ? (obj.data as Partial<FinanceState>)
-      : (obj as Partial<FinanceState>);
+  const hasNumericValue = (v: unknown) =>
+    typeof v === 'number' || (typeof v === 'string' && /^\s*\d/.test(v));
 
   const looksValid =
     Array.isArray(candidate.items) ||
+    Array.isArray(candidate.debts) ||
     Array.isArray(candidate.incomes) ||
     Array.isArray(candidate.creditCards) ||
+    Array.isArray(candidate.cards) ||
     Array.isArray(candidate.goals) ||
+    Array.isArray(candidate.savingsGoals) ||
     Array.isArray(candidate.expenses) ||
+    Array.isArray(candidate.dailyExpenses) ||
     Array.isArray(candidate.assets) ||
-    typeof candidate.monthlyIncome === 'number';
+    Array.isArray(candidate.cardPayments) ||
+    hasNumericValue(candidate.monthlyIncome) ||
+    hasNumericValue(candidate.income) ||
+    hasNumericValue(candidate.livingExpense) ||
+    hasNumericValue(candidate.livingBudget);
 
   if (!looksValid) {
     throw new Error(
@@ -254,8 +385,13 @@ export function parseBackupJsonText(rawText: string, lang: AppLanguage): ParsedB
     isSampleData: false,
   });
 
+  const migratedFromLegacy =
+    sourceSchemaVersion === undefined || sourceSchemaVersion < 2;
+
   return {
     state: normalized,
-    exportedAt: typeof obj.exportedAt === 'string' ? obj.exportedAt : undefined,
+    exportedAt,
+    sourceSchemaVersion,
+    migratedFromLegacy,
   };
 }

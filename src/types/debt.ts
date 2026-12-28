@@ -31,6 +31,8 @@ export interface DailyExpenseItem {
   date: string;
   /** Optional linked credit card ID */
   cardId?: string;
+  /** Optional linked cash/deposit asset ID for automatic balance deduction */
+  assetId?: string;
   /** Optional compressed local slip/receipt photo */
   imageUrl?: string;
   note?: string;
@@ -54,9 +56,24 @@ export interface AssetItem {
   isEmergencyFund: boolean;
   /** Optional bank / broker / platform name */
   institution?: string;
+  /** Optional recurring monthly passive yield (interest, rent, dividends) */
+  monthlyYield?: number;
+  /** Linked recurring income ID if passive yield is synced to monthly incomes */
+  linkedIncomeId?: string;
   note?: string;
   /** YYYY-MM-DD */
   updatedAt: string;
+}
+
+export interface CardPaymentRecord {
+  id: string;
+  cardId: string;
+  amount: number;
+  /** YYYY-MM-DD */
+  date: string;
+  /** Optional cash/deposit asset ID deducted when paying this card bill */
+  assetId?: string;
+  note?: string;
 }
 
 export interface IncomeItem {
@@ -152,8 +169,26 @@ export interface FinanceState {
   assets: AssetItem[];
   emergencyTargetMonths: number;
   expensePresets: ExpensePreset[];
+  /** Optional per-category monthly spending caps */
+  categoryBudgets?: Partial<Record<ExpenseCategory, number>>;
+  /** Remembered default cash/deposit asset for quick expense auto-deduction */
+  defaultCashAssetId?: string;
+  /** Recorded credit card bill settlements */
+  cardPayments?: CardPaymentRecord[];
   headroomMode?: HeadroomMode;
   isSampleData: boolean;
+}
+
+export interface UpcomingBillAlert {
+  id: string;
+  kind: 'debt' | 'card';
+  sourceId: string;
+  name: string;
+  amount: number;
+  dueDate: string;
+  daysUntilDue: number;
+  urgency: 'overdue' | 'today' | 'soon';
+  subtitle: string;
 }
 
 export interface LoanCalculation {

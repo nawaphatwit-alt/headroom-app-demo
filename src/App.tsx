@@ -26,6 +26,7 @@ import { LedgerFilter } from './components/DebtLedger';
 import { DebtModal } from './components/DebtModal';
 import { DebtsAndCardsTab, DebtsSubTab } from './components/DebtsAndCardsTab';
 import { GoalsTab } from './components/GoalsTab';
+import { ModalPortal } from './components/ModalPortal';
 import { MonthlyReportModal } from './components/MonthlyReportModal';
 import { AppTab, OverviewTab } from './components/OverviewTab';
 import { QuickExpenseModal } from './components/QuickExpenseModal';
@@ -47,10 +48,12 @@ import {
 import {
   AppLanguage,
   AssetItem,
+  CardPaymentRecord,
   CreditCardItem,
   DailyExpenseItem,
   DebtCategory,
   DebtItem,
+  ExpenseCategory,
   ExpensePreset,
   FinanceState,
   GoalItem,
@@ -64,6 +67,7 @@ import {
   formatThaiMonthFull,
   getCurrentMonthKey,
   getTodayDateKey,
+  roundCurrency,
 } from './utils/debtMath';
 import { t, TranslationKey } from './utils/i18n';
 import {
@@ -115,6 +119,7 @@ export default function App() {
   const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<DebtItem | null>(null);
   const [deletedBackup, setDeletedBackup] = useState<DebtItem | null>(null);
+  const [statusToast, setStatusToast] = useState<string | null>(null);
 
   const lang: AppLanguage = state.language;
   const isEn = lang === 'en';
@@ -158,6 +163,14 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [deletedBackup]);
 
+  useEffect(() => {
+    if (!statusToast) return;
+    const timer = window.setTimeout(() => setStatusToast(null), 4000);
+    return () => window.clearTimeout(timer);
+  }, [statusToast]);
+
+  const cardPayments = state.cardPayments ?? [];
+
   const activeSummary = useMemo(
     () =>
       buildMonthSummary(
@@ -170,7 +183,8 @@ export default function App() {
         state.incomes,
         state.creditCards,
         state.expenses,
-        headroomMode
+        headroomMode,
+        cardPayments
       ),
     [
       state.items,
@@ -183,6 +197,7 @@ export default function App() {
       state.creditCards,
       state.expenses,
       headroomMode,
+      cardPayments,
     ]
   );
 
@@ -199,7 +214,8 @@ export default function App() {
           state.incomes,
           state.creditCards,
           state.expenses,
-          headroomMode
+          headroomMode,
+          cardPayments
         )
       ),
     [
@@ -213,6 +229,7 @@ export default function App() {
       state.creditCards,
       state.expenses,
       headroomMode,
+      cardPayments,
     ]
   );
 
@@ -222,7 +239,7 @@ export default function App() {
 
   const handleChangeBaseIncome = (val: number) => {
     mutateState((prev) => {
-      const nextAmount = Math.max(0, val);
+      const nextAmount = roundCurrency(Math.max(0, val));
       const recurringIdx = prev.incomes.findIndex((inc) => inc.recurring);
       let nextIncomes: IncomeItem[];
 
@@ -300,6 +317,9 @@ export default function App() {
       items: prev.items.map((item) =>
         item.cardId === cardId ? { ...item, cardId: undefined } : item
       ),
+      expenses: prev.expenses.map((exp) =>
+        exp.cardId === cardId ? { ...exp, cardId: undefined } : exp
+      ),
       isSampleData: false,
     }));
   };
@@ -330,7 +350,9 @@ export default function App() {
         g.id === goalId
           ? {
               ...g,
-              savedAmount: Math.min(g.targetAmount, Math.max(0, g.savedAmount + addAmount)),
+              savedAmount: roundCurrency(
+                Math.min(g.targetAmount, Math.max(0, g.savedAmount + addAmount))
+              ),
             }
           : g
       ),
@@ -339,21 +361,124 @@ export default function App() {
   };
 
   const handleSaveExpense = (saved: DailyExpenseItem) => {
+    const normalized: DailyExpenseItem = {
+      ...saved,
+      amount: roundCurrency(saved.amount),
+    };
+    const today = getTodayDateKey();
+
+    let toastMessage: string | null = null;
+    const prevExp = state.expenses.find((e) => e.id === normalized.id);
+    if (normalized.assetId) {
+      const targetAsset = state.assets.find((a) => a.id === normalized.assetId);
+      if (targetAsset) {
+        const refundSame =
+          prevExp && prevExp.assetId === normalized.assetId ? prevExp.amount : 0;
+        const previewBalance = roundCurrency(
+          targetAsset.amount + refundSame - normalized.amount
+        );
+        toastMessage = isEn
+          ? `Deducted ${formatTHB(normalized.amount)} from ${targetAsset.name} · Remaining ${formatTHB(previewBalance)}`
+          : `หักยอด ${formatTHB(normalized.amount)} จาก ${targetAsset.name} · คงเหลือ ${formatTHB(previewBalance)}`;
+      }
+    } else if (prevExp?.assetId) {
+      const refundedAsset = state.assets.find((a) => a.id === prevExp.assetId);
+      if (refundedAsset) {
+        const previewBalance = roundCurrency(refundedAsset.amount + prevExp.amount);
+        toastMessage = isEn
+          ? `Refunded ${formatTHB(prevExp.amount)} to ${refundedAsset.name} · Balance ${formatTHB(previewBalance)}`
+          : `คืนยอด ${formatTHB(prevExp.amount)} กลับเข้า ${refundedAsset.name} · คงเหลือ ${formatTHB(previewBalance)}`;
+      }
+    }
+
     mutateState((prev) => {
-      const exists = prev.expenses.some((e) => e.id === saved.id);
-      const nextExpenses = exists
-        ? prev.expenses.map((e) => (e.id === saved.id ? saved : e))
-        : [saved, ...prev.expenses];
-      return { ...prev, expenses: nextExpenses, isSampleData: false };
+      const existing = prev.expenses.find((e) => e.id === normalized.id);
+      const nextExpenses = existing
+        ? prev.expenses.map((e) => (e.id === normalized.id ? normalized : e))
+        : [normalized, ...prev.expenses];
+
+      const deltaByAsset = new Map<string, number>();
+      if (existing?.assetId) {
+        deltaByAsset.set(
+          existing.assetId,
+          roundCurrency((deltaByAsset.get(existing.assetId) ?? 0) + existing.amount)
+        );
+      }
+      if (normalized.assetId) {
+        deltaByAsset.set(
+          normalized.assetId,
+          roundCurrency((deltaByAsset.get(normalized.assetId) ?? 0) - normalized.amount)
+        );
+      }
+
+      const nextAssets =
+        deltaByAsset.size > 0
+          ? prev.assets.map((asset) => {
+              const delta = deltaByAsset.get(asset.id);
+              if (delta === undefined || delta === 0) return asset;
+              return {
+                ...asset,
+                amount: roundCurrency(asset.amount + delta),
+                updatedAt: today,
+              };
+            })
+          : prev.assets;
+
+      return {
+        ...prev,
+        expenses: nextExpenses,
+        assets: nextAssets,
+        defaultCashAssetId: normalized.assetId ?? prev.defaultCashAssetId,
+        isSampleData: false,
+      };
     });
+
+    if (toastMessage) {
+      setStatusToast(toastMessage);
+    }
   };
 
   const handleDeleteExpense = (expenseId: string) => {
-    mutateState((prev) => ({
-      ...prev,
-      expenses: prev.expenses.filter((e) => e.id !== expenseId),
-      isSampleData: false,
-    }));
+    const target = state.expenses.find((e) => e.id === expenseId);
+    const today = getTodayDateKey();
+
+    let toastMessage: string | null = null;
+    if (target?.assetId) {
+      const linkedAsset = state.assets.find((a) => a.id === target.assetId);
+      if (linkedAsset) {
+        const nextBal = roundCurrency(linkedAsset.amount + target.amount);
+        toastMessage = isEn
+          ? `Refunded ${formatTHB(target.amount)} back to ${linkedAsset.name} · Balance ${formatTHB(nextBal)}`
+          : `คืนยอด ${formatTHB(target.amount)} กลับเข้า ${linkedAsset.name} · คงเหลือ ${formatTHB(nextBal)}`;
+      }
+    }
+
+    mutateState((prev) => {
+      const existing = prev.expenses.find((e) => e.id === expenseId);
+      const nextAssets =
+        existing?.assetId
+          ? prev.assets.map((asset) =>
+              asset.id === existing.assetId
+                ? {
+                    ...asset,
+                    amount: roundCurrency(asset.amount + existing.amount),
+                    updatedAt: today,
+                  }
+                : asset
+            )
+          : prev.assets;
+
+      return {
+        ...prev,
+        expenses: prev.expenses.filter((e) => e.id !== expenseId),
+        assets: nextAssets,
+        isSampleData: false,
+      };
+    });
+
+    if (toastMessage) {
+      setStatusToast(toastMessage);
+    }
   };
 
   const handleAddExpensePreset = (preset: ExpensePreset) => {
@@ -372,22 +497,92 @@ export default function App() {
     }));
   };
 
-  const handleSaveAsset = (saved: AssetItem) => {
+  const handleSaveAsset = (saved: AssetItem, syncYieldToIncome?: boolean) => {
+    const cleanAmount = roundCurrency(saved.amount);
+    const cleanYield =
+      saved.monthlyYield && saved.monthlyYield > 0
+        ? roundCurrency(saved.monthlyYield)
+        : undefined;
+
     mutateState((prev) => {
-      const exists = prev.assets.some((a) => a.id === saved.id);
-      const nextAssets = exists
-        ? prev.assets.map((a) => (a.id === saved.id ? saved : a))
-        : [saved, ...prev.assets];
-      return { ...prev, assets: nextAssets, isSampleData: false };
+      const existing = prev.assets.find((a) => a.id === saved.id);
+      const shouldSync =
+        syncYieldToIncome !== undefined
+          ? syncYieldToIncome && (cleanYield ?? 0) > 0
+          : Boolean(existing?.linkedIncomeId && (cleanYield ?? 0) > 0);
+
+      let nextIncomes = prev.incomes;
+      let linkedIncomeId = existing?.linkedIncomeId;
+
+      if (shouldSync && cleanYield && cleanYield > 0) {
+        const yieldIncomeId = linkedIncomeId ?? `inc-yield-${saved.id}`;
+        const yieldName =
+          prev.language === 'en'
+            ? `Passive Yield: ${saved.name}`
+            : `ดอกเบี้ย/ปันผล: ${saved.name}`;
+        const hasInc = nextIncomes.some((inc) => inc.id === yieldIncomeId);
+        const yieldIncome: IncomeItem = {
+          id: yieldIncomeId,
+          name: yieldName,
+          amount: cleanYield,
+          recurring: true,
+          startMonth: currentMonthKey,
+        };
+        nextIncomes = hasInc
+          ? nextIncomes.map((inc) => (inc.id === yieldIncomeId ? { ...inc, ...yieldIncome } : inc))
+          : [...nextIncomes, yieldIncome];
+        linkedIncomeId = yieldIncomeId;
+      } else if (linkedIncomeId) {
+        nextIncomes = nextIncomes.filter((inc) => inc.id !== linkedIncomeId);
+        linkedIncomeId = undefined;
+      }
+
+      const finalAsset: AssetItem = {
+        ...saved,
+        amount: cleanAmount,
+        monthlyYield: cleanYield,
+        linkedIncomeId,
+      };
+
+      const nextAssets = existing
+        ? prev.assets.map((a) => (a.id === saved.id ? finalAsset : a))
+        : [finalAsset, ...prev.assets];
+
+      return {
+        ...prev,
+        assets: nextAssets,
+        incomes: nextIncomes,
+        isSampleData: false,
+      };
     });
+
+    if (syncYieldToIncome && cleanYield && cleanYield > 0) {
+      setStatusToast(
+        isEn
+          ? `Synced ${formatTHB(cleanYield)}/mo yield from ${saved.name} to Income`
+          : `เชื่อมต่อดอกเบี้ย/ปันผล ${formatTHB(cleanYield)}/ด. จาก ${saved.name} เข้ารายได้แล้ว`
+      );
+    }
   };
 
   const handleDeleteAsset = (assetId: string) => {
-    mutateState((prev) => ({
-      ...prev,
-      assets: prev.assets.filter((a) => a.id !== assetId),
-      isSampleData: false,
-    }));
+    mutateState((prev) => {
+      const target = prev.assets.find((a) => a.id === assetId);
+      const nextIncomes = target?.linkedIncomeId
+        ? prev.incomes.filter((inc) => inc.id !== target.linkedIncomeId)
+        : prev.incomes;
+      return {
+        ...prev,
+        assets: prev.assets.filter((a) => a.id !== assetId),
+        incomes: nextIncomes,
+        expenses: prev.expenses.map((exp) =>
+          exp.assetId === assetId ? { ...exp, assetId: undefined } : exp
+        ),
+        defaultCashAssetId:
+          prev.defaultCashAssetId === assetId ? undefined : prev.defaultCashAssetId,
+        isSampleData: false,
+      };
+    });
   };
 
   const handleQuickAdjustAsset = (assetId: string, delta: number) => {
@@ -396,11 +591,81 @@ export default function App() {
       ...prev,
       assets: prev.assets.map((a) =>
         a.id === assetId
-          ? { ...a, amount: Math.max(0, a.amount + delta), updatedAt: today }
+          ? { ...a, amount: roundCurrency(Math.max(0, a.amount + delta)), updatedAt: today }
           : a
       ),
       isSampleData: false,
     }));
+  };
+
+  const handlePayCardBill = (payment: CardPaymentRecord) => {
+    const cleanPayment: CardPaymentRecord = {
+      ...payment,
+      amount: roundCurrency(payment.amount),
+    };
+    if (cleanPayment.amount <= 0) return;
+
+    const card = state.creditCards.find((c) => c.id === cleanPayment.cardId);
+    const asset = cleanPayment.assetId
+      ? state.assets.find((a) => a.id === cleanPayment.assetId)
+      : undefined;
+    const today = getTodayDateKey();
+
+    mutateState((prev) => {
+      const nextAssets = cleanPayment.assetId
+        ? prev.assets.map((a) =>
+            a.id === cleanPayment.assetId
+              ? {
+                  ...a,
+                  amount: roundCurrency(a.amount - cleanPayment.amount),
+                  updatedAt: today,
+                }
+              : a
+          )
+        : prev.assets;
+
+      return {
+        ...prev,
+        cardPayments: [cleanPayment, ...(prev.cardPayments ?? [])],
+        assets: nextAssets,
+        defaultCashAssetId: cleanPayment.assetId ?? prev.defaultCashAssetId,
+        isSampleData: false,
+      };
+    });
+
+    if (card && asset) {
+      const nextBal = roundCurrency(asset.amount - cleanPayment.amount);
+      setStatusToast(
+        isEn
+          ? `Paid ${formatTHB(cleanPayment.amount)} to ${card.name} from ${asset.name} · Remaining ${formatTHB(nextBal)}`
+          : `ชำระบิล ${card.name} ${formatTHB(cleanPayment.amount)} จาก ${asset.name} · คงเหลือ ${formatTHB(nextBal)}`
+      );
+    } else if (card) {
+      setStatusToast(
+        isEn
+          ? `Recorded ${formatTHB(cleanPayment.amount)} bill payment for ${card.name}`
+          : `บันทึกชำระบิล ${card.name} จำนวน ${formatTHB(cleanPayment.amount)} แล้ว`
+      );
+    }
+  };
+
+  const handleUpdateCategoryBudget = (
+    category: ExpenseCategory,
+    budget: number | null
+  ) => {
+    mutateState((prev) => {
+      const nextBudgets = { ...(prev.categoryBudgets ?? {}) };
+      if (budget === null || budget <= 0) {
+        delete nextBudgets[category];
+      } else {
+        nextBudgets[category] = roundCurrency(budget);
+      }
+      return {
+        ...prev,
+        categoryBudgets: nextBudgets,
+        isSampleData: false,
+      };
+    });
   };
 
   const handleToggleEmergencyFlag = (assetId: string) => {
@@ -875,6 +1140,7 @@ export default function App() {
                   items={state.items}
                   incomes={state.incomes}
                   creditCards={state.creditCards}
+                  cardPayments={cardPayments}
                   goals={state.goals}
                   expenses={state.expenses}
                   monthlyIncome={state.monthlyIncome}
@@ -889,7 +1155,7 @@ export default function App() {
                   onChangeLivingExpense={(val) =>
                     mutateState((prev) => ({
                       ...prev,
-                      livingExpense: val,
+                      livingExpense: roundCurrency(Math.max(0, val)),
                       isSampleData: false,
                     }))
                   }
@@ -931,6 +1197,10 @@ export default function App() {
                     incomes={state.incomes}
                     expenses={state.expenses}
                     expensePresets={state.expensePresets}
+                    assets={state.assets}
+                    defaultCashAssetId={state.defaultCashAssetId}
+                    categoryBudgets={state.categoryBudgets ?? {}}
+                    cardPayments={cardPayments}
                     livingExpense={state.livingExpense}
                     defaultExpenseDate={defaultExpenseDate}
                     ledgerFilter={ledgerFilter}
@@ -945,16 +1215,18 @@ export default function App() {
                     }}
                     onSaveCard={handleSaveCard}
                     onDeleteCard={handleDeleteCard}
+                    onPayCardBill={handlePayCardBill}
                     onSaveIncome={handleSaveIncome}
                     onDeleteIncome={handleDeleteIncome}
                     onSaveExpense={handleSaveExpense}
                     onDeleteExpense={handleDeleteExpense}
                     onAddPreset={handleAddExpensePreset}
                     onDeletePreset={handleDeleteExpensePreset}
+                    onUpdateCategoryBudget={handleUpdateCategoryBudget}
                     onChangeLivingExpense={(val) =>
                       mutateState((prev) => ({
                         ...prev,
-                        livingExpense: val,
+                        livingExpense: roundCurrency(Math.max(0, val)),
                         isSampleData: false,
                       }))
                     }
@@ -1072,6 +1344,25 @@ export default function App() {
         </div>
       )}
 
+      {/* Non-intrusive Account / Card Balance Update Toast */}
+      {!deletedBackup && statusToast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="no-print fixed bottom-20 md:bottom-5 left-1/2 -translate-x-1/2 z-40 max-w-[92vw] px-4 py-2.5 glass-window text-white text-xs sm:text-sm rounded-full shadow-2xl flex items-center gap-3 animate-panel-enter"
+        >
+          <span className="truncate font-mono tabular-nums">{statusToast}</span>
+          <button
+            type="button"
+            onClick={() => setStatusToast(null)}
+            aria-label={isEn ? 'Dismiss' : 'ปิด'}
+            className="text-white/60 hover:text-white cursor-pointer shrink-0"
+          >
+            <X className="w-3.5 h-3.5" aria-hidden="true" />
+          </button>
+        </div>
+      )}
+
       {/* Fixed Mobile Bottom Navigation Bar */}
       <nav
         aria-label={isEn ? 'Mobile navigation' : 'แถบนำทางมือถือ'}
@@ -1179,10 +1470,11 @@ export default function App() {
 
       {/* Mobile Center '+' Quick Action Sheet */}
       {mobileActionSheetOpen && (
-        <div
-          className="md:hidden no-print fixed inset-0 z-50 flex items-end bg-black/60 backdrop-blur-xs"
-          onClick={() => setMobileActionSheetOpen(false)}
-        >
+        <ModalPortal onClose={() => setMobileActionSheetOpen(false)}>
+          <div
+            className="md:hidden no-print fixed inset-0 z-50 flex items-end bg-black/60 backdrop-blur-xs"
+            onClick={() => setMobileActionSheetOpen(false)}
+          >
           <div
             role="dialog"
             aria-modal="true"
@@ -1247,17 +1539,19 @@ export default function App() {
                 </div>
                 <ChevronRight className="w-4 h-4 shrink-0 text-white/60" />
               </button>
+              </div>
             </div>
           </div>
-        </div>
+        </ModalPortal>
       )}
 
       {/* Mobile 'More' Drawer */}
       {mobileMoreOpen && (
-        <div
-          className="md:hidden no-print fixed inset-0 z-50 flex items-end bg-black/60 backdrop-blur-xs"
-          onClick={() => setMobileMoreOpen(false)}
-        >
+        <ModalPortal onClose={() => setMobileMoreOpen(false)}>
+          <div
+            className="md:hidden no-print fixed inset-0 z-50 flex items-end bg-black/60 backdrop-blur-xs"
+            onClick={() => setMobileMoreOpen(false)}
+          >
           <div
             role="dialog"
             aria-modal="true"
@@ -1318,9 +1612,10 @@ export default function App() {
                 <Printer className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span className="truncate">{isEn ? 'PDF Report' : 'รายงาน PDF'}</span>
               </button>
+              </div>
             </div>
           </div>
-        </div>
+        </ModalPortal>
       )}
 
       <QuickExpenseModal
@@ -1328,6 +1623,8 @@ export default function App() {
         lang={lang}
         activeMonth={activeMonth}
         creditCards={state.creditCards}
+        assets={state.assets}
+        defaultCashAssetId={state.defaultCashAssetId}
         expensePresets={state.expensePresets}
         initialCardId={quickExpenseCardId}
         initialDate={defaultExpenseDate}

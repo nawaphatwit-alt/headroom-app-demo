@@ -6,6 +6,8 @@ import {
   formatTHB,
   formatThaiMonthShort,
   getInterestLabel,
+  parseCurrencyInput,
+  sanitizeDecimalInput,
 } from '../utils/debtMath';
 import {
   PayoffCurvePoint,
@@ -60,7 +62,7 @@ export function PayoffOptimizerPanel({
   const [extraRaw, setExtraRaw] = useState<string>(String(defaultExtra));
   const [selectedStrategy, setSelectedStrategy] = useState<PayoffStrategy>('avalanche');
 
-  const extraMonthly = Math.max(0, Number(extraRaw.replace(/[^\d]/g, '')) || 0);
+  const extraMonthly = parseCurrencyInput(extraRaw);
   const sliderMax = Math.max(20000, safeHeadroom, extraMonthly);
 
   const comparison = useMemo(
@@ -191,10 +193,10 @@ export function PayoffOptimizerPanel({
               </span>
               <input
                 type="text"
-                inputMode="numeric"
-                value={extraMonthly > 0 ? extraMonthly.toLocaleString('th-TH') : ''}
-                onChange={(e) => setExtraRaw(e.target.value.replace(/[^\d]/g, ''))}
-                placeholder="0"
+                inputMode="decimal"
+                value={extraRaw}
+                onChange={(e) => setExtraRaw(sanitizeDecimalInput(e.target.value))}
+                placeholder="0.00"
                 aria-label={isEn ? 'Extra monthly payoff' : 'ยอดโปะเพิ่มต่อเดือน'}
                 className="w-full pl-9 pr-12 py-2.5 text-base font-mono tabular-nums font-semibold text-white placeholder:text-white/35 bg-black/35 border border-white/15 rounded-2xl focus:outline-none focus:border-[#FAF8EC]/60"
               />
