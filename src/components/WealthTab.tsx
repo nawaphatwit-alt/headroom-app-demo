@@ -1,6 +1,8 @@
 import { FormEvent, useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowLeftRight,
+  ArrowRight,
   Banknote,
   Building2,
   CheckCircle2,
@@ -11,12 +13,14 @@ import {
   Pencil,
   PiggyBank,
   Plus,
+  RotateCcw,
   ShieldCheck,
   Trash2,
   TrendingUp,
   X,
 } from 'lucide-react';
 import {
+  AccountTransferRecord,
   AppLanguage,
   AssetCategory,
   AssetItem,
@@ -36,6 +40,7 @@ import {
   parseCurrencyInput,
   sanitizeDecimalInput,
 } from '../utils/debtMath';
+import { AccountTransferModal } from './AccountTransferModal';
 import { AnimatedNumber, SpotlightPanel } from './FintechPrimitives';
 import { ModalPortal } from './ModalPortal';
 
@@ -46,6 +51,8 @@ interface WealthTabProps {
   onSaveAsset: (asset: AssetItem, syncYieldToIncome?: boolean) => void;
   onDeleteAsset: (assetId: string) => void;
   onQuickAdjustAsset: (assetId: string, delta: number) => void;
+  onRecordTransfer: (transfer: AccountTransferRecord) => void;
+  onDeleteTransfer: (transferId: string) => void;
   onToggleEmergencyFlag: (assetId: string) => void;
   onChangeEmergencyTargetMonths: (months: number) => void;
   onOpenDebts: () => void;
@@ -70,6 +77,8 @@ export function WealthTab({
   onSaveAsset,
   onDeleteAsset,
   onQuickAdjustAsset,
+  onRecordTransfer,
+  onDeleteTransfer,
   onToggleEmergencyFlag,
   onChangeEmergencyTargetMonths,
   onOpenDebts,
@@ -79,6 +88,11 @@ export function WealthTab({
   const [hoveredCat, setHoveredCat] = useState<AssetCategory | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingAsset, setEditingAsset] = useState<AssetItem | null>(null);
+  const [transferModalOpen, setTransferModalOpen] = useState(false);
+  const [transferInitialFromId, setTransferInitialFromId] = useState<string | undefined>(undefined);
+  const [needTwoAccountsNotice, setNeedTwoAccountsNotice] = useState(false);
+  const [showAllTransfers, setShowAllTransfers] = useState(false);
+  const [confirmReverseId, setConfirmReverseId] = useState<string | null>(null);
 
   // Asset Form State
   const [name, setName] = useState('');
@@ -105,6 +119,39 @@ export function WealthTab({
     }
     return sorted.filter((a) => a.category === 'property');
   }, [state.assets, filter]);
+
+  const sortedTransfers = useMemo(
+    () =>
+      [...(state.accountTransfers ?? [])].sort((a, b) =>
+        b.date.localeCompare(a.date)
+      ),
+    [state.accountTransfers]
+  );
+
+  const visibleTransfers = showAllTransfers
+    ? sortedTransfers
+    : sortedTransfers.slice(0, 6);
+
+  const totalTransferredVolume = useMemo(
+    () => sortedTransfers.reduce((sum, item) => sum + item.amount, 0),
+    [sortedTransfers]
+  );
+
+  const assetNameById = useMemo(
+    () => new Map<string, string>(state.assets.map((a) => [a.id, a.name])),
+    [state.assets]
+  );
+
+  const handleOpenTransfer = (fromId?: string) => {
+    if (state.assets.length < 2) {
+      setNeedTwoAccountsNotice(true);
+      window.setTimeout(() => setNeedTwoAccountsNotice(false), 4500);
+      return;
+    }
+    setNeedTwoAccountsNotice(false);
+    setTransferInitialFromId(fromId);
+    setTransferModalOpen(true);
+  };
 
   const openAddModal = (presetCat: AssetCategory = 'cash') => {
     setEditingAsset(null);
@@ -799,15 +846,45 @@ export function WealthTab({
             })}
           </div>
 
-          <button
-            type="button"
-            onClick={() => openAddModal('cash')}
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium bg-[#FAF8EC] text-[#181816] hover:bg-white rounded-full transition-colors cursor-pointer whitespace-nowrap"
-          >
-            <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>{isEn ? 'Add Asset' : 'เพิ่มสินทรัพย์'}</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => handleOpenTransfer()}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-white/[0.08] hover:bg-white/[0.15] border border-white/15 rounded-full transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <ArrowLeftRight className="w-3.5 h-3.5 text-[#FAF8EC]" aria-hidden="true" />
+              <span>{isEn ? 'Transfer' : 'โอนระหว่างบัญชี'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => openAddModal('cash')}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium bg-[#FAF8EC] text-[#181816] hover:bg-white rounded-full transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{isEn ? 'Add Asset' : 'เพิ่มสินทรัพย์'}</span>
+            </button>
+          </div>
         </div>
+
+        {needTwoAccountsNotice && (
+          <div className="px-5 sm:px-6 py-3 bg-amber-500/12 border-b border-amber-300/20 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-200 animate-panel-enter">
+            <span>
+              {isEn
+                ? 'Add at least 2 accounts or assets to record transfers between them.'
+                : 'ต้องมีบัญชีหรือสินทรัพย์อย่างน้อย 2 รายการเพื่อโอนเงินระหว่างกัน'}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setNeedTwoAccountsNotice(false);
+                openAddModal('deposit');
+              }}
+              className="font-medium text-[#FAF8EC] hover:underline underline-offset-4 cursor-pointer whitespace-nowrap"
+            >
+              {isEn ? '+ Add Second Account' : '+ เพิ่มบัญชีที่ 2'}
+            </button>
+          </div>
+        )}
 
         {filteredAssets.length === 0 ? (
           <div className="px-6 py-12 text-center space-y-2">
@@ -922,6 +999,17 @@ export function WealthTab({
                     </div>
 
                     <div className="flex items-center gap-1">
+                      {state.assets.length >= 2 && (
+                        <button
+                          type="button"
+                          onClick={() => handleOpenTransfer(asset.id)}
+                          title={isEn ? 'Transfer from this account' : 'โอนเงินออกจากบัญชีนี้'}
+                          aria-label={isEn ? 'Transfer from this account' : 'โอนเงินออกจากบัญชีนี้'}
+                          className="w-8 h-8 rounded-full text-white/60 hover:text-[#FAF8EC] hover:bg-white/10 inline-flex items-center justify-center transition-colors cursor-pointer"
+                        >
+                          <ArrowLeftRight className="w-3.5 h-3.5" aria-hidden="true" />
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => onToggleEmergencyFlag(asset.id)}
@@ -969,6 +1057,176 @@ export function WealthTab({
           </div>
         )}
       </section>
+
+      {/* Row 5: Recent Internal Account Transfers (Reversible) */}
+      <section className="glass-panel rounded-[28px] overflow-hidden animate-stagger-3">
+        <div className="px-5 sm:px-6 py-4 border-b border-white/10 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-base font-semibold text-white">
+              {isEn ? 'Account Transfer History' : 'ประวัติการโอนระหว่างบัญชี'}
+            </h2>
+            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-white/55">
+              <span>
+                {isEn
+                  ? 'Internal moves never inflate monthly expenses or DSR'
+                  : 'การย้ายเงินระหว่างบัญชีไม่ถูกนับเป็นรายจ่ายหรือรายได้รายเดือน'}
+              </span>
+              {sortedTransfers.length > 0 && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="font-mono tabular-nums text-white/75 sensitive-value">
+                    {sortedTransfers.length} {isEn ? 'transfers' : 'รายการ'} ({formatTHB(totalTransferredVolume)})
+                  </span>
+                </>
+              )}
+            </div>
+          </div>
+
+          {state.assets.length >= 2 && (
+            <button
+              type="button"
+              onClick={() => handleOpenTransfer()}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white/85 hover:text-white bg-white/[0.07] hover:bg-white/[0.14] border border-white/12 rounded-full transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <ArrowLeftRight className="w-3.5 h-3.5 text-[#FAF8EC]" aria-hidden="true" />
+              <span>{isEn ? 'New Transfer' : 'โอนเงินใหม่'}</span>
+            </button>
+          )}
+        </div>
+
+        {sortedTransfers.length === 0 ? (
+          <div className="px-6 py-10 text-center space-y-2">
+            <p className="text-sm text-white/60">
+              {state.assets.length >= 2
+                ? isEn
+                  ? 'No account transfers recorded yet. Move money between savings, cash wallets, or investments anytime.'
+                  : 'ยังไม่มีประวัติการโอนระหว่างบัญชี สามารถโอนย้ายเงินระหว่างบัญชีออมทรัพย์ กระเป๋าเงินสด หรือพอร์ตลงทุนได้ทันที'
+                : isEn
+                ? 'Add at least 2 accounts above to transfer balances between them.'
+                : 'เพิ่มบัญชีหรือสินทรัพย์อย่างน้อย 2 รายการด้านบนเพื่อเริ่มโอนเงินระหว่างบัญชี'}
+            </p>
+          </div>
+        ) : (
+          <>
+            <div className="divide-y divide-white/[0.08]">
+              {visibleTransfers.map((xfer) => {
+                const fromLabel = assetNameById.get(xfer.fromAssetId) ?? xfer.fromAssetName;
+                const toLabel = assetNameById.get(xfer.toAssetId) ?? xfer.toAssetName;
+                const isConfirming = confirmReverseId === xfer.id;
+
+                return (
+                  <div
+                    key={xfer.id}
+                    className="px-5 sm:px-6 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 hover:bg-white/[0.03] transition-colors"
+                  >
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-1.5 text-sm font-medium text-white">
+                        <span className="truncate max-w-[200px]">{fromLabel}</span>
+                        <ArrowRight className="w-3.5 h-3.5 text-[#FAF8EC]/70 shrink-0" aria-hidden="true" />
+                        <span className="truncate max-w-[200px] text-[#FAF8EC]">{toLabel}</span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-white/55">
+                        <span className="font-mono tabular-nums">
+                          {formatDateDisplay(xfer.date, lang)}
+                        </span>
+                        {xfer.fee !== undefined && xfer.fee > 0 && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="font-mono tabular-nums text-amber-300/85 sensitive-value">
+                              {isEn ? 'Fee' : 'ค่าธรรมเนียม'} {formatTHB(xfer.fee)}
+                            </span>
+                          </>
+                        )}
+                        {xfer.note && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="truncate max-w-[260px] text-white/70">{xfer.note}</span>
+                          </>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
+                      <span className="font-mono tabular-nums text-sm font-semibold text-white sensitive-value">
+                        {formatTHB(xfer.amount)}
+                      </span>
+
+                      {isConfirming ? (
+                        <div className="inline-flex items-center gap-1.5 animate-panel-enter">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onDeleteTransfer(xfer.id);
+                              setConfirmReverseId(null);
+                            }}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium bg-rose-500/20 hover:bg-rose-500/30 text-rose-200 border border-rose-300/30 rounded-full transition-colors cursor-pointer whitespace-nowrap"
+                          >
+                            <RotateCcw className="w-3 h-3" aria-hidden="true" />
+                            <span>{isEn ? 'Reverse' : 'ยืนยันคืนยอด'}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmReverseId(null)}
+                            className="px-2 py-1 text-[11px] text-white/60 hover:text-white cursor-pointer"
+                          >
+                            {isEn ? 'Cancel' : 'ยกเลิก'}
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmReverseId(xfer.id)}
+                          title={
+                            isEn
+                              ? 'Delete transfer & reverse both account balances'
+                              : 'ลบรายการและคืนยอดกลับทั้งสองบัญชี'
+                          }
+                          aria-label={
+                            isEn
+                              ? 'Delete transfer and reverse balances'
+                              : 'ลบรายการโอนและคืนยอดกลับ'
+                          }
+                          className="w-8 h-8 rounded-full text-white/45 hover:text-rose-300 hover:bg-white/10 inline-flex items-center justify-center transition-colors cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {sortedTransfers.length > 6 && (
+              <div className="px-5 sm:px-6 py-3 border-t border-white/10 text-center">
+                <button
+                  type="button"
+                  onClick={() => setShowAllTransfers((v) => !v)}
+                  className="text-xs font-medium text-[#FAF8EC] hover:underline underline-offset-4 cursor-pointer"
+                >
+                  {showAllTransfers
+                    ? isEn
+                      ? 'Show fewer'
+                      : 'แสดงน้อยลง'
+                    : isEn
+                    ? `View all ${sortedTransfers.length} transfers`
+                    : `ดูประวัติการโอนทั้งหมด (${sortedTransfers.length} รายการ)`}
+                </button>
+              </div>
+            )}
+          </>
+        )}
+      </section>
+
+      {/* Account-to-Account Transfer Modal */}
+      <AccountTransferModal
+        isOpen={transferModalOpen}
+        lang={lang}
+        assets={state.assets}
+        initialFromAssetId={transferInitialFromId}
+        onClose={() => setTransferModalOpen(false)}
+        onSubmit={onRecordTransfer}
+      />
 
       {/* Add / Edit Asset Modal */}
       {modalOpen && (

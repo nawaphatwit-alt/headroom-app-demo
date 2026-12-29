@@ -33,13 +33,15 @@ export function BackupTab({
     state.expenses.length +
     state.assets.length +
     state.goals.length +
-    state.incomes.length;
+    state.incomes.length +
+    (state.cardPayments?.length ?? 0) +
+    (state.accountTransfers?.length ?? 0);
 
   return (
     <div className="space-y-5 animate-panel-enter">
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
         {/* Left: 100% Local-First Status Card (7 cols) */}
-        <section className="lg:col-span-7 glass-panel rounded-[28px] p-6 sm:p-8 flex flex-col justify-between">
+        <section className="lg:col-span-7 glass-panel rounded-2xl p-6 sm:p-7 flex flex-col justify-between">
           <div>
             <div className="inline-flex items-center gap-2 text-xs font-medium text-emerald-300">
               <HardDrive className="w-4 h-4" aria-hidden="true" />
@@ -122,7 +124,7 @@ export function BackupTab({
         </section>
 
         {/* Right: Report & Workspace Management Card (5 cols) */}
-        <section className="lg:col-span-5 ivory-card rounded-[28px] p-6 sm:p-8 flex flex-col justify-between">
+        <section className="lg:col-span-5 ivory-card rounded-2xl p-6 sm:p-7 flex flex-col justify-between">
           <div className="space-y-4">
             <div>
               <h2 className="text-xl font-semibold text-[#181816]">

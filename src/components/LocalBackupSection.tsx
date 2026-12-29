@@ -119,7 +119,7 @@ export function LocalBackupSection({
 
   return (
     <>
-      <section className="glass-panel rounded-[28px] p-6 sm:p-7 space-y-5">
+      <section className="glass-panel rounded-2xl p-6 sm:p-7 space-y-5">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <h2 className="text-base sm:text-lg font-semibold text-white">
@@ -254,7 +254,7 @@ export function LocalBackupSection({
                   {isEn ? 'Import JSON Backup' : 'นำเข้าไฟล์สำรอง JSON'}
                 </div>
                 <div className="text-xs text-white/55 truncate">
-                  {isEn ? 'Preview counts before restoring' : 'ตรวจสอบยอดรายการก่อนเขียนทับ'}
+                  {isEn ? 'Supports v1, v2 & legacy JSON' : 'รองรับไฟล์ JSON รุ่นเก่า-ใหม่ทุกรุ่น'}
                 </div>
               </div>
             </div>
@@ -360,6 +360,22 @@ export function LocalBackupSection({
                   {pendingRestore.state.goals.length}
                 </span>
               </div>
+              {(pendingRestore.state.cardPayments?.length ?? 0) > 0 && (
+                <div className="flex items-center justify-between">
+                  <span className="text-white/60">{isEn ? 'Card bill payments' : 'ประวัติชำระบิลบัตร'}</span>
+                  <span className="font-mono tabular-nums font-semibold text-white">
+                    {pendingRestore.state.cardPayments?.length ?? 0}
+                  </span>
+                </div>
+              )}
+              {(pendingRestore.state.accountTransfers?.length ?? 0) > 0 && (
+                <div className="flex items-center justify-between">
+                  <span className="text-white/60">{isEn ? 'Account transfers' : 'ประวัติโอนระหว่างบัญชี'}</span>
+                  <span className="font-mono tabular-nums font-semibold text-white">
+                    {pendingRestore.state.accountTransfers?.length ?? 0}
+                  </span>
+                </div>
+              )}
               {pendingRestore.exportedAt && (
                 <div className="pt-2 border-t border-white/10 flex items-center justify-between text-white/50">
                   <span>{isEn ? 'Exported at' : 'วันที่สำรอง'}</span>

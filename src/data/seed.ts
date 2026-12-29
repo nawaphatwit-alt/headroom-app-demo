@@ -1,4 +1,5 @@
 import {
+  AccountTransferRecord,
   AppLanguage,
   AssetCategory,
   AssetItem,
@@ -52,7 +53,7 @@ const VALID_ASSET_CATEGORIES: AssetCategory[] = [
 function toFiniteNumber(value: unknown, fallback = 0): number {
   if (typeof value === 'number' && Number.isFinite(value)) return value;
   if (typeof value === 'string') {
-    const cleaned = value.replace(/[,\s฿]/g, '').trim();
+    const cleaned = value.replace(/[,\s฿]|THB|บาท/gi, '').trim();
     if (!cleaned) return fallback;
     const parsed = Number(cleaned);
     if (Number.isFinite(parsed)) return parsed;
@@ -75,11 +76,21 @@ function toSafeDay(value: unknown, fallback: number): number {
   return n;
 }
 
+function normalizeGregorianYear(year: number): number {
+  // Automatically convert Thai Buddhist Era years (e.g. 2568 -> 2025) if present in older backups
+  return year >= 2400 ? year - 543 : year;
+}
+
 function normalizeMonthKey(value: unknown, fallback: string): string {
   if (typeof value === 'string') {
     const trimmed = value.trim();
-    if (/^\d{4}-\d{2}/.test(trimmed)) {
-      return trimmed.slice(0, 7);
+    const match = trimmed.match(/^(\d{4})-(\d{2})/);
+    if (match) {
+      const year = normalizeGregorianYear(Number(match[1]));
+      const month = Number(match[2]);
+      if (year >= 1970 && year <= 2200 && month >= 1 && month <= 12) {
+        return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}`;
+      }
     }
   }
   return fallback;
@@ -88,11 +99,24 @@ function normalizeMonthKey(value: unknown, fallback: string): string {
 function normalizeDateKey(value: unknown, fallback: string): string {
   if (typeof value === 'string') {
     const trimmed = value.trim();
-    if (/^\d{4}-\d{2}-\d{2}/.test(trimmed)) {
-      return trimmed.slice(0, 10);
+    const match = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (match) {
+      const year = normalizeGregorianYear(Number(match[1]));
+      const month = Number(match[2]);
+      const day = Number(match[3]);
+      if (year >= 1970 && year <= 2200 && month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+        return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+      }
     }
   }
   return fallback;
+}
+
+function normalizeOptionalDateKey(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const sentinel = '__INVALID__';
+  const normalized = normalizeDateKey(value, sentinel);
+  return normalized === sentinel ? undefined : normalized;
 }
 
 function makeFallbackId(prefix: string, index: number): string {
@@ -134,6 +158,7 @@ export function createEmptyState(): FinanceState {
     categoryBudgets: {},
     defaultCashAssetId: undefined,
     cardPayments: [],
+    accountTransfers: [],
     headroomMode: 'live',
     isSampleData: false,
   };
@@ -150,9 +175,12 @@ export function normalizeFinanceState(
   const today = getTodayDateKey();
 
   const language: AppLanguage = src.language === 'en' ? 'en' : 'th';
-  let monthlyIncome = toNonNegativeCurrency(src.monthlyIncome ?? src.income, 0);
+  let monthlyIncome = toNonNegativeCurrency(
+    src.monthlyIncome ?? src.income ?? src.salary,
+    0
+  );
   const livingExpense = toNonNegativeCurrency(
-    src.livingExpense ?? src.livingBudget,
+    src.livingExpense ?? src.livingBudget ?? src.essentialExpense,
     0
   );
 
@@ -185,10 +213,7 @@ export function normalizeFinanceState(
       amount: toNonNegativeCurrency(entry.amount, 0),
       recurring: entry.recurring !== false,
       startMonth: normalizeMonthKey(entry.startMonth, currentMonth),
-      receiveDate:
-        typeof entry.receiveDate === 'string' && /^\d{4}-\d{2}-\d{2}/.test(entry.receiveDate)
-          ? entry.receiveDate.slice(0, 10)
-          : undefined,
+      receiveDate: normalizeOptionalDateKey(entry.receiveDate),
       note: typeof entry.note === 'string' && entry.note.trim() ? entry.note.trim() : undefined,
     }));
 
@@ -199,7 +224,7 @@ export function normalizeFinanceState(
         name: language === 'en' ? 'Monthly Salary' : 'เงินเดือนประจำ',
         amount: monthlyIncome,
         recurring: true,
-        startMonth: currentMonth,
+        startMonth: '2000-01',
       },
     ];
   } else if (monthlyIncome === 0 && incomes.length > 0) {
@@ -253,26 +278,39 @@ export function normalizeFinanceState(
           typeof entry.last4 === 'string' && entry.last4.trim()
             ? entry.last4.trim().slice(0, 4)
             : undefined,
-        creditLimit: toNonNegativeCurrency(entry.creditLimit ?? entry.limit, 0),
+        creditLimit: toNonNegativeCurrency(
+          entry.creditLimit ?? entry.limit ?? entry.credit_limit,
+          0
+        ),
         initialUsedBalance: initialUsed > 0 ? initialUsed : undefined,
         apr: aprVal && aprVal > 0 ? aprVal : undefined,
-        statementDay: toSafeDay(entry.statementDay, 1),
-        dueDay: toSafeDay(entry.dueDay, 15),
+        statementDay: toSafeDay(entry.statementDay ?? entry.statement_day, 1),
+        dueDay: toSafeDay(entry.dueDay ?? entry.due_day, 15),
         tone,
       };
     });
   const cardIdSet = new Set(creditCards.map((c) => c.id));
 
   // 3. Assets (supports legacy backups without monthlyYield / linkedIncomeId / updatedAt)
-  const rawAssets = Array.isArray(src.assets) ? src.assets : [];
+  const rawAssets = Array.isArray(src.assets)
+    ? src.assets
+    : Array.isArray(src.accounts)
+    ? src.accounts
+    : [];
   const assets: AssetItem[] = rawAssets
     .filter((entry): entry is Record<string, unknown> => Boolean(entry && typeof entry === 'object'))
     .map((entry, idx) => {
-      const rawCat = typeof entry.category === 'string' ? entry.category : '';
+      const rawCat = typeof entry.category === 'string' ? entry.category.toLowerCase() : '';
       const category: AssetCategory = VALID_ASSET_CATEGORIES.includes(rawCat as AssetCategory)
         ? (rawCat as AssetCategory)
         : rawCat === 'gold' || rawCat === 'crypto'
         ? 'gold_crypto'
+        : rawCat === 'bank' || rawCat === 'savings'
+        ? 'deposit'
+        : rawCat === 'stock' || rawCat === 'fund' || rawCat === 'stocks'
+        ? 'investment'
+        : rawCat === 'real_estate' || rawCat === 'house' || rawCat === 'car'
+        ? 'property'
         : 'cash';
       const yieldVal = toNonNegativeCurrency(entry.monthlyYield, 0);
       return {
@@ -287,7 +325,7 @@ export function normalizeFinanceState(
             ? 'Account'
             : 'บัญชีสินทรัพย์',
         category,
-        amount: toSignedCurrency(entry.amount, 0),
+        amount: toSignedCurrency(entry.amount ?? entry.balance, 0),
         monthlyYield: yieldVal > 0 ? yieldVal : undefined,
         linkedIncomeId:
           typeof entry.linkedIncomeId === 'string' && entry.linkedIncomeId.trim()
@@ -309,6 +347,8 @@ export function normalizeFinanceState(
     ? src.items
     : Array.isArray(src.debts)
     ? src.debts
+    : Array.isArray(src.bills)
+    ? src.bills
     : [];
   const items: DebtItem[] = rawItems
     .filter((entry): entry is Record<string, unknown> => Boolean(entry && typeof entry === 'object'))
@@ -316,10 +356,7 @@ export function normalizeFinanceState(
       const category: DebtCategory = VALID_DEBT_CATEGORIES.includes(entry.category as DebtCategory)
         ? (entry.category as DebtCategory)
         : 'fixed';
-      const startDate =
-        typeof entry.startDate === 'string' && /^\d{4}-\d{2}-\d{2}/.test(entry.startDate)
-          ? entry.startDate.slice(0, 10)
-          : undefined;
+      const startDate = normalizeOptionalDateKey(entry.startDate);
       const startMonth = normalizeMonthKey(
         entry.startMonth,
         startDate ? startDate.slice(0, 7) : currentMonth
@@ -356,9 +393,13 @@ export function normalizeFinanceState(
           : undefined;
 
       const paidMonths = Array.isArray(entry.paidMonths)
-        ? entry.paidMonths
-            .filter((m): m is string => typeof m === 'string' && /^\d{4}-\d{2}/.test(m))
-            .map((m) => m.slice(0, 7))
+        ? Array.from(
+            new Set(
+              entry.paidMonths
+                .map((m) => normalizeMonthKey(m, '__INVALID__'))
+                .filter((m) => m !== '__INVALID__')
+            )
+          )
         : [];
 
       const rawCardId = typeof entry.cardId === 'string' ? entry.cardId : undefined;
@@ -421,6 +462,8 @@ export function normalizeFinanceState(
             ? entry.title.trim()
             : typeof entry.name === 'string' && entry.name.trim()
             ? entry.name.trim()
+            : typeof entry.description === 'string' && entry.description.trim()
+            ? entry.description.trim()
             : language === 'en'
             ? 'Expense'
             : 'รายจ่าย',
@@ -457,10 +500,7 @@ export function normalizeFinanceState(
           : 'เป้าหมาย',
       targetAmount: toNonNegativeCurrency(entry.targetAmount ?? entry.target, 0),
       savedAmount: toNonNegativeCurrency(entry.savedAmount ?? entry.saved, 0),
-      targetDate:
-        typeof entry.targetDate === 'string' && /^\d{4}-\d{2}-\d{2}/.test(entry.targetDate)
-          ? entry.targetDate.slice(0, 10)
-          : undefined,
+      targetDate: normalizeOptionalDateKey(entry.targetDate),
       imageUrl: typeof entry.imageUrl === 'string' ? entry.imageUrl : undefined,
       note: typeof entry.note === 'string' && entry.note.trim() ? entry.note.trim() : undefined,
     }));
@@ -502,7 +542,11 @@ export function normalizeFinanceState(
   }
 
   // 9. Card Payments (optional in v2, absent in legacy v1 JSON)
-  const rawCardPayments = Array.isArray(src.cardPayments) ? src.cardPayments : [];
+  const rawCardPayments = Array.isArray(src.cardPayments)
+    ? src.cardPayments
+    : Array.isArray(src.payments)
+    ? src.payments
+    : [];
   const cardPayments: CardPaymentRecord[] = rawCardPayments
     .filter((entry): entry is Record<string, unknown> => Boolean(entry && typeof entry === 'object'))
     .map((entry, idx) => {
@@ -521,6 +565,46 @@ export function normalizeFinanceState(
       };
     })
     .filter((p) => p.cardId.length > 0 && p.amount > 0);
+
+  // 10. Account Transfers (optional, absent in older JSON backups)
+  const assetNameMap = new Map<string, string>(assets.map((a) => [a.id, a.name]));
+  const rawTransfers = Array.isArray(src.accountTransfers)
+    ? src.accountTransfers
+    : Array.isArray(src.transfers)
+    ? src.transfers
+    : [];
+  const accountTransfers: AccountTransferRecord[] = rawTransfers
+    .filter((entry): entry is Record<string, unknown> => Boolean(entry && typeof entry === 'object'))
+    .map((entry, idx) => {
+      const fromAssetId = typeof entry.fromAssetId === 'string' ? entry.fromAssetId : '';
+      const toAssetId = typeof entry.toAssetId === 'string' ? entry.toAssetId : '';
+      const feeVal = toNonNegativeCurrency(entry.fee, 0);
+      const fallbackFrom =
+        assetNameMap.get(fromAssetId) ?? (language === 'en' ? 'Source Account' : 'บัญชีต้นทาง');
+      const fallbackTo =
+        assetNameMap.get(toAssetId) ?? (language === 'en' ? 'Destination Account' : 'บัญชีปลายทาง');
+      return {
+        id:
+          typeof entry.id === 'string' && entry.id.trim()
+            ? entry.id
+            : makeFallbackId('xfer', idx),
+        fromAssetId,
+        toAssetId,
+        fromAssetName:
+          typeof entry.fromAssetName === 'string' && entry.fromAssetName.trim()
+            ? entry.fromAssetName.trim()
+            : fallbackFrom,
+        toAssetName:
+          typeof entry.toAssetName === 'string' && entry.toAssetName.trim()
+            ? entry.toAssetName.trim()
+            : fallbackTo,
+        amount: toNonNegativeCurrency(entry.amount, 0),
+        fee: feeVal > 0 ? feeVal : undefined,
+        date: normalizeDateKey(entry.date, today),
+        note: typeof entry.note === 'string' && entry.note.trim() ? entry.note.trim() : undefined,
+      };
+    })
+    .filter((t) => t.fromAssetId.length > 0 && t.toAssetId.length > 0 && t.fromAssetId !== t.toAssetId && t.amount > 0);
 
   const defaultCashAssetId =
     typeof src.defaultCashAssetId === 'string' && assetIdSet.has(src.defaultCashAssetId)
@@ -544,6 +628,7 @@ export function normalizeFinanceState(
     categoryBudgets,
     defaultCashAssetId,
     cardPayments,
+    accountTransfers,
     headroomMode: src.headroomMode === 'planned' ? 'planned' : 'live',
     isSampleData: false,
   };

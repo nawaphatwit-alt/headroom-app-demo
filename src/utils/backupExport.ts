@@ -239,15 +239,23 @@ export function downloadIcsFile(monthKey: string, icsContent: string): string {
   return filename;
 }
 
-function unwrapBackupCandidate(parsed: unknown): {
+function unwrapBackupCandidate(
+  parsed: unknown,
+  depth = 0
+): {
   candidate: Record<string, unknown> | null;
   exportedAt?: string;
   sourceSchemaVersion?: number;
+  isHeadroomEnvelope?: boolean;
 } {
+  if (depth > 4) {
+    return { candidate: null };
+  }
+
   if (typeof parsed === 'string') {
     try {
       const inner = JSON.parse(parsed);
-      return unwrapBackupCandidate(inner);
+      return unwrapBackupCandidate(inner, depth + 1);
     } catch {
       return { candidate: null };
     }
@@ -258,6 +266,8 @@ function unwrapBackupCandidate(parsed: unknown): {
   }
 
   const obj = parsed as Record<string, unknown>;
+  const isHeadroomEnvelope =
+    typeof obj.app === 'string' && obj.app.toLowerCase().includes('headroom');
   const exportedAt =
     typeof obj.exportedAt === 'string'
       ? obj.exportedAt
@@ -271,53 +281,30 @@ function unwrapBackupCandidate(parsed: unknown): {
       ? obj.version
       : undefined;
 
-  // Envelope formats: { app: 'Headroom', data: {...} }, { data: {...} }, { state: {...} }, { financeState: {...} }
-  for (const wrapperKey of ['data', 'state', 'financeState', 'backup']) {
-    const wrapped = obj[wrapperKey];
-    if (wrapped && typeof wrapped === 'object' && !Array.isArray(wrapped)) {
-      return {
-        candidate: wrapped as Record<string, unknown>,
-        exportedAt,
-        sourceSchemaVersion,
-      };
-    }
-    if (typeof wrapped === 'string' && wrapped.trim().startsWith('{')) {
-      try {
-        const inner = JSON.parse(wrapped);
-        if (inner && typeof inner === 'object' && !Array.isArray(inner)) {
-          return {
-            candidate: inner as Record<string, unknown>,
-            exportedAt,
-            sourceSchemaVersion,
-          };
-        }
-      } catch {
-        // continue checking
+  // Envelope formats: { app: 'Headroom', data: {...} }, { data: {...} }, { state: {...} }, { financeState: {...} }, { backup: {...} }, { payload: {...} }
+  for (const wrapperKey of ['data', 'state', 'financeState', 'backup', 'payload']) {
+    if (wrapperKey in obj && obj[wrapperKey] !== undefined && obj[wrapperKey] !== null) {
+      const unwrapped = unwrapBackupCandidate(obj[wrapperKey], depth + 1);
+      if (unwrapped.candidate) {
+        return {
+          candidate: unwrapped.candidate,
+          exportedAt: exportedAt ?? unwrapped.exportedAt,
+          sourceSchemaVersion: sourceSchemaVersion ?? unwrapped.sourceSchemaVersion,
+          isHeadroomEnvelope: isHeadroomEnvelope || unwrapped.isHeadroomEnvelope,
+        };
       }
     }
   }
 
   // Direct localStorage export dump: { headroom_local_finance_v1: "..." | {...} }
   if ('headroom_local_finance_v1' in obj) {
-    const dumped = obj.headroom_local_finance_v1;
-    if (typeof dumped === 'string') {
-      try {
-        const inner = JSON.parse(dumped);
-        if (inner && typeof inner === 'object' && !Array.isArray(inner)) {
-          return {
-            candidate: inner as Record<string, unknown>,
-            exportedAt,
-            sourceSchemaVersion: 1,
-          };
-        }
-      } catch {
-        // fall through
-      }
-    } else if (dumped && typeof dumped === 'object' && !Array.isArray(dumped)) {
+    const unwrapped = unwrapBackupCandidate(obj.headroom_local_finance_v1, depth + 1);
+    if (unwrapped.candidate) {
       return {
-        candidate: dumped as Record<string, unknown>,
-        exportedAt,
-        sourceSchemaVersion: 1,
+        candidate: unwrapped.candidate,
+        exportedAt: exportedAt ?? unwrapped.exportedAt,
+        sourceSchemaVersion: sourceSchemaVersion ?? unwrapped.sourceSchemaVersion ?? 1,
+        isHeadroomEnvelope: true,
       };
     }
   }
@@ -326,6 +313,7 @@ function unwrapBackupCandidate(parsed: unknown): {
     candidate: obj,
     exportedAt,
     sourceSchemaVersion,
+    isHeadroomEnvelope,
   };
 }
 
@@ -344,7 +332,8 @@ export function parseBackupJsonText(rawText: string, lang: AppLanguage): ParsedB
     );
   }
 
-  const { candidate, exportedAt, sourceSchemaVersion } = unwrapBackupCandidate(parsed);
+  const { candidate, exportedAt, sourceSchemaVersion, isHeadroomEnvelope } =
+    unwrapBackupCandidate(parsed);
 
   if (!candidate) {
     throw new Error(
@@ -353,11 +342,14 @@ export function parseBackupJsonText(rawText: string, lang: AppLanguage): ParsedB
   }
 
   const hasNumericValue = (v: unknown) =>
-    typeof v === 'number' || (typeof v === 'string' && /^\s*\d/.test(v));
+    typeof v === 'number' ||
+    (typeof v === 'string' && /^\s*[฿]?\s*-?\d/.test(v.replace(/,/g, '')));
 
   const looksValid =
+    Boolean(isHeadroomEnvelope) ||
     Array.isArray(candidate.items) ||
     Array.isArray(candidate.debts) ||
+    Array.isArray(candidate.bills) ||
     Array.isArray(candidate.incomes) ||
     Array.isArray(candidate.creditCards) ||
     Array.isArray(candidate.cards) ||
@@ -366,9 +358,16 @@ export function parseBackupJsonText(rawText: string, lang: AppLanguage): ParsedB
     Array.isArray(candidate.expenses) ||
     Array.isArray(candidate.dailyExpenses) ||
     Array.isArray(candidate.assets) ||
+    Array.isArray(candidate.accounts) ||
     Array.isArray(candidate.cardPayments) ||
+    Array.isArray(candidate.payments) ||
+    Array.isArray(candidate.accountTransfers) ||
+    Array.isArray(candidate.transfers) ||
+    Array.isArray(candidate.expensePresets) ||
+    Boolean(candidate.categoryBudgets && typeof candidate.categoryBudgets === 'object') ||
     hasNumericValue(candidate.monthlyIncome) ||
     hasNumericValue(candidate.income) ||
+    hasNumericValue(candidate.salary) ||
     hasNumericValue(candidate.livingExpense) ||
     hasNumericValue(candidate.livingBudget);
 

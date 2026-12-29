@@ -51,9 +51,15 @@ export function MonthlyReportModal({
     () =>
       state.creditCards.map((card) => ({
         card,
-        usage: getCreditCardUsage(card, state.items, activeMonth, state.expenses),
+        usage: getCreditCardUsage(
+          card,
+          state.items,
+          activeMonth,
+          state.expenses,
+          state.cardPayments ?? []
+        ),
       })),
-    [state.creditCards, state.items, state.expenses, activeMonth]
+    [state.creditCards, state.items, state.expenses, state.cardPayments, activeMonth]
   );
 
   const wealth = useMemo(

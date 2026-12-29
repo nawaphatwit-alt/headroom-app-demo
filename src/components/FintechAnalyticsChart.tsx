@@ -168,7 +168,7 @@ export function FintechAnalyticsChart({
   if (!focused) return null;
 
   return (
-    <SpotlightPanel className="rounded-[28px] p-5 sm:p-6 space-y-5 animate-stagger-2">
+    <SpotlightPanel className="rounded-2xl p-5 sm:p-6 space-y-5 h-full flex flex-col justify-between animate-stagger-2">
       {/* Header Row: Title · Mode Switcher · Live Inspect Readout */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="min-w-0">

@@ -21,6 +21,8 @@ import {
 interface CoverGatewayProps {
   lang: AppLanguage;
   config: CoverSecurityConfig;
+  coverImageUrl?: string;
+  coverImageAlt?: string;
   initialPrivacyMode: boolean;
   onChangeLanguage: (lang: AppLanguage) => void;
   onUnlock: (enterWithPrivacy: boolean) => void;
@@ -52,6 +54,8 @@ function getTimeGreeting(lang: AppLanguage): string {
 export function CoverGateway({
   lang,
   config,
+  coverImageUrl,
+  coverImageAlt,
   initialPrivacyMode,
   onChangeLanguage,
   onUnlock,
@@ -66,6 +70,11 @@ export function CoverGateway({
   const [showResetConfirm, setShowResetConfirm] = useState(false);
   const [resetNotice, setResetNotice] = useState(false);
   const [imgFailed, setImgFailed] = useState(false);
+  const activeCoverUrl = coverImageUrl || COVER_IMAGE_URL;
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [activeCoverUrl]);
 
   const keyFlashTimerRef = useRef<number | null>(null);
   const phaseTimerRef = useRef<number | null>(null);
@@ -244,15 +253,16 @@ export function CoverGateway({
         isUnlocking ? 'animate-cover-unlock-exit' : ''
       }`}
     >
-      {/* Full-Bleed Dark Architectural Sanctuary Cover Photograph + Measured Scrim */}
+      {/* Full-Bleed Atmospheric Cover Photograph + Measured Scrim */}
       <div className="fixed inset-0 z-0 pointer-events-none">
         {!imgFailed ? (
           <img
-            src={COVER_IMAGE_URL}
+            src={activeCoverUrl}
             alt={
-              isEn
-                ? 'Dark minimalist personal finance desk with warm ivory ledger notebook, matte metal card, and smoked glass shelving'
-                : 'โต๊ะวางแผนการเงินส่วนบุคคลโทนมืดหรู พร้อมสมุดบัญชีสีครีมงาช้าง บัตรโลหะสีดำด้าน และฉากกระจกรมควัน'
+              coverImageAlt ||
+              (isEn
+                ? 'Quiet dark high-rise lounge overlooking a modern city skyline with soft warm night lights'
+                : 'วิวเมืองยามค่ำคืนผ่านกระจกห้องรับรองโทนมืดพร้อมแสงไฟโบเก้อุ่นนุ่มนวล')
             }
             referrerPolicy="no-referrer"
             onError={() => setImgFailed(true)}

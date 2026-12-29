@@ -1,4 +1,4 @@
-import coverImg from '../assets/images/cover_finance_sanctuary_1798389040695.jpg';
+import coverImg from '../assets/images/backdrop_executive_study_1798516081952.jpg';
 
 export const COVER_IMAGE_URL = coverImg;
 

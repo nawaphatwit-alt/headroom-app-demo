@@ -21,6 +21,7 @@ import {
   sanitizeDecimalInput,
 } from '../utils/debtMath';
 import { compressImageFile } from '../utils/imageUpload';
+import { ModalPortal } from './ModalPortal';
 import { ThaiDatePicker } from './ThaiDatePicker';
 
 interface DebtModalProps {
@@ -133,15 +134,6 @@ export function DebtModal({
     }
   }, [isOpen, editingItem, initialCategory, initialCardId, activeMonth, creditCards]);
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', handleKey);
-    return () => window.removeEventListener('keydown', handleKey);
-  }, [isOpen, onClose]);
-
   if (!isOpen) return null;
 
   const totalInstallments = Math.max(1, Math.round(Number(totalInstallmentsRaw) || 1));
@@ -247,13 +239,14 @@ export function DebtModal({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm overflow-y-auto"
-      onClick={onClose}
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="debt-modal-title"
-    >
+    <ModalPortal onClose={onClose}>
+      <div
+        className="no-print fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm overflow-y-auto"
+        onClick={onClose}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="debt-modal-title"
+      >
       <div
         className="w-full max-w-lg glass-window rounded-[28px] overflow-hidden text-white my-auto max-h-[92vh] flex flex-col animate-panel-enter"
         onClick={(e) => e.stopPropagation()}
@@ -697,5 +690,6 @@ export function DebtModal({
         </form>
       </div>
     </div>
+    </ModalPortal>
   );
 }

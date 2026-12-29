@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import {
   AppLanguage,
+  CardPaymentRecord,
   CreditCardItem,
   DailyExpenseItem,
   DebtCategory,
@@ -36,6 +37,7 @@ interface ProgressDashboardSectionProps {
   items: DebtItem[];
   goals: GoalItem[];
   creditCards: CreditCardItem[];
+  cardPayments?: CardPaymentRecord[];
   expenses: DailyExpenseItem[];
   livingExpense: number;
   onEditItem: (item: DebtItem) => void;
@@ -51,6 +53,7 @@ export function ProgressDashboardSection({
   items,
   goals,
   creditCards,
+  cardPayments = [],
   expenses,
   livingExpense,
   onEditItem,
@@ -153,13 +156,13 @@ export function ProgressDashboardSection({
     let totalLimit = 0;
     let totalUsed = 0;
     for (const card of creditCards) {
-      const usage = getCreditCardUsage(card, items, summary.monthKey, expenses);
+      const usage = getCreditCardUsage(card, items, summary.monthKey, expenses, cardPayments);
       totalLimit += card.creditLimit;
       totalUsed += usage.usedCredit;
     }
     const pct = totalLimit > 0 ? Math.min(100, (totalUsed / totalLimit) * 100) : 0;
     return { totalLimit, totalUsed, pct };
-  }, [creditCards, items, expenses, summary.monthKey]);
+  }, [creditCards, items, expenses, cardPayments, summary.monthKey]);
 
   // 4. Overall Savings Goals Progress
   const savingsProgress = useMemo(() => {
@@ -233,7 +236,7 @@ export function ProgressDashboardSection({
       </div>
 
       {/* Row A: Interactive Monthly Cashflow Allocation Bar */}
-      <SpotlightPanel className="rounded-[28px] p-5 sm:p-6 space-y-4 animate-stagger-2">
+      <SpotlightPanel className="rounded-2xl p-5 sm:p-6 space-y-4 animate-stagger-2">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="text-sm font-semibold text-white">
             {isEn ? 'Monthly Cashflow Allocation' : 'โครงสร้างการใช้เงินเดือนนี้'}
@@ -415,7 +418,7 @@ export function ProgressDashboardSection({
       {/* Row B: Dual Progress Panels (Left: Debt Payoff · Right: Savings Goals) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch animate-stagger-3">
         {/* Left Panel (6 cols): Debt Payoff Progress (Smoked Glass) */}
-        <SpotlightPanel className="lg:col-span-6 rounded-[28px] p-6 flex flex-col justify-between gap-5">
+        <SpotlightPanel className="lg:col-span-6 rounded-2xl p-6 flex flex-col justify-between gap-5">
           <div className="space-y-5">
             {/* Header + Overall Debt Payoff Ring */}
             <div className="flex items-start justify-between gap-4">
@@ -658,7 +661,7 @@ export function ProgressDashboardSection({
         </SpotlightPanel>
 
         {/* Right Panel (6 cols): Savings & Wishlist Goals Progress (Signature Warm Ivory) */}
-        <section className="lg:col-span-6 ivory-card rounded-[28px] p-6 flex flex-col justify-between gap-5">
+        <section className="lg:col-span-6 ivory-card rounded-2xl p-6 flex flex-col justify-between gap-5">
           <div className="space-y-5">
             {/* Header + Overall Savings Ring */}
             <div className="flex items-start justify-between gap-4">

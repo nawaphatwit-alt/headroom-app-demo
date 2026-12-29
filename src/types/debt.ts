@@ -76,6 +76,20 @@ export interface CardPaymentRecord {
   note?: string;
 }
 
+export interface AccountTransferRecord {
+  id: string;
+  fromAssetId: string;
+  toAssetId: string;
+  fromAssetName: string;
+  toAssetName: string;
+  amount: number;
+  /** Optional transfer fee deducted from source account (2-decimal precision) */
+  fee?: number;
+  /** YYYY-MM-DD */
+  date: string;
+  note?: string;
+}
+
 export interface IncomeItem {
   id: string;
   name: string;
@@ -175,6 +189,8 @@ export interface FinanceState {
   defaultCashAssetId?: string;
   /** Recorded credit card bill settlements */
   cardPayments?: CardPaymentRecord[];
+  /** Recorded internal transfers between assets/accounts (excluded from monthly income/expense) */
+  accountTransfers?: AccountTransferRecord[];
   headroomMode?: HeadroomMode;
   isSampleData: boolean;
 }

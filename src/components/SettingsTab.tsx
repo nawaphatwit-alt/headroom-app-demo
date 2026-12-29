@@ -1,29 +1,47 @@
-import { FormEvent, useState } from 'react';
+import { ChangeEvent, FormEvent, useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  Check,
   CheckCircle2,
+  Copy,
   Eye,
   EyeOff,
+  Image as ImageIcon,
   KeyRound,
   Lock,
   LockOpen,
   RotateCcw,
   ShieldCheck,
+  Upload,
   UserRound,
 } from 'lucide-react';
 import { AppLanguage } from '../types/debt';
+import { compressImageFile } from '../utils/imageUpload';
 import {
-  COVER_IMAGE_URL,
   CoverSecurityConfig,
   DEFAULT_PIN,
   isValidFourDigitPin,
   verifyPin,
 } from '../utils/pinSecurity';
+import {
+  DEFAULT_VISUAL_THEME_ID,
+  ResolvedVisualTheme,
+  ThemeSaveResult,
+  VISUAL_THEME_PRESETS,
+  VisualThemeConfig,
+  VisualThemePresetId,
+} from '../utils/visualTheme';
 import { SpotlightPanel } from './FintechPrimitives';
 
 interface SettingsTabProps {
   lang: AppLanguage;
   config: CoverSecurityConfig;
+  visualTheme: VisualThemeConfig;
+  resolvedTheme: ResolvedVisualTheme;
+  onSelectThemePreset: (presetId: VisualThemePresetId) => void;
+  onSetCustomCover: (dataUrl: string | null) => ThemeSaveResult;
+  onSetCustomBackdrop: (dataUrl: string | null) => ThemeSaveResult;
+  onResetVisualTheme: () => void;
   onSaveWelcomeProfile: (displayName: string, greetingText: string) => void;
   onChangePin: (newPin: string) => void;
   onTogglePinEnabled: (enabled: boolean) => void;
@@ -34,6 +52,12 @@ interface SettingsTabProps {
 export function SettingsTab({
   lang,
   config,
+  visualTheme,
+  resolvedTheme,
+  onSelectThemePreset,
+  onSetCustomCover,
+  onSetCustomBackdrop,
+  onResetVisualTheme,
   onSaveWelcomeProfile,
   onChangePin,
   onTogglePinEnabled,
@@ -41,6 +65,116 @@ export function SettingsTab({
   onLockNow,
 }: SettingsTabProps) {
   const isEn = lang === 'en';
+
+  // Visual theme & custom image upload state
+  const coverInputRef = useRef<HTMLInputElement | null>(null);
+  const backdropInputRef = useRef<HTMLInputElement | null>(null);
+  const [uploadingSlot, setUploadingSlot] = useState<'cover' | 'backdrop' | null>(null);
+  const [themeNotice, setThemeNotice] = useState<string | null>(null);
+  const [themeError, setThemeError] = useState<string | null>(null);
+  const [coverPreviewFailed, setCoverPreviewFailed] = useState(false);
+  const [backdropPreviewFailed, setBackdropPreviewFailed] = useState(false);
+
+  useEffect(() => {
+    setCoverPreviewFailed(false);
+  }, [resolvedTheme.coverUrl]);
+
+  useEffect(() => {
+    setBackdropPreviewFailed(false);
+  }, [resolvedTheme.backdropUrl]);
+
+  const showThemeFeedback = (message: string) => {
+    setThemeError(null);
+    setThemeNotice(message);
+    window.setTimeout(() => {
+      setThemeNotice((prev) => (prev === message ? null : prev));
+    }, 4000);
+  };
+
+  const handleSelectPresetClick = (presetId: VisualThemePresetId, presetLabel: string) => {
+    setThemeError(null);
+    onSelectThemePreset(presetId);
+    showThemeFeedback(
+      isEn
+        ? `Switched theme to ${presetLabel}.`
+        : `เปลี่ยนธีมเป็น "${presetLabel}" แล้ว`
+    );
+  };
+
+  const handleUploadImage = async (
+    slot: 'cover' | 'backdrop',
+    e: ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setThemeError(null);
+    setThemeNotice(null);
+    setUploadingSlot(slot);
+
+    try {
+      const maxDimension = slot === 'cover' ? 1600 : 1280;
+      const quality = slot === 'cover' ? 0.8 : 0.72;
+      const compressed = await compressImageFile(file, maxDimension, quality);
+      const result =
+        slot === 'cover'
+          ? onSetCustomCover(compressed)
+          : onSetCustomBackdrop(compressed);
+
+      if (!result.ok) {
+        setThemeError(
+          result.quotaExceeded
+            ? isEn
+              ? 'Browser storage is full. Try removing an existing custom image or choosing a smaller photo.'
+              : 'พื้นที่จัดเก็บในเบราว์เซอร์เต็ม กรุณาลบรูปส่วนตัวเดิมหรือเลือกภาพที่มีขนาดเล็กลง'
+            : isEn
+            ? 'Could not save the image locally.'
+            : 'ไม่สามารถบันทึกรูปภาพลงในเครื่องได้'
+        );
+        return;
+      }
+
+      showThemeFeedback(
+        slot === 'cover'
+          ? isEn
+            ? 'Custom lock screen cover saved.'
+            : 'อัปเดตภาพหน้าปกล็อกรหัสส่วนตัวแล้ว'
+          : isEn
+          ? 'Custom workspace backdrop saved.'
+          : 'อัปเดตภาพพื้นหลังในแอปเรียบร้อยแล้ว'
+      );
+    } catch (err) {
+      const message =
+        err instanceof Error
+          ? err.message
+          : isEn
+          ? 'Please choose a valid image file (JPG, PNG, WebP).'
+          : 'กรุณาเลือกไฟล์รูปภาพที่ถูกต้อง (JPG, PNG, WebP)';
+      setThemeError(message);
+    } finally {
+      setUploadingSlot(null);
+    }
+  };
+
+  const handleMirrorCoverToBackdrop = () => {
+    if (!visualTheme.customCoverImage) return;
+    setThemeError(null);
+    const result = onSetCustomBackdrop(visualTheme.customCoverImage);
+    if (!result.ok) {
+      setThemeError(
+        isEn
+          ? 'Browser storage is full. Could not copy cover photo to backdrop.'
+          : 'พื้นที่จัดเก็บในเบราว์เซอร์เต็ม ไม่สามารถคัดลอกภาพหน้าปกมาใช้เป็นพื้นหลังได้'
+      );
+      return;
+    }
+    showThemeFeedback(
+      isEn
+        ? 'Workspace backdrop now matches your cover photo.'
+        : 'ตั้งค่าพื้นหลังให้ใช้รูปเดียวกับหน้าปกแล้ว'
+    );
+  };
 
   // Welcome Name & Greeting form state
   const [displayName, setDisplayName] = useState(config.displayName);
@@ -181,13 +315,18 @@ export function SettingsTab({
     ? 'Active · Custom 4-Digit PIN'
     : 'เปิดใช้งานอยู่ · รหัสส่วนตัว 4 หลัก';
 
+  const hasCustomOverrides =
+    resolvedTheme.isCustomCover || resolvedTheme.isCustomBackdrop;
+  const canResetTheme =
+    visualTheme.presetId !== DEFAULT_VISUAL_THEME_ID || hasCustomOverrides;
+
   return (
     <div className="space-y-6 animate-panel-enter">
       {/* Row 1: Settings Hero Header & Quick Lock Action */}
       <SpotlightPanel className="rounded-[28px] p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-white/55">
-            <span>{isEn ? 'Cover & Device Security' : 'หน้าปกและความปลอดภัยในเครื่อง'}</span>
+            <span>{isEn ? 'Cover, Theme & Device Security' : 'หน้าปก ธีมภาพ และความปลอดภัยในเครื่อง'}</span>
             <span aria-hidden="true">·</span>
             <span
               className={
@@ -202,12 +341,12 @@ export function SettingsTab({
             </span>
           </div>
           <h1 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-white">
-            {isEn ? 'Cover Greeting & PIN Settings' : 'ตั้งค่าหน้าปกและรหัสผ่าน'}
+            {isEn ? 'Theme, Cover & PIN Settings' : 'ตั้งค่าธีมภาพ หน้าปก และรหัสผ่าน'}
           </h1>
           <p className="text-xs sm:text-sm text-white/60 max-w-2xl">
             {isEn
-              ? 'Personalize your welcome name on the cover screen and manage your 4-digit offline PIN lock. Stored privately in this browser only.'
-              : 'ปรับแต่งชื่อทักทายบนหน้าปกและจัดการรหัสผ่าน 4 หลักของคุณ ข้อมูลความปลอดภัยถูกเก็บรักษาไว้เฉพาะในเครื่องนี้เท่านั้น'}
+              ? 'Switch between curated nocturnal themes, upload your own cover and workspace backdrop photos, and manage your 4-digit offline PIN lock.'
+              : 'สลับชุดธีมภาพโทนมืด อัปโหลดรูปหน้าปกและพื้นหลังส่วนตัวจากเครื่อง ปรับชื่อทักทาย และจัดการรหัสผ่าน 4 หลักแบบออฟไลน์ในเครื่อง'}
           </p>
         </div>
 
@@ -221,7 +360,362 @@ export function SettingsTab({
         </button>
       </SpotlightPanel>
 
-      {/* Row 2: Two-Column Workspace (Welcome Name & Live Cover Preview | 4-Digit PIN Manager) */}
+      {/* Row 2: Visual Atmosphere Studio (4 Curated Presets + Custom Cover & Backdrop Upload) */}
+      <section className="glass-panel rounded-[28px] p-5 sm:p-6 space-y-6">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-2.5">
+            <div className="w-9 h-9 rounded-full bg-white/[0.08] text-[#FAF8EC] flex items-center justify-center shrink-0 mt-0.5">
+              <ImageIcon className="w-4 h-4" aria-hidden="true" />
+            </div>
+            <div className="space-y-0.5">
+              <h2 className="text-base font-semibold text-white">
+                {isEn ? 'Cover & Backdrop Theme' : 'ธีมภาพหน้าปกและพื้นหลังในแอป'}
+              </h2>
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-white/55">
+                <span>
+                  {isEn ? resolvedTheme.preset.nameEn : resolvedTheme.preset.nameTh}
+                </span>
+                {hasCustomOverrides && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="text-[#FAF8EC]">
+                      {resolvedTheme.isCustomCover && resolvedTheme.isCustomBackdrop
+                        ? isEn
+                          ? 'Custom cover & backdrop active'
+                          : 'กำลังใช้ภาพส่วนตัวทั้งหน้าปกและพื้นหลัง'
+                        : resolvedTheme.isCustomCover
+                        ? isEn
+                          ? 'Custom cover photo active'
+                          : 'กำลังใช้ภาพหน้าปกส่วนตัว'
+                        : isEn
+                        ? 'Custom backdrop active'
+                        : 'กำลังใช้ภาพพื้นหลังส่วนตัว'}
+                    </span>
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {canResetTheme && (
+            <button
+              type="button"
+              onClick={() => {
+                onResetVisualTheme();
+                showThemeFeedback(
+                  isEn
+                    ? 'Restored default Executive Lounge theme.'
+                    : 'คืนค่ากลับเป็นธีมเริ่มต้น (ห้องวางแผนการเงินยามค่ำคืน) แล้ว'
+                );
+              }}
+              className="inline-flex items-center gap-1.5 text-xs text-white/60 hover:text-[#FAF8EC] transition-colors cursor-pointer whitespace-nowrap self-start sm:self-center"
+            >
+              <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{isEn ? 'Reset to Default Theme' : 'คืนค่าธีมเริ่มต้น'}</span>
+            </button>
+          )}
+        </div>
+
+        {/* Curated Bundled Theme Cards */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3.5">
+          {VISUAL_THEME_PRESETS.map((preset) => {
+            const isBaseActive = visualTheme.presetId === preset.id;
+            const isExactPresetActive = isBaseActive && !hasCustomOverrides;
+            const label = isEn ? preset.nameEn : preset.nameTh;
+            const subtitle = isEn ? preset.subtitleEn : preset.subtitleTh;
+
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                onClick={() => handleSelectPresetClick(preset.id, label)}
+                aria-pressed={isExactPresetActive}
+                className={`group text-left rounded-2xl overflow-hidden border transition-all duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#FAF8EC] ${
+                  isExactPresetActive
+                    ? 'border-[#FAF8EC]/75 bg-white/[0.08] shadow-[0_0_24px_rgba(250,248,236,0.12)]'
+                    : isBaseActive
+                    ? 'border-white/30 bg-white/[0.05] hover:border-white/45'
+                    : 'border-white/12 bg-black/25 hover:border-white/30 hover:bg-white/[0.05]'
+                }`}
+              >
+                {/* Cover + Backdrop Dual Thumbnail */}
+                <div className="relative aspect-[16/9] w-full overflow-hidden bg-[#141311]">
+                  <img
+                    src={preset.coverUrl}
+                    alt={isEn ? preset.coverAltEn : preset.coverAltTh}
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-cover object-center transition-transform duration-300 ease-out group-hover:scale-[1.03]"
+                  />
+                  <div
+                    className="absolute inset-0 bg-gradient-to-t from-[#11100E]/85 via-[#11100E]/20 to-transparent pointer-events-none"
+                    aria-hidden="true"
+                  />
+
+                  {/* Matching Backdrop Corner Swatch */}
+                  <div
+                    className="absolute bottom-2.5 right-2.5 w-12 h-7 rounded-lg overflow-hidden border border-white/25 shadow-md bg-[#141311]"
+                    title={isEn ? 'Matching app backdrop' : 'ภาพพื้นหลังคู่กัน'}
+                  >
+                    <img
+                      src={preset.backdropUrl}
+                      alt=""
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover scale-110 blur-[1px]"
+                    />
+                  </div>
+
+                  {/* Active Selection Checkmark */}
+                  {isExactPresetActive && (
+                    <span
+                      className="absolute top-2.5 right-2.5 w-6 h-6 rounded-full bg-[#FAF8EC] text-[#181816] inline-flex items-center justify-center shadow-sm"
+                      aria-hidden="true"
+                    >
+                      <Check className="w-3.5 h-3.5 stroke-[2.5]" />
+                    </span>
+                  )}
+                </div>
+
+                {/* Clean Text Label */}
+                <div className="p-3.5 space-y-0.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-semibold text-white truncate">
+                      {label}
+                    </span>
+                    {isExactPresetActive && (
+                      <span className="text-[11px] font-medium text-[#FAF8EC] shrink-0">
+                        {isEn ? 'Active' : 'ใช้งานอยู่'}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-white/55 truncate">{subtitle}</p>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Custom Upload Controls (Independent Lock Cover & App Backdrop) */}
+        <div className="pt-5 border-t border-white/10 space-y-4">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-semibold text-white">
+                {isEn ? 'Upload Your Own Photos' : 'อัปโหลดรูปส่วนตัวจากเครื่อง'}
+              </h3>
+              <p className="text-xs text-white/55 mt-0.5">
+                {isEn
+                  ? 'JPG, PNG, or WebP (up to 10MB). Automatically resized & compressed locally for fast offline loading.'
+                  : 'รองรับ JPG, PNG หรือ WebP (ไม่เกิน 10MB) ระบบย่อและบีบอัดให้อัตโนมัติในเครื่อง ใช้งานออฟไลน์ได้ทันที'}
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {/* Slot 1: Lock Screen Cover Photo */}
+            <div className="glass-subpanel rounded-2xl p-4 flex flex-col justify-between gap-4">
+              <div className="flex items-start gap-3.5">
+                <div className="relative w-28 sm:w-32 aspect-[16/10] rounded-xl overflow-hidden border border-white/15 bg-[#141311] shrink-0">
+                  {!coverPreviewFailed ? (
+                    <img
+                      src={resolvedTheme.coverUrl}
+                      alt={isEn ? resolvedTheme.coverAltEn : resolvedTheme.coverAltTh}
+                      referrerPolicy="no-referrer"
+                      onError={() => setCoverPreviewFailed(true)}
+                      className="w-full h-full object-cover object-center"
+                    />
+                  ) : (
+                    <div
+                      className="w-full h-full bg-gradient-to-br from-[#211E1A] via-[#141311] to-[#0D0C0B]"
+                      aria-hidden="true"
+                    />
+                  )}
+                  <div
+                    className="absolute inset-0 bg-gradient-to-r from-[#11100E]/75 via-transparent to-[#11100E]/30 pointer-events-none"
+                    aria-hidden="true"
+                  />
+                </div>
+
+                <div className="min-w-0 space-y-1">
+                  <div className="text-sm font-semibold text-white">
+                    {isEn ? 'Lock Screen Cover' : 'ภาพหน้าปกล็อกรหัส'}
+                  </div>
+                  <p className="text-xs text-white/55 leading-relaxed">
+                    {resolvedTheme.isCustomCover
+                      ? isEn
+                        ? 'Using your custom uploaded photo with automatic dark text contrast scrim.'
+                        : 'กำลังใช้ภาพส่วนตัวของคุณ (มีเลเยอร์เงาเข้มช่วยให้อ่านข้อความชัดอัตโนมัติ)'
+                      : isEn
+                      ? `Using "${resolvedTheme.preset.nameEn}" preset cover.`
+                      : `กำลังใช้ภาพหน้าปกของธีม "${resolvedTheme.preset.nameTh}"`}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5">
+                <input
+                  ref={coverInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => void handleUploadImage('cover', e)}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  disabled={uploadingSlot !== null}
+                  onClick={() => coverInputRef.current?.click()}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium bg-[#FAF8EC] text-[#181816] hover:bg-white disabled:opacity-50 rounded-full transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <Upload className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>
+                    {uploadingSlot === 'cover'
+                      ? isEn
+                        ? 'Compressing...'
+                        : 'กำลังปรับขนาดภาพ...'
+                      : isEn
+                      ? 'Upload Cover Photo'
+                      : 'อัปโหลดรูปหน้าปก'}
+                  </span>
+                </button>
+
+                {resolvedTheme.isCustomCover && (
+                  <button
+                    type="button"
+                    disabled={uploadingSlot !== null}
+                    onClick={() => {
+                      onSetCustomCover(null);
+                      showThemeFeedback(
+                        isEn
+                          ? 'Cover reverted to selected theme image.'
+                          : 'กลับไปใช้ภาพหน้าปกของธีมที่เลือกแล้ว'
+                      );
+                    }}
+                    className="inline-flex items-center gap-1 px-3 py-2 text-xs text-white/65 hover:text-white transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>{isEn ? 'Use Theme Image' : 'ใช้ภาพของธีม'}</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Slot 2: App Workspace Backdrop Photo */}
+            <div className="glass-subpanel rounded-2xl p-4 flex flex-col justify-between gap-4">
+              <div className="flex items-start gap-3.5">
+                <div className="relative w-28 sm:w-32 aspect-[16/10] rounded-xl overflow-hidden border border-white/15 bg-[#141311] shrink-0">
+                  {!backdropPreviewFailed ? (
+                    <img
+                      src={resolvedTheme.backdropUrl}
+                      alt=""
+                      referrerPolicy="no-referrer"
+                      onError={() => setBackdropPreviewFailed(true)}
+                      className="w-full h-full object-cover object-center scale-110 blur-[2px] opacity-80"
+                    />
+                  ) : (
+                    <div
+                      className="w-full h-full bg-gradient-to-br from-[#211E1A] via-[#141311] to-[#0D0C0B]"
+                      aria-hidden="true"
+                    />
+                  )}
+                  {/* Mini smoked-glass window indicator showing how backdrop frames the app */}
+                  <div
+                    className="absolute inset-2 rounded-md bg-[#181715]/60 border border-white/20 backdrop-blur-[2px] pointer-events-none"
+                    aria-hidden="true"
+                  />
+                </div>
+
+                <div className="min-w-0 space-y-1">
+                  <div className="text-sm font-semibold text-white">
+                    {isEn ? 'App Workspace Backdrop' : 'ภาพพื้นหลังในแอป'}
+                  </div>
+                  <p className="text-xs text-white/55 leading-relaxed">
+                    {resolvedTheme.isCustomBackdrop
+                      ? isEn
+                        ? 'Using your custom backdrop softly blurred behind the smoked-glass workspace.'
+                        : 'กำลังใช้ภาพส่วนตัวของคุณแบบเบลอนุ่มๆ ด้านหลังหน้าต่างแอป'
+                      : isEn
+                      ? `Using "${resolvedTheme.preset.nameEn}" atmospheric backdrop.`
+                      : `กำลังใช้ภาพพื้นหลังของธีม "${resolvedTheme.preset.nameTh}"`}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5">
+                <input
+                  ref={backdropInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => void handleUploadImage('backdrop', e)}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  disabled={uploadingSlot !== null}
+                  onClick={() => backdropInputRef.current?.click()}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium bg-[#FAF8EC] text-[#181816] hover:bg-white disabled:opacity-50 rounded-full transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <Upload className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>
+                    {uploadingSlot === 'backdrop'
+                      ? isEn
+                        ? 'Compressing...'
+                        : 'กำลังปรับขนาดภาพ...'
+                      : isEn
+                      ? 'Upload Backdrop'
+                      : 'อัปโหลดรูปพื้นหลัง'}
+                  </span>
+                </button>
+
+                {visualTheme.customCoverImage &&
+                  visualTheme.customBackdropImage !== visualTheme.customCoverImage && (
+                    <button
+                      type="button"
+                      disabled={uploadingSlot !== null}
+                      onClick={handleMirrorCoverToBackdrop}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-white/80 hover:text-white bg-white/[0.08] hover:bg-white/[0.14] border border-white/12 rounded-full transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>{isEn ? 'Same as Cover' : 'ใช้รูปเดียวกับหน้าปก'}</span>
+                    </button>
+                  )}
+
+                {resolvedTheme.isCustomBackdrop && (
+                  <button
+                    type="button"
+                    disabled={uploadingSlot !== null}
+                    onClick={() => {
+                      onSetCustomBackdrop(null);
+                      showThemeFeedback(
+                        isEn
+                          ? 'Backdrop reverted to selected theme image.'
+                          : 'กลับไปใช้ภาพพื้นหลังของธีมที่เลือกแล้ว'
+                      );
+                    }}
+                    className="inline-flex items-center gap-1 px-3 py-2 text-xs text-white/65 hover:text-white transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>{isEn ? 'Use Theme Image' : 'ใช้ภาพของธีม'}</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {themeError && (
+            <div className="inline-flex items-center gap-2 text-xs font-medium text-rose-200 bg-rose-500/15 border border-rose-300/30 rounded-xl px-3.5 py-2">
+              <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>{themeError}</span>
+            </div>
+          )}
+
+          {themeNotice && (
+            <div className="inline-flex items-center gap-2 text-xs font-medium text-emerald-200 bg-emerald-500/15 border border-emerald-400/25 rounded-xl px-3.5 py-2">
+              <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>{themeNotice}</span>
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* Row 3: Two-Column Workspace (Welcome Name & Live Cover Preview | 4-Digit PIN Manager) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* Left: Welcome Name & Live Architectural Cover Preview */}
         <section className="lg:col-span-6 glass-panel rounded-[28px] p-5 sm:p-6 space-y-5">
@@ -241,14 +735,22 @@ export function SettingsTab({
             </div>
           </div>
 
-          {/* Live Mini Architectural Cover Preview */}
+          {/* Live Mini Cover Preview (synced with selected theme or custom upload) */}
           <div className="relative rounded-2xl overflow-hidden border border-white/15 h-40 sm:h-44 flex flex-col justify-between p-5 bg-[#141311]">
-            <img
-              src={COVER_IMAGE_URL}
-              alt=""
-              referrerPolicy="no-referrer"
-              className="absolute inset-0 w-full h-full object-cover object-center opacity-70 pointer-events-none"
-            />
+            {!coverPreviewFailed ? (
+              <img
+                src={resolvedTheme.coverUrl}
+                alt=""
+                referrerPolicy="no-referrer"
+                onError={() => setCoverPreviewFailed(true)}
+                className="absolute inset-0 w-full h-full object-cover object-center opacity-75 pointer-events-none transition-opacity duration-200"
+              />
+            ) : (
+              <div
+                className="absolute inset-0 bg-gradient-to-br from-[#211E1A] via-[#141311] to-[#0D0C0B] pointer-events-none"
+                aria-hidden="true"
+              />
+            )}
             <div
               className="absolute inset-0 bg-gradient-to-r from-[#11100E]/92 via-[#141311]/72 to-[#11100E]/45 pointer-events-none"
               aria-hidden="true"

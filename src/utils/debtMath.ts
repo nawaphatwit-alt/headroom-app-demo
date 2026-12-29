@@ -1473,10 +1473,15 @@ export function buildUpcomingBillAlerts(
     }
   }
 
-  // 2. Credit cards with positive balance due this month
+  // 2. Credit cards with positive balance due this month (avoid nagging if already paid this month)
   for (const card of creditCards) {
     const usage = getCreditCardUsage(card, items, summary.monthKey, expenses, cardPayments);
-    const dueAmount = usage.thisMonthDue > 0 ? usage.thisMonthDue : usage.usedCredit;
+    const dueAmount =
+      usage.thisMonthDue > 0
+        ? usage.thisMonthDue
+        : usage.monthPaidAmount === 0
+        ? usage.initialUsed
+        : 0;
     if (dueAmount <= 0) continue;
 
     const safeDay = clampDayInMonth(year, month, card.dueDay);
