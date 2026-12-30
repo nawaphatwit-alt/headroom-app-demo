@@ -84,39 +84,39 @@ export function InstallmentAmortizationDetail({
     <div className="space-y-4">
       {/* 4-KPI Summary Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="rounded-2xl bg-white/[0.04] border border-white/10 p-3.5">
-          <div className="text-[11px] text-white/55">
+        <div className="rounded-2xl bg-white/55 dark:bg-white/[0.04] border border-slate-900/10 dark:border-white/10 p-3.5">
+          <div className="text-[11px] text-slate-500 dark:text-white/55">
             {isEn ? 'Original Principal' : 'เงินต้นตั้งต้น'}
           </div>
-          <div className="mt-1 font-mono tabular-nums text-lg font-semibold text-white sensitive-value">
+          <div className="mt-1 font-mono tabular-nums text-lg font-semibold text-slate-900 dark:text-white sensitive-value">
             {formatTHB(schedule.originalPrincipal)}
           </div>
-          <div className="mt-0.5 text-[11px] text-white/45 truncate">
+          <div className="mt-0.5 text-[11px] text-slate-500 dark:text-white/45 truncate">
             {getInterestRateLabel(schedule.interestType, schedule.annualRate, lang)}
           </div>
         </div>
 
-        <div className="rounded-2xl bg-white/[0.04] border border-white/10 p-3.5">
-          <div className="text-[11px] text-white/55">
+        <div className="rounded-2xl bg-white/55 dark:bg-white/[0.04] border border-slate-900/10 dark:border-white/10 p-3.5">
+          <div className="text-[11px] text-slate-500 dark:text-white/55">
             {isEn ? 'Principal Paid' : 'ตัดเงินต้นไปแล้ว'}
           </div>
-          <div className="mt-1 font-mono tabular-nums text-lg font-semibold text-emerald-300 sensitive-value">
+          <div className="mt-1 font-mono tabular-nums text-lg font-semibold text-emerald-700 dark:text-emerald-300 sensitive-value">
             {formatTHB(schedule.principalPaidToDate)}
           </div>
-          <div className="mt-0.5 text-[11px] font-mono tabular-nums text-white/50">
+          <div className="mt-0.5 text-[11px] font-mono tabular-nums text-slate-500 dark:text-white/50">
             {schedule.paidCount}/{schedule.totalInstallments}{' '}
             {isEn ? 'mos' : 'งวด'} ({progressPct}%)
           </div>
         </div>
 
-        <div className="rounded-2xl bg-white/[0.04] border border-white/10 p-3.5">
-          <div className="text-[11px] text-white/55">
+        <div className="rounded-2xl bg-white/55 dark:bg-white/[0.04] border border-slate-900/10 dark:border-white/10 p-3.5">
+          <div className="text-[11px] text-slate-500 dark:text-white/55">
             {isEn ? 'Remaining Principal' : 'เงินต้นคงเหลือ'}
           </div>
-          <div className="mt-1 font-mono tabular-nums text-lg font-semibold text-[#FAF8EC] sensitive-value">
+          <div className="mt-1 font-mono tabular-nums text-lg font-semibold text-sky-700 dark:text-[#FAF8EC] sensitive-value">
             {formatTHB(schedule.remainingPrincipal)}
           </div>
-          <div className="mt-0.5 text-[11px] font-mono tabular-nums text-white/50 sensitive-value">
+          <div className="mt-0.5 text-[11px] font-mono tabular-nums text-slate-500 dark:text-white/50 sensitive-value">
             {schedule.remainingInterest > 0
               ? isEn
                 ? `+ ${formatTHB(schedule.remainingInterest)} int. left`
@@ -127,11 +127,11 @@ export function InstallmentAmortizationDetail({
           </div>
         </div>
 
-        <div className="rounded-2xl bg-white/[0.04] border border-white/10 p-3.5">
-          <div className="text-[11px] text-white/55">
+        <div className="rounded-2xl bg-white/55 dark:bg-white/[0.04] border border-slate-900/10 dark:border-white/10 p-3.5">
+          <div className="text-[11px] text-slate-500 dark:text-white/55">
             {isEn ? 'Payoff Countdown' : 'ระยะเวลาผ่อนหมด'}
           </div>
-          <div className="mt-1 font-mono tabular-nums text-lg font-semibold text-white">
+          <div className="mt-1 font-mono tabular-nums text-lg font-semibold text-slate-900 dark:text-white">
             {schedule.isCompleted
               ? isEn
                 ? 'Paid Off'
@@ -140,7 +140,7 @@ export function InstallmentAmortizationDetail({
               ? `${schedule.remainingCount} mos left`
               : `เหลือ ${schedule.remainingCount} เดือน`}
           </div>
-          <div className="mt-0.5 text-[11px] text-white/55 truncate">
+          <div className="mt-0.5 text-[11px] text-slate-500 dark:text-white/55 truncate">
             {schedule.isCompleted
               ? isEn
                 ? `Finished ${formatThaiMonthShort(schedule.payoffMonthKey, lang)}`
@@ -153,34 +153,34 @@ export function InstallmentAmortizationDetail({
       </div>
 
       {/* Principal vs Interest Split Bar + Filter Toggle */}
-      <div className="rounded-2xl bg-white/[0.03] border border-white/10 p-3.5 space-y-2.5">
+      <div className="rounded-2xl bg-white/50 dark:bg-white/[0.03] border border-slate-900/10 dark:border-white/10 p-3.5 space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-white/75">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-slate-700 dark:text-white/75">
             <span className="inline-flex items-center gap-1.5">
               <span className="w-2.5 h-2.5 rounded-xs bg-emerald-400" aria-hidden="true" />
               <span>
                 {isEn ? 'Principal' : 'เงินต้น'}{' '}
-                <strong className="font-mono tabular-nums text-white sensitive-value">
+                <strong className="font-mono tabular-nums text-slate-900 dark:text-white sensitive-value">
                   {formatTHB(schedule.originalPrincipal)}
                 </strong>{' '}
-                <span className="font-mono text-white/50">({Math.round(principalSharePct)}%)</span>
+                <span className="font-mono text-slate-500 dark:text-white/50">({Math.round(principalSharePct)}%)</span>
               </span>
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span className="w-2.5 h-2.5 rounded-xs bg-amber-300" aria-hidden="true" />
               <span>
                 {isEn ? 'Total Interest' : 'ดอกเบี้ยรวม'}{' '}
-                <strong className="font-mono tabular-nums text-amber-200 sensitive-value">
+                <strong className="font-mono tabular-nums text-amber-800 dark:text-amber-200 sensitive-value">
                   {formatTHB(schedule.totalInterest)}
                 </strong>{' '}
-                <span className="font-mono text-white/50">({Math.round(interestSharePct)}%)</span>
+                <span className="font-mono text-slate-500 dark:text-white/50">({Math.round(interestSharePct)}%)</span>
               </span>
             </span>
           </div>
 
           {schedule.paidCount > 0 && schedule.remainingCount > 0 && (
             <div
-              className="inline-flex items-center p-0.5 rounded-full bg-black/35 border border-white/10"
+              className="inline-flex items-center p-0.5 rounded-full bg-white/80 dark:bg-black/35 border border-slate-900/10 dark:border-white/10"
               role="group"
               aria-label={isEn ? 'Filter schedule rows' : 'กรองงวดในตารางผ่อน'}
             >
@@ -189,8 +189,8 @@ export function InstallmentAmortizationDetail({
                 onClick={() => setRowFilter('all')}
                 className={`px-3 py-1 text-[11px] font-medium rounded-full transition-colors cursor-pointer ${
                   rowFilter === 'all'
-                    ? 'bg-[#FAF8EC] text-[#181816]'
-                    : 'text-white/65 hover:text-white'
+                    ? 'bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#181816]'
+                    : 'text-slate-600 dark:text-white/65 hover:text-slate-950 dark:hover:text-white'
                 }`}
               >
                 {isEn ? `All (${schedule.totalInstallments})` : `ทั้งหมด (${schedule.totalInstallments})`}
@@ -200,8 +200,8 @@ export function InstallmentAmortizationDetail({
                 onClick={() => setRowFilter('remaining')}
                 className={`px-3 py-1 text-[11px] font-medium rounded-full transition-colors cursor-pointer ${
                   rowFilter === 'remaining'
-                    ? 'bg-[#FAF8EC] text-[#181816]'
-                    : 'text-white/65 hover:text-white'
+                    ? 'bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#181816]'
+                    : 'text-slate-600 dark:text-white/65 hover:text-slate-950 dark:hover:text-white'
                 }`}
               >
                 {isEn ? `Remaining (${schedule.remainingCount})` : `เหลืออีก (${schedule.remainingCount})`}
@@ -210,7 +210,7 @@ export function InstallmentAmortizationDetail({
           )}
         </div>
 
-        <div className="h-2 w-full rounded-full bg-white/10 overflow-hidden flex">
+        <div className="h-2 w-full rounded-full bg-slate-900/[0.07] dark:bg-white/10 overflow-hidden flex">
           <div
             style={{ width: `${principalSharePct}%` }}
             className="h-full bg-emerald-400 transition-all duration-300"
@@ -224,7 +224,7 @@ export function InstallmentAmortizationDetail({
         </div>
 
         {schedule.estimatedPrincipal && (
-          <p className="text-[11px] text-white/50">
+          <p className="text-[11px] text-slate-500 dark:text-white/50">
             {isEn
               ? 'Estimated from monthly payment × total installments (0% assumed). Edit this debt to enter exact principal and interest rate.'
               : 'คำนวณจากยอดผ่อนต่อเดือน × จำนวนงวด (ยังไม่ได้ระบุเงินต้น/อัตราดอกเบี้ย) สามารถกดแก้ไขรายการหนี้เพื่อระบุเงินต้นและดอกเบี้ยจริงได้'}
@@ -233,10 +233,10 @@ export function InstallmentAmortizationDetail({
       </div>
 
       {/* Month-by-Month Amortization Schedule Table */}
-      <div className="rounded-2xl border border-white/10 overflow-hidden bg-black/25">
+      <div className="rounded-2xl border border-slate-900/10 dark:border-white/10 overflow-hidden bg-white/65 dark:bg-black/25">
         <div className="max-h-[380px] overflow-auto">
           <table className="w-full text-left border-collapse text-xs">
-            <thead className="sticky top-0 z-10 bg-[#151618] border-b border-white/10 text-[11px] text-white/55">
+            <thead className="sticky top-0 z-10 bg-slate-100/95 dark:bg-[#151618] border-b border-slate-900/10 dark:border-white/10 text-[11px] text-slate-500 dark:text-white/55">
               <tr>
                 <th className="py-2.5 pl-4 pr-2 font-medium whitespace-nowrap">
                   {isEn ? '#' : 'งวด'}
@@ -261,7 +261,7 @@ export function InstallmentAmortizationDetail({
                 </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-white/[0.06]">
+            <tbody className="divide-y divide-slate-900/[0.07] dark:divide-white/[0.06]">
               {visibleRows.map((row) => {
                 const isPaid = row.status === 'paid';
                 const isCurrent = row.status === 'current';
@@ -270,35 +270,35 @@ export function InstallmentAmortizationDetail({
                     key={row.installmentNumber}
                     className={`transition-colors ${
                       isCurrent
-                        ? 'bg-[#FAF8EC]/[0.09] text-white'
+                        ? 'bg-sky-500/10 dark:bg-[#FAF8EC]/[0.09] text-slate-900 dark:text-white'
                         : isPaid
-                        ? 'text-white/55 hover:bg-white/[0.02]'
-                        : 'text-white/90 hover:bg-white/[0.04]'
+                        ? 'text-slate-500 dark:text-white/55 hover:bg-white/70 dark:hover:bg-white/[0.02]'
+                        : 'text-slate-800 dark:text-white/90 hover:bg-white/75 dark:hover:bg-white/[0.04]'
                     }`}
                   >
                     <td className="py-2.5 pl-4 pr-2 font-mono tabular-nums whitespace-nowrap">
-                      <span className={isCurrent ? 'font-semibold text-[#FAF8EC]' : ''}>
+                      <span className={isCurrent ? 'font-semibold text-sky-700 dark:text-[#FAF8EC]' : ''}>
                         {row.installmentNumber}/{schedule.totalInstallments}
                       </span>
                     </td>
                     <td className="py-2.5 px-2.5 whitespace-nowrap">
-                      <span className={isCurrent ? 'font-semibold text-[#FAF8EC]' : ''}>
+                      <span className={isCurrent ? 'font-semibold text-sky-700 dark:text-[#FAF8EC]' : ''}>
                         {formatThaiMonthShort(row.monthKey, lang)}
                       </span>
                     </td>
                     <td className="py-2.5 px-2.5 whitespace-nowrap">
                       {isPaid ? (
-                        <span className="inline-flex items-center gap-1 text-emerald-300/85">
+                        <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-300/85">
                           <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                           <span>{isEn ? 'Paid' : 'จ่ายแล้ว'}</span>
                         </span>
                       ) : isCurrent ? (
-                        <span className="inline-flex items-center gap-1 text-[#FAF8EC] font-medium">
+                        <span className="inline-flex items-center gap-1 text-sky-700 dark:text-[#FAF8EC] font-medium">
                           <Sparkles className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                           <span>{isEn ? 'This Month' : 'งวดเดือนนี้'}</span>
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 text-white/45">
+                        <span className="inline-flex items-center gap-1 text-slate-500 dark:text-white/45">
                           <Circle className="w-3 h-3 shrink-0" aria-hidden="true" />
                           <span>{isEn ? 'Upcoming' : 'รอชำระ'}</span>
                         </span>
@@ -309,12 +309,12 @@ export function InstallmentAmortizationDetail({
                     </td>
                     <td
                       className={`py-2.5 px-2.5 text-right font-mono tabular-nums whitespace-nowrap sensitive-value ${
-                        isPaid ? 'text-emerald-300/70' : 'text-emerald-300 font-medium'
+                        isPaid ? 'text-emerald-700/75 dark:text-emerald-300/70' : 'text-emerald-700 dark:text-emerald-300 font-medium'
                       }`}
                     >
                       {formatTHB(row.principalPart)}
                     </td>
-                    <td className="py-2.5 px-2.5 text-right font-mono tabular-nums whitespace-nowrap sensitive-value text-amber-200/85">
+                    <td className="py-2.5 px-2.5 text-right font-mono tabular-nums whitespace-nowrap sensitive-value text-amber-800 dark:text-amber-200/85">
                       {row.interestPart > 0 ? formatTHB(row.interestPart) : '—'}
                     </td>
                     <td className="py-2.5 pl-2.5 pr-4 text-right font-mono tabular-nums whitespace-nowrap sensitive-value font-medium">
@@ -324,9 +324,9 @@ export function InstallmentAmortizationDetail({
                 );
               })}
             </tbody>
-            <tfoot className="sticky bottom-0 bg-[#151618] border-t border-white/15 text-xs font-semibold text-white">
+            <tfoot className="sticky bottom-0 bg-slate-100/95 dark:bg-[#151618] border-t border-slate-900/15 dark:border-white/15 text-xs font-semibold text-slate-900 dark:text-white">
               <tr>
-                <td colSpan={3} className="py-2.5 pl-4 pr-2 text-white/75">
+                <td colSpan={3} className="py-2.5 pl-4 pr-2 text-slate-700 dark:text-white/75">
                   {rowFilter === 'remaining'
                     ? isEn
                       ? `Remaining Total (${visibleRows.length} mos)`
@@ -338,13 +338,13 @@ export function InstallmentAmortizationDetail({
                 <td className="py-2.5 px-2.5 text-right font-mono tabular-nums sensitive-value">
                   {formatTHB(visibleTotals.payment)}
                 </td>
-                <td className="py-2.5 px-2.5 text-right font-mono tabular-nums text-emerald-300 sensitive-value">
+                <td className="py-2.5 px-2.5 text-right font-mono tabular-nums text-emerald-700 dark:text-emerald-300 sensitive-value">
                   {formatTHB(visibleTotals.principal)}
                 </td>
-                <td className="py-2.5 px-2.5 text-right font-mono tabular-nums text-amber-200 sensitive-value">
+                <td className="py-2.5 px-2.5 text-right font-mono tabular-nums text-amber-800 dark:text-amber-200 sensitive-value">
                   {visibleTotals.interest > 0 ? formatTHB(visibleTotals.interest) : '—'}
                 </td>
-                <td className="py-2.5 pl-2.5 pr-4 text-right font-mono tabular-nums text-white/60">
+                <td className="py-2.5 pl-2.5 pr-4 text-right font-mono tabular-nums text-slate-600 dark:text-white/60">
                   {formatTHB(0)}
                 </td>
               </tr>
@@ -375,7 +375,7 @@ export function InstallmentAmortizationModal({
   return (
     <ModalPortal onClose={onClose}>
       <div
-        className="no-print fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/80 backdrop-blur-md overflow-y-auto"
+        className="no-print fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/45 dark:bg-black/80 backdrop-blur-md overflow-y-auto"
         onClick={onClose}
         role="dialog"
         aria-modal="true"
@@ -387,17 +387,17 @@ export function InstallmentAmortizationModal({
         >
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-start gap-3 min-w-0">
-              <div className="w-10 h-10 rounded-full bg-[#FAF8EC] text-[#181816] flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 rounded-full bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#181816] flex items-center justify-center shrink-0">
                 <CalendarClock className="w-4 h-4" aria-hidden="true" />
               </div>
               <div className="min-w-0">
                 <h2
                   id="amortization-modal-title"
-                  className="text-lg font-semibold text-white truncate"
+                  className="text-lg font-semibold text-slate-900 dark:text-white truncate"
                 >
                   {item.name}
                 </h2>
-                <p className="text-xs text-white/55 mt-0.5">
+                <p className="text-xs text-slate-500 dark:text-white/55 mt-0.5">
                   {isEn
                     ? 'Installment Amortization — Principal vs. Interest & Payoff Schedule'
                     : 'ตารางผ่อนชำระรายงวด — ตัดเงินต้น ดอกเบี้ย และจำนวนเดือนคงเหลือ'}
@@ -408,7 +408,7 @@ export function InstallmentAmortizationModal({
               type="button"
               onClick={onClose}
               aria-label={isEn ? 'Close' : 'ปิด'}
-              className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white inline-flex items-center justify-center cursor-pointer shrink-0"
+              className="w-8 h-8 rounded-full bg-slate-900/[0.07] dark:bg-white/10 hover:bg-slate-900/15 dark:hover:bg-white/20 text-slate-900 dark:text-white inline-flex items-center justify-center cursor-pointer shrink-0"
             >
               <X className="w-4 h-4" aria-hidden="true" />
             </button>

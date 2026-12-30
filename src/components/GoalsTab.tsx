@@ -136,10 +136,10 @@ export function GoalsTab({
       {/* Header Banner */}
       <section className="glass-panel rounded-[26px] p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl font-semibold text-white">
+          <h1 className="text-xl font-semibold text-slate-900 dark:text-white">
             {lang === 'en' ? 'Wishlist & Savings Goals' : 'เป้าหมายสิ่งที่อยากได้'}
           </h1>
-          <p className="text-xs sm:text-sm text-white/60 mt-0.5">
+          <p className="text-xs sm:text-sm text-slate-600 dark:text-white/60 mt-0.5">
             {lang === 'en'
               ? `Calculated from your current Headroom (${formatTHB(positiveHeadroom)}/mo) to guide how much to save each month.`
               : `วางแผนเก็บเงินซื้อสดจากพื้นที่เหลือจริงตอนนี้ (${formatTHB(positiveHeadroom)}/เดือน) พร้อมแนวทางเก็บแต่ละเดือน`}
@@ -149,7 +149,7 @@ export function GoalsTab({
         <button
           type="button"
           onClick={openAdd}
-          className="inline-flex items-center gap-1.5 px-4 py-2.5 text-xs sm:text-sm font-medium bg-[#FAF8EC] text-[#181816] hover:bg-white rounded-full transition-colors cursor-pointer whitespace-nowrap active:scale-[0.98]"
+          className="inline-flex items-center gap-1.5 px-4 py-2.5 text-xs sm:text-sm font-medium bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#181816] hover:bg-slate-800 dark:hover:bg-white rounded-full transition-colors cursor-pointer whitespace-nowrap active:scale-[0.98]"
         >
           <Plus className="w-4 h-4" aria-hidden="true" />
           {lang === 'en' ? 'New Goal' : 'เพิ่มเป้าหมาย'}
@@ -159,13 +159,13 @@ export function GoalsTab({
       {/* Goals Grid */}
       {goals.length === 0 ? (
         <section className="glass-panel rounded-[28px] p-12 text-center space-y-4">
-          <div className="w-12 h-12 rounded-full bg-[#FAF8EC]/15 text-[#FAF8EC] mx-auto flex items-center justify-center">
+          <div className="w-12 h-12 rounded-full bg-sky-500/12 dark:bg-[#FAF8EC]/15 text-sky-700 dark:text-[#FAF8EC] mx-auto flex items-center justify-center">
             <Target className="w-5 h-5" aria-hidden="true" />
           </div>
-          <p className="text-base font-medium text-white">
+          <p className="text-base font-medium text-slate-900 dark:text-white">
             {lang === 'en' ? 'No savings goals yet' : 'ยังไม่มีเป้าหมายสิ่งที่อยากได้'}
           </p>
-          <p className="text-xs sm:text-sm text-white/60 max-w-md mx-auto leading-relaxed">
+          <p className="text-xs sm:text-sm text-slate-600 dark:text-white/60 max-w-md mx-auto leading-relaxed">
             {lang === 'en'
               ? 'Add an item you want to buy, attach its photo, and get an instant monthly savings plan based on your real Headroom.'
               : 'เพิ่มของที่อยากได้พร้อมอัปรูปประกอบ ระบบจะช่วยคำนวณทันทีว่าควรเก็บเงินเดือนละเท่าไหร่และกี่เดือนจึงจะได้'}
@@ -173,7 +173,7 @@ export function GoalsTab({
           <button
             type="button"
             onClick={openAdd}
-            className="inline-flex items-center gap-1.5 px-5 py-2.5 text-sm font-medium bg-[#FAF8EC] text-[#181816] hover:bg-white rounded-full transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-5 py-2.5 text-sm font-medium bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#181816] hover:bg-slate-800 dark:hover:bg-white rounded-full transition-colors cursor-pointer"
           >
             <Plus className="w-4 h-4" aria-hidden="true" />
             {lang === 'en' ? 'Create First Goal' : 'สร้างเป้าหมายแรก'}
@@ -231,7 +231,7 @@ export function GoalsTab({
               <article
                 key={goal.id}
                 className={`rounded-[28px] overflow-hidden flex flex-col justify-between card-lift ${
-                  isIvory ? 'ivory-card' : 'glass-panel text-white'
+                  isIvory ? 'ivory-card' : 'glass-panel text-slate-900 dark:text-white'
                 }`}
               >
                 <div className="p-6 space-y-5">
@@ -248,7 +248,7 @@ export function GoalsTab({
                         className={`w-20 h-20 rounded-2xl flex items-center justify-center shrink-0 ${
                           isIvory
                             ? 'bg-[#181816]/10 text-[#181816]'
-                            : 'bg-white/10 text-[#FAF8EC]'
+                            : 'bg-slate-900/[0.07] dark:bg-white/10 text-sky-700 dark:text-[#FAF8EC]'
                         }`}
                       >
                         <Target className="w-7 h-7" aria-hidden="true" />
@@ -259,7 +259,7 @@ export function GoalsTab({
                       <div className="flex items-start justify-between gap-2">
                         <h2
                           className={`text-lg font-semibold truncate ${
-                            isIvory ? 'text-[#181816]' : 'text-white'
+                            isIvory ? 'text-[#181816]' : 'text-slate-900 dark:text-white'
                           }`}
                         >
                           {goal.name}
@@ -272,7 +272,7 @@ export function GoalsTab({
                             className={`p-2 rounded-full transition-colors cursor-pointer ${
                               isIvory
                                 ? 'text-[#57564F] hover:text-[#181816] hover:bg-[#181816]/10'
-                                : 'text-white/55 hover:text-white hover:bg-white/10'
+                                : 'text-slate-500 dark:text-white/55 hover:text-slate-950 dark:hover:text-white hover:bg-slate-900/10 dark:hover:bg-white/10'
                             }`}
                           >
                             <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
@@ -284,7 +284,7 @@ export function GoalsTab({
                             className={`p-2 rounded-full transition-colors cursor-pointer ${
                               isIvory
                                 ? 'text-[#57564F] hover:text-rose-700 hover:bg-rose-500/10'
-                                : 'text-white/55 hover:text-rose-300 hover:bg-rose-500/15'
+                                : 'text-slate-500 dark:text-white/55 hover:text-rose-700 dark:hover:text-rose-300 hover:bg-rose-500/15'
                             }`}
                           >
                             <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
@@ -295,7 +295,7 @@ export function GoalsTab({
                       <div className="mt-1 flex items-baseline gap-2 flex-wrap">
                         <span
                           className={`font-mono tabular-nums text-2xl font-semibold ${
-                            isIvory ? 'text-[#181816]' : 'text-white'
+                            isIvory ? 'text-[#181816]' : 'text-slate-900 dark:text-white'
                           }`}
                         >
                           {formatNumber(goal.targetAmount)}
@@ -304,7 +304,7 @@ export function GoalsTab({
                         {goal.targetDate && (
                           <span
                             className={`inline-flex items-center gap-1 text-xs ${
-                              isIvory ? 'text-[#57564F]' : 'text-white/60'
+                              isIvory ? 'text-[#57564F]' : 'text-slate-600 dark:text-white/60'
                             }`}
                           >
                             <Calendar className="w-3 h-3" aria-hidden="true" />
@@ -316,7 +316,7 @@ export function GoalsTab({
                       {goal.note && (
                         <p
                           className={`mt-1 text-xs truncate ${
-                            isIvory ? 'text-[#57564F]' : 'text-white/55'
+                            isIvory ? 'text-[#57564F]' : 'text-slate-500 dark:text-white/55'
                           }`}
                         >
                           {goal.note}
@@ -328,7 +328,7 @@ export function GoalsTab({
                   {/* Progress Track */}
                   <div>
                     <div className="flex items-center justify-between text-xs mb-1.5">
-                      <span className={isIvory ? 'text-[#57564F]' : 'text-white/65'}>
+                      <span className={isIvory ? 'text-[#57564F]' : 'text-slate-600 dark:text-white/65'}>
                         {lang === 'en' ? 'Saved' : 'เก็บแล้ว'}{' '}
                         <strong className="font-mono tabular-nums">
                           {formatTHB(goal.savedAmount)}
@@ -340,7 +340,7 @@ export function GoalsTab({
                     </div>
                     <div
                       className={`h-2 w-full rounded-full overflow-hidden ${
-                        isIvory ? 'bg-[#181816]/12' : 'bg-white/12'
+                        isIvory ? 'bg-[#181816]/12' : 'bg-slate-900/[0.08] dark:bg-white/12'
                       }`}
                     >
                       <div
@@ -350,13 +350,13 @@ export function GoalsTab({
                             ? 'bg-emerald-500'
                             : isIvory
                             ? 'bg-[#181816]'
-                            : 'bg-[#FAF8EC]'
+                            : 'bg-sky-600 dark:bg-[#FAF8EC]'
                         }`}
                       />
                     </div>
                     <div
                       className={`mt-1.5 flex items-center justify-between text-[11px] ${
-                        isIvory ? 'text-[#57564F]' : 'text-white/55'
+                        isIvory ? 'text-[#57564F]' : 'text-slate-500 dark:text-white/55'
                       }`}
                     >
                       <span>
@@ -385,7 +385,7 @@ export function GoalsTab({
                               className={`px-2 py-0.5 rounded-full font-mono text-[10px] border transition-colors cursor-pointer ${
                                 isIvory
                                   ? 'border-[#181816]/20 hover:bg-[#181816] hover:text-[#FAF8EC]'
-                                  : 'border-white/20 hover:bg-[#FAF8EC] hover:text-[#181816]'
+                                  : 'border-slate-900/15 dark:border-white/20 hover:bg-slate-900 dark:bg-[#FAF8EC] hover:text-slate-950 dark:hover:text-white dark:text-[#181816]'
                               }`}
                             >
                               +{step.toLocaleString()}
@@ -402,12 +402,12 @@ export function GoalsTab({
                       className={`rounded-2xl p-4 space-y-3 ${
                         isIvory
                           ? 'bg-[#181816]/[0.06]'
-                          : 'bg-black/25 border border-white/[0.08]'
+                          : 'bg-white/65 dark:bg-black/25 border border-slate-900/[0.08] dark:border-white/[0.08]'
                       }`}
                     >
                       <div
                         className={`text-xs font-semibold ${
-                          isIvory ? 'text-[#181816]' : 'text-[#FAF8EC]'
+                          isIvory ? 'text-[#181816]' : 'text-sky-700 dark:text-[#FAF8EC]'
                         }`}
                       >
                         {lang === 'en' ? 'Recommended Savings Plan' : 'แนวทางเก็บเงินให้ถึงเป้าหมาย'}
@@ -416,7 +416,7 @@ export function GoalsTab({
                       {requiredPerMonthForDate !== null && monthsToTargetDate !== null && (
                         <div
                           className={`text-xs pb-2.5 border-b ${
-                            isIvory ? 'border-[#181816]/12' : 'border-white/10'
+                            isIvory ? 'border-[#181816]/12' : 'border-slate-900/10 dark:border-white/10'
                           }`}
                         >
                           <span>
@@ -433,10 +433,10 @@ export function GoalsTab({
                                 requiredPerMonthForDate <= positiveHeadroom
                                   ? isIvory
                                     ? 'text-emerald-700'
-                                    : 'text-emerald-300'
+                                    : 'text-emerald-700 dark:text-emerald-300'
                                   : isIvory
                                   ? 'text-rose-700'
-                                  : 'text-rose-300'
+                                  : 'text-rose-700 dark:text-rose-300'
                               }`}
                             >
                               (
@@ -459,12 +459,12 @@ export function GoalsTab({
                             <div
                               key={p.label}
                               className={`rounded-xl p-2.5 text-center ${
-                                isIvory ? 'bg-white/75' : 'bg-white/[0.06]'
+                                isIvory ? 'bg-white/75' : 'bg-slate-900/[0.05] dark:bg-white/[0.06]'
                               }`}
                             >
                               <div
                                 className={`text-[10px] ${
-                                  isIvory ? 'text-[#57564F]' : 'text-white/55'
+                                  isIvory ? 'text-[#57564F]' : 'text-slate-500 dark:text-white/55'
                                 }`}
                               >
                                 {p.label}
@@ -474,7 +474,7 @@ export function GoalsTab({
                               </div>
                               <div
                                 className={`mt-0.5 text-[10px] ${
-                                  isIvory ? 'text-[#57564F]' : 'text-white/60'
+                                  isIvory ? 'text-[#57564F]' : 'text-slate-600 dark:text-white/60'
                                 }`}
                               >
                                 {p.months} {lang === 'en' ? 'mo' : 'เดือน'} ({formatThaiMonthShort(p.readyMonth, lang)})
@@ -485,7 +485,7 @@ export function GoalsTab({
                       ) : (
                         <p
                           className={`text-xs ${
-                            isIvory ? 'text-[#57564F]' : 'text-white/60'
+                            isIvory ? 'text-[#57564F]' : 'text-slate-600 dark:text-white/60'
                           }`}
                         >
                           {lang === 'en'
@@ -506,17 +506,17 @@ export function GoalsTab({
       {modalOpen && (
         <ModalPortal onClose={() => setModalOpen(false)}>
           <div
-            className="no-print fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/70 backdrop-blur-sm overflow-y-auto"
+            className="no-print fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/40 dark:bg-black/70 backdrop-blur-sm overflow-y-auto"
             onClick={() => setModalOpen(false)}
             role="dialog"
             aria-modal="true"
           >
             <div
-              className="w-full sm:max-w-md glass-window rounded-t-[28px] sm:rounded-[28px] overflow-hidden text-white animate-panel-enter sm:my-auto max-h-[92vh] flex flex-col"
+              className="w-full sm:max-w-md glass-window rounded-t-[28px] sm:rounded-[28px] overflow-hidden text-slate-900 dark:text-white animate-panel-enter sm:my-auto max-h-[92vh] flex flex-col"
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="px-6 py-4 flex items-center justify-between border-b border-white/10 shrink-0">
-                <h2 className="text-base font-semibold text-white">
+              <div className="px-6 py-4 flex items-center justify-between border-b border-slate-900/10 dark:border-white/10 shrink-0">
+                <h2 className="text-base font-semibold text-slate-900 dark:text-white">
                   {editingGoal
                     ? lang === 'en'
                       ? 'Edit Goal'
@@ -528,7 +528,7 @@ export function GoalsTab({
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}
-                  className="w-8 h-8 rounded-full text-white/60 hover:text-white hover:bg-white/10 inline-flex items-center justify-center cursor-pointer"
+                  className="w-8 h-8 rounded-full text-slate-600 dark:text-white/60 hover:text-slate-950 dark:hover:text-white hover:bg-slate-900/10 dark:hover:bg-white/10 inline-flex items-center justify-center cursor-pointer"
                   aria-label="Close"
                 >
                   <X className="w-4 h-4" aria-hidden="true" />
@@ -537,7 +537,7 @@ export function GoalsTab({
 
               <form onSubmit={handleSubmit} className="p-6 space-y-4 overflow-y-auto">
               <label className="block">
-                <span className="block text-xs text-white/70 mb-1.5">
+                <span className="block text-xs text-slate-700 dark:text-white/70 mb-1.5">
                   {lang === 'en' ? 'What do you want?' : 'สิ่งที่อยากได้'}
                 </span>
                 <input
@@ -549,13 +549,13 @@ export function GoalsTab({
                   }}
                   placeholder={lang === 'en' ? 'e.g. Sony Camera, Japan Trip' : 'เช่น กล้อง Sony, ทริปญี่ปุ่น, MacBook'}
                   autoFocus
-                  className="w-full px-4 py-2.5 text-sm text-white placeholder:text-white/35 bg-black/30 border border-white/15 rounded-2xl focus:outline-none focus:border-[#FAF8EC]/60"
+                  className="w-full px-4 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-white/35 bg-white/80 dark:bg-black/30 border border-slate-900/15 dark:border-white/15 rounded-2xl focus:outline-none focus:border-sky-500/70 dark:focus:border-[#FAF8EC]/60"
                 />
               </label>
 
               <div className="grid grid-cols-2 gap-3">
                 <label className="block">
-                  <span className="block text-xs text-white/70 mb-1.5">
+                  <span className="block text-xs text-slate-700 dark:text-white/70 mb-1.5">
                     {lang === 'en' ? 'Target Price (THB)' : 'ราคาเป้าหมาย (บาท)'}
                   </span>
                   <input
@@ -567,12 +567,12 @@ export function GoalsTab({
                       if (error) setError('');
                     }}
                     placeholder="35000.00"
-                    className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums text-white bg-black/30 border border-white/15 rounded-2xl focus:outline-none focus:border-[#FAF8EC]/60"
+                    className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums text-slate-900 dark:text-white bg-white/80 dark:bg-black/30 border border-slate-900/15 dark:border-white/15 rounded-2xl focus:outline-none focus:border-sky-500/70 dark:focus:border-[#FAF8EC]/60"
                   />
                 </label>
 
                 <label className="block">
-                  <span className="block text-xs text-white/70 mb-1.5">
+                  <span className="block text-xs text-slate-700 dark:text-white/70 mb-1.5">
                     {lang === 'en' ? 'Saved So Far (THB)' : 'เก็บไว้แล้ว (บาท)'}
                   </span>
                   <input
@@ -581,42 +581,42 @@ export function GoalsTab({
                     value={savedRaw}
                     onChange={(e) => setSavedRaw(sanitizeDecimalInput(e.target.value))}
                     placeholder="0.00"
-                    className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums text-white bg-black/30 border border-white/15 rounded-2xl focus:outline-none focus:border-[#FAF8EC]/60"
+                    className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums text-slate-900 dark:text-white bg-white/80 dark:bg-black/30 border border-slate-900/15 dark:border-white/15 rounded-2xl focus:outline-none focus:border-sky-500/70 dark:focus:border-[#FAF8EC]/60"
                   />
                 </label>
               </div>
 
               <div>
-                <span className="block text-xs text-white/70 mb-1.5">
+                <span className="block text-xs text-slate-700 dark:text-white/70 mb-1.5">
                   {lang === 'en' ? 'Target Date (Optional)' : 'วันที่อยากได้ (เลือกจากปฏิทิน)'}
                 </span>
                 <ThaiDatePicker value={targetDate} onChange={setTargetDate} lang={lang} />
               </div>
 
               <div>
-                <span className="block text-xs text-white/70 mb-1.5">
+                <span className="block text-xs text-slate-700 dark:text-white/70 mb-1.5">
                   {lang === 'en' ? 'Product Photo (Optional)' : 'อัปรูปสิ่งที่อยากได้ (ไม่บังคับ)'}
                 </span>
                 {imageUrl ? (
-                  <div className="flex items-center gap-3 p-2.5 rounded-2xl bg-black/30 border border-white/12">
+                  <div className="flex items-center gap-3 p-2.5 rounded-2xl bg-white/80 dark:bg-black/30 border border-slate-900/12 dark:border-white/12">
                     <img
                       src={imageUrl}
                       alt={name || 'Goal preview'}
                       className="w-14 h-14 rounded-xl object-cover shrink-0"
                     />
-                    <span className="flex-1 text-xs text-white/70">
+                    <span className="flex-1 text-xs text-slate-700 dark:text-white/70">
                       {lang === 'en' ? 'Photo uploaded' : 'อัปรูปเรียบร้อยแล้ว'}
                     </span>
                     <button
                       type="button"
                       onClick={() => setImageUrl(undefined)}
-                      className="p-2 text-white/55 hover:text-rose-300 rounded-full hover:bg-white/10 cursor-pointer"
+                      className="p-2 text-slate-500 dark:text-white/55 hover:text-rose-700 dark:hover:text-rose-300 rounded-full hover:bg-slate-900/10 dark:hover:bg-white/10 cursor-pointer"
                     >
                       <Trash2 className="w-4 h-4" aria-hidden="true" />
                     </button>
                   </div>
                 ) : (
-                  <label className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl border border-dashed border-white/20 hover:border-white/40 bg-black/20 text-xs text-white/65 hover:text-white transition-colors cursor-pointer">
+                  <label className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl border border-dashed border-slate-900/15 dark:border-white/20 hover:border-slate-900/30 dark:hover:border-white/40 bg-white/60 dark:bg-black/20 text-xs text-slate-600 dark:text-white/65 hover:text-slate-950 dark:hover:text-white transition-colors cursor-pointer">
                     <ImagePlus className="w-4 h-4" aria-hidden="true" />
                     <span>{lang === 'en' ? 'Upload product photo' : 'เลือกอัปโหลดรูปภาพ'}</span>
                     <input
@@ -630,7 +630,7 @@ export function GoalsTab({
               </div>
 
               <label className="block">
-                <span className="block text-xs text-white/70 mb-1.5">
+                <span className="block text-xs text-slate-700 dark:text-white/70 mb-1.5">
                   {lang === 'en' ? 'Note (Optional)' : 'หมายเหตุ (ไม่บังคับ)'}
                 </span>
                 <input
@@ -638,23 +638,23 @@ export function GoalsTab({
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
                   placeholder={lang === 'en' ? 'Model, shop, or plan' : 'เช่น รุ่นที่อยากได้ หรือรอโปรลดราคา'}
-                  className="w-full px-4 py-2.5 text-sm text-white placeholder:text-white/35 bg-black/30 border border-white/15 rounded-2xl focus:outline-none focus:border-[#FAF8EC]/60"
+                  className="w-full px-4 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-white/35 bg-white/80 dark:bg-black/30 border border-slate-900/15 dark:border-white/15 rounded-2xl focus:outline-none focus:border-sky-500/70 dark:focus:border-[#FAF8EC]/60"
                 />
               </label>
 
-              {error && <p className="text-xs text-rose-300 font-medium">{error}</p>}
+              {error && <p className="text-xs text-rose-700 dark:text-rose-300 font-medium">{error}</p>}
 
               <div className="pt-2 flex items-center justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}
-                  className="px-4 py-2.5 text-sm font-medium text-white/70 hover:text-white hover:bg-white/10 rounded-full cursor-pointer"
+                  className="px-4 py-2.5 text-sm font-medium text-slate-700 dark:text-white/70 hover:text-slate-950 dark:hover:text-white hover:bg-slate-900/10 dark:hover:bg-white/10 rounded-full cursor-pointer"
                 >
                   {lang === 'en' ? 'Cancel' : 'ยกเลิก'}
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2.5 text-sm font-medium text-[#181816] bg-[#FAF8EC] rounded-full hover:bg-white cursor-pointer"
+                  className="px-5 py-2.5 text-sm font-medium text-white dark:text-[#181816] bg-slate-900 dark:bg-[#FAF8EC] rounded-full hover:bg-slate-800 dark:hover:bg-white cursor-pointer"
                 >
                   {editingGoal
                     ? lang === 'en'

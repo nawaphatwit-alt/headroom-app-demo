@@ -77,14 +77,14 @@ export function DebtLedger({
   return (
     <section className="glass-panel rounded-[28px] overflow-hidden">
       {/* Header + Warm Ivory Segmented Filter */}
-      <div className="px-6 py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/10">
+      <div className="px-6 py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-900/10 dark:border-white/10">
         <div>
-          <h2 className="text-lg font-semibold text-white">
+          <h2 className="text-lg font-semibold text-slate-900 dark:text-white">
             {lang === 'en'
               ? `Debts for ${formatThaiMonthShort(summary.monthKey, lang)}`
               : `รายการหนี้เดือน ${formatThaiMonthShort(summary.monthKey, lang)}`}
           </h2>
-          <p className="text-xs text-white/60 mt-0.5">
+          <p className="text-xs text-slate-600 dark:text-white/60 mt-0.5">
             {lang === 'en'
               ? 'Toggle each item when paid — remaining installment balance updates automatically.'
               : 'สลับปุ่มด้านขวาของแต่ละรายการเพื่อติ๊กจ่ายแล้ว ยอดหนี้ผ่อนคงเหลือจะตัดงวดให้อัตโนมัติ'}
@@ -109,14 +109,14 @@ export function DebtLedger({
                 onClick={() => onFilterChange(f)}
                 className={`px-3.5 py-1.5 text-xs font-medium rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer flex items-center gap-1.5 ${
                   active
-                    ? 'bg-[#FAF8EC] text-[#181816]'
-                    : 'bg-white/[0.06] text-white/75 border border-white/12 hover:bg-white/[0.12] hover:text-white'
+                    ? 'bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#181816]'
+                    : 'bg-slate-900/[0.05] dark:bg-white/[0.06] text-slate-700 dark:text-white/75 border border-slate-900/12 dark:border-white/12 hover:bg-slate-900/10 dark:hover:bg-sky-500/12 dark:bg-white/[0.12] hover:text-slate-950 dark:hover:text-white'
                 }`}
               >
                 <span>{label}</span>
                 <span
                   className={`font-mono tabular-nums text-[11px] ${
-                    active ? 'text-[#57564F]' : 'text-white/50'
+                    active ? 'text-[#57564F]' : 'text-slate-500 dark:text-white/50'
                   }`}
                 >
                   {counts[f]}
@@ -130,7 +130,7 @@ export function DebtLedger({
       {/* Rows */}
       {visibleEntries.length === 0 ? (
         <div className="px-6 py-14 text-center">
-          <p className="text-sm text-white/70">
+          <p className="text-sm text-slate-700 dark:text-white/70">
             {filter === 'all'
               ? lang === 'en'
                 ? `No debts recorded for ${formatThaiMonthShort(summary.monthKey, lang)}`
@@ -142,14 +142,14 @@ export function DebtLedger({
           <button
             type="button"
             onClick={() => onOpenAdd(filter === 'all' ? 'fixed' : filter)}
-            className="mt-4 inline-flex items-center gap-1.5 px-5 py-2.5 text-xs font-medium bg-[#FAF8EC] text-[#181816] rounded-full hover:bg-white transition-colors cursor-pointer"
+            className="mt-4 inline-flex items-center gap-1.5 px-5 py-2.5 text-xs font-medium bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#181816] rounded-full hover:bg-slate-800 dark:hover:bg-white transition-colors cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" aria-hidden="true" />
             {lang === 'en' ? 'Add First Debt' : 'เพิ่มรายการแรก'}
           </button>
         </div>
       ) : (
-        <ul className="divide-y divide-white/[0.08]">
+        <ul className="divide-y divide-slate-900/[0.08] dark:divide-white/[0.08]">
           {visibleEntries.map((entry) => (
             <LedgerRow
               key={entry.item.id}
@@ -169,22 +169,22 @@ export function DebtLedger({
 
       {/* Footer Total Row */}
       {visibleEntries.length > 0 && (
-        <div className="px-6 py-4 bg-black/25 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-sm">
-          <span className="text-white/65 text-xs sm:text-sm">
+        <div className="px-6 py-4 bg-white/65 dark:bg-black/25 border-t border-slate-900/10 dark:border-white/10 flex flex-wrap items-center justify-between gap-2 text-sm">
+          <span className="text-slate-600 dark:text-white/65 text-xs sm:text-sm">
             {lang === 'en'
               ? `Showing ${visibleEntries.length} items`
               : `แสดง ${visibleEntries.length} รายการ`}
             {filter === 'all' && summary.remainingInstallmentBalance > 0 && (
               <>
-                <span aria-hidden="true" className="mx-2 text-white/25">·</span>
-                <span className="text-white/55 text-xs tabular-nums">
+                <span aria-hidden="true" className="mx-2 text-slate-400 dark:text-white/25">·</span>
+                <span className="text-slate-500 dark:text-white/55 text-xs tabular-nums">
                   {lang === 'en' ? 'Total remaining installments' : 'ยอดผ่อนคงเหลือทั้งหมด'}{' '}
                   {formatTHB(summary.remainingInstallmentBalance)}
                 </span>
               </>
             )}
           </span>
-          <span className="font-mono tabular-nums font-semibold text-[#FAF8EC] text-base">
+          <span className="font-mono tabular-nums font-semibold text-sky-700 dark:text-[#FAF8EC] text-base">
             {formatTHB(visibleTotal)} / {lang === 'en' ? 'mo' : 'เดือน'}
           </span>
         </div>
@@ -194,7 +194,7 @@ export function DebtLedger({
       {previewImage && (
         <ModalPortal onClose={() => setPreviewImage(null)}>
           <div
-            className="no-print fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm"
+            className="no-print fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/45 dark:bg-black/80 backdrop-blur-sm"
             onClick={() => setPreviewImage(null)}
             role="dialog"
             aria-modal="true"
@@ -203,20 +203,20 @@ export function DebtLedger({
               className="max-w-md w-full glass-window rounded-3xl overflow-hidden animate-panel-enter"
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="px-5 py-3.5 flex items-center justify-between border-b border-white/10">
-                <span className="text-sm font-medium text-white truncate">
+              <div className="px-5 py-3.5 flex items-center justify-between border-b border-slate-900/10 dark:border-white/10">
+                <span className="text-sm font-medium text-slate-900 dark:text-white truncate">
                   {previewImage.title}
                 </span>
                 <button
                   type="button"
                   onClick={() => setPreviewImage(null)}
-                  className="w-8 h-8 rounded-full text-white/65 hover:text-white hover:bg-white/10 inline-flex items-center justify-center cursor-pointer"
+                  className="w-8 h-8 rounded-full text-slate-600 dark:text-white/65 hover:text-slate-950 dark:hover:text-white hover:bg-slate-900/10 dark:hover:bg-white/10 inline-flex items-center justify-center cursor-pointer"
                   aria-label="Close preview"
                 >
                   <X className="w-4 h-4" aria-hidden="true" />
                 </button>
               </div>
-              <div className="p-4 flex justify-center bg-black/40">
+              <div className="p-4 flex justify-center bg-white/80 dark:bg-black/40">
                 <img
                   src={previewImage.src}
                   alt={previewImage.title}
@@ -275,13 +275,13 @@ function LedgerRow({
       : 0;
 
   return (
-    <li className="group px-5 sm:px-6 py-4 flex items-center gap-3.5 sm:gap-4 hover:bg-white/[0.04] transition-colors">
+    <li className="group px-5 sm:px-6 py-4 flex items-center gap-3.5 sm:gap-4 hover:bg-white/75 dark:hover:bg-white/[0.04] transition-colors">
       {/* Optional Attached Thumbnail */}
       {item.imageUrl && (
         <button
           type="button"
           onClick={() => onPreviewImage(item.imageUrl!, item.name)}
-          className="w-11 h-11 rounded-xl overflow-hidden border border-white/15 shrink-0 cursor-pointer hover:opacity-90 transition-opacity"
+          className="w-11 h-11 rounded-xl overflow-hidden border border-slate-900/15 dark:border-white/15 shrink-0 cursor-pointer hover:opacity-90 transition-opacity"
           title={lang === 'en' ? 'View attached image' : 'ดูรูปแนบ'}
         >
           <img src={item.imageUrl} alt={item.name} className="w-full h-full object-cover" />
@@ -293,24 +293,24 @@ function LedgerRow({
         <div className="flex items-baseline gap-2 flex-wrap">
           <span
             className={`text-sm sm:text-[15px] font-medium truncate ${
-              isPaid ? 'line-through text-white/40' : 'text-white'
+              isPaid ? 'line-through text-slate-400 dark:text-white/40' : 'text-slate-900 dark:text-white'
             }`}
           >
             {item.name}
           </span>
           {entry.isFinalMonth && !isPaid && (
-            <span className="text-xs font-medium text-emerald-300 whitespace-nowrap">
+            <span className="text-xs font-medium text-emerald-700 dark:text-emerald-300 whitespace-nowrap">
               {lang === 'en' ? 'Final month' : 'งวดสุดท้าย'}
             </span>
           )}
         </div>
 
-        <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-white/55">
+        <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500 dark:text-white/55">
           <span>{getCategoryLabel(item.category, lang)}</span>
           {linkedCard && (
             <>
-              <span aria-hidden="true" className="text-white/25">·</span>
-              <span className="inline-flex items-center gap-1 text-white/75">
+              <span aria-hidden="true" className="text-slate-400 dark:text-white/25">·</span>
+              <span className="inline-flex items-center gap-1 text-slate-700 dark:text-white/75">
                 <CreditCard className="w-3 h-3" aria-hidden="true" />
                 {linkedCard.name}
               </span>
@@ -318,7 +318,7 @@ function LedgerRow({
           )}
           {item.dueDay && (
             <>
-              <span aria-hidden="true" className="text-white/25">·</span>
+              <span aria-hidden="true" className="text-slate-400 dark:text-white/25">·</span>
               <span className="tabular-nums">
                 {lang === 'en' ? `Day ${item.dueDay}` : `ทุกวันที่ ${item.dueDay}`}
               </span>
@@ -326,29 +326,29 @@ function LedgerRow({
           )}
           {item.category === 'installment' && entry.currentInstallment && entry.totalInstallments && (
             <>
-              <span aria-hidden="true" className="text-white/25">·</span>
-              <span className="tabular-nums text-white/85 font-medium">
+              <span aria-hidden="true" className="text-slate-400 dark:text-white/25">·</span>
+              <span className="tabular-nums text-slate-800 dark:text-white/85 font-medium">
                 {lang === 'en'
                   ? `${entry.currentInstallment}/${entry.totalInstallments}`
                   : `งวด ${entry.currentInstallment}/${entry.totalInstallments}`}
               </span>
               {item.interestType && item.interestType !== 'zero' && (
                 <>
-                  <span aria-hidden="true" className="text-white/25">·</span>
-                  <span className="text-amber-200/85">
+                  <span aria-hidden="true" className="text-slate-400 dark:text-white/25">·</span>
+                  <span className="text-amber-800 dark:text-amber-200/85">
                     {getInterestLabel(item.interestType, lang)} {item.interestRate ?? 0}%
                   </span>
                 </>
               )}
               {amortization && !amortization.isCompleted && (
                 <>
-                  <span aria-hidden="true" className="text-white/25">·</span>
-                  <span className="tabular-nums text-emerald-300/90 sensitive-value">
+                  <span aria-hidden="true" className="text-slate-400 dark:text-white/25">·</span>
+                  <span className="tabular-nums text-emerald-700 dark:text-emerald-300/90 sensitive-value">
                     {lang === 'en' ? 'Principal' : 'ตัดต้น'}{' '}
                     {formatTHB(amortization.currentMonthPrincipal)}/{lang === 'en' ? 'mo' : 'ด.'}
                   </span>
-                  <span aria-hidden="true" className="text-white/25">·</span>
-                  <span className="tabular-nums text-white/80">
+                  <span aria-hidden="true" className="text-slate-400 dark:text-white/25">·</span>
+                  <span className="tabular-nums text-slate-700 dark:text-white/80">
                     {lang === 'en'
                       ? `${amortization.remainingCount} mos left`
                       : `เหลือ ${amortization.remainingCount} เดือน`}
@@ -357,7 +357,7 @@ function LedgerRow({
               )}
               {entry.endMonth && (
                 <>
-                  <span aria-hidden="true" className="text-white/25">·</span>
+                  <span aria-hidden="true" className="text-slate-400 dark:text-white/25">·</span>
                   <span>
                     {lang === 'en' ? 'Ends' : 'หมด'} {formatThaiMonthShort(entry.endMonth, lang)}
                   </span>
@@ -367,7 +367,7 @@ function LedgerRow({
           )}
           {item.note && (
             <>
-              <span aria-hidden="true" className="text-white/25">·</span>
+              <span aria-hidden="true" className="text-slate-400 dark:text-white/25">·</span>
               <span className="truncate max-w-[160px]">{item.note}</span>
             </>
           )}
@@ -376,22 +376,22 @@ function LedgerRow({
         {item.category === 'installment' && entry.totalInstallments && (
           <div className="mt-2.5 flex flex-wrap items-center gap-3">
             <div className="flex items-center gap-2.5 w-44 sm:w-56">
-              <div className="h-1.5 flex-1 bg-white/10 rounded-full overflow-hidden">
+              <div className="h-1.5 flex-1 bg-slate-900/[0.07] dark:bg-white/10 rounded-full overflow-hidden">
                 <div
                   style={{ width: `${progressPct}%` }}
                   className={`h-full rounded-full transition-all duration-200 ${
-                    progressPct >= 100 ? 'bg-emerald-400' : 'bg-[#FAF8EC]'
+                    progressPct >= 100 ? 'bg-emerald-400' : 'bg-sky-600 dark:bg-[#FAF8EC]'
                   }`}
                 />
               </div>
-              <span className="font-mono tabular-nums text-[11px] text-white/50 shrink-0">
+              <span className="font-mono tabular-nums text-[11px] text-slate-500 dark:text-white/50 shrink-0">
                 {Math.round(progressPct)}%
               </span>
             </div>
             <button
               type="button"
               onClick={onOpenSchedule}
-              className="inline-flex items-center gap-1 text-[11px] font-medium text-[#FAF8EC]/85 hover:text-[#FAF8EC] hover:underline underline-offset-4 cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1 text-[11px] font-medium text-sky-700 dark:text-[#FAF8EC]/85 hover:text-sky-700 dark:hover:text-[#FAF8EC] hover:underline underline-offset-4 cursor-pointer whitespace-nowrap"
             >
               <CalendarClock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span>{lang === 'en' ? 'Amortization Schedule' : 'ดูตารางผ่อน/ตัดต้น'}</span>
@@ -405,12 +405,12 @@ function LedgerRow({
         <div className="text-right">
           <div
             className={`font-mono tabular-nums text-sm sm:text-[15px] font-semibold ${
-              isPaid ? 'text-white/40' : 'text-white'
+              isPaid ? 'text-slate-400 dark:text-white/40' : 'text-slate-900 dark:text-white'
             }`}
           >
             {formatTHB(item.amount)}
           </div>
-          <div className={`text-[11px] ${isPaid ? 'text-emerald-300' : 'text-white/45'}`}>
+          <div className={`text-[11px] ${isPaid ? 'text-emerald-700 dark:text-emerald-300' : 'text-slate-500 dark:text-white/45'}`}>
             {isPaid
               ? lang === 'en'
                 ? 'Paid'
@@ -427,18 +427,18 @@ function LedgerRow({
           aria-checked={isPaid}
           aria-label={item.name}
           onClick={onTogglePaid}
-          className="p-0.5 rounded-full border border-white/15 bg-black/25 inline-flex items-center gap-0.5 cursor-pointer shrink-0"
+          className="p-0.5 rounded-full border border-slate-900/15 dark:border-white/15 bg-white/65 dark:bg-black/25 inline-flex items-center gap-0.5 cursor-pointer shrink-0"
         >
           <span
             className={`w-6 h-6 rounded-full inline-flex items-center justify-center transition-colors ${
-              !isPaid ? 'bg-white/20 text-white' : 'text-white/30'
+              !isPaid ? 'bg-slate-900/15 dark:bg-white/20 text-slate-900 dark:text-white' : 'text-slate-400 dark:text-white/30'
             }`}
           >
             <X className="w-3 h-3" aria-hidden="true" />
           </span>
           <span
             className={`w-6 h-6 rounded-full inline-flex items-center justify-center transition-colors ${
-              isPaid ? 'bg-[#FAF8EC] text-[#181816]' : 'text-white/30'
+              isPaid ? 'bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#181816]' : 'text-slate-400 dark:text-white/30'
             }`}
           >
             <Check className="w-3 h-3" strokeWidth={2.5} aria-hidden="true" />
@@ -450,7 +450,7 @@ function LedgerRow({
             type="button"
             onClick={onEdit}
             aria-label={`Edit ${item.name}`}
-            className="p-2 text-white/50 hover:text-white hover:bg-white/10 rounded-full transition-colors cursor-pointer"
+            className="p-2 text-slate-500 dark:text-white/50 hover:text-slate-950 dark:hover:text-white hover:bg-slate-900/10 dark:hover:bg-white/10 rounded-full transition-colors cursor-pointer"
           >
             <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
           </button>
@@ -458,7 +458,7 @@ function LedgerRow({
             type="button"
             onClick={onDelete}
             aria-label={`Delete ${item.name}`}
-            className="p-2 text-white/50 hover:text-rose-300 hover:bg-rose-500/15 rounded-full transition-colors cursor-pointer"
+            className="p-2 text-slate-500 dark:text-white/50 hover:text-rose-700 dark:hover:text-rose-300 hover:bg-rose-500/15 rounded-full transition-colors cursor-pointer"
           >
             <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
           </button>

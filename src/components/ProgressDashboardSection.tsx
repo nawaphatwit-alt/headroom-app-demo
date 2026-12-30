@@ -219,19 +219,19 @@ export function ProgressDashboardSection({
       {/* Section Header */}
       <div className="flex flex-wrap items-end justify-between gap-3 px-1">
         <div>
-          <h2 className="font-display text-xl sm:text-2xl font-semibold tracking-tight text-white">
+          <h2 className="font-display text-xl sm:text-2xl font-semibold tracking-tight text-slate-900 dark:text-white">
             {isEn ? 'Financial Progress Dashboard' : 'แดชบอร์ดความคืบหน้าหนี้และการเก็บเงิน'}
           </h2>
-          <p className="text-xs sm:text-sm text-white/55 mt-0.5">
+          <p className="text-xs sm:text-sm text-slate-500 dark:text-white/55 mt-0.5">
             {isEn
               ? 'Live breakdown of monthly cashflow, installment payoff milestones, and savings targets.'
               : 'ติดตามสัดส่วนเงินเดือนนี้ ยอดปลดหนี้สะสม และความคืบหน้าเป้าหมายเก็บเงินในมุมมองเดียว'}
           </p>
         </div>
 
-        <div className="text-xs text-white/60 font-mono tabular-nums">
+        <div className="text-xs text-slate-600 dark:text-white/60 font-mono tabular-nums">
           {isEn ? 'Monthly bills paid: ' : 'บิลเดือนนี้จ่ายแล้ว: '}
-          <span className="text-[#FAF8EC] font-semibold">
+          <span className="text-sky-700 dark:text-[#FAF8EC] font-semibold">
             {cashflow.paidEntriesCount}/{cashflow.totalEntriesCount}
           </span>
           {summary.totalDebt > 0 && ` (${Math.round(cashflow.monthlyBillPct)}%)`}
@@ -241,10 +241,10 @@ export function ProgressDashboardSection({
       {/* Row A: Interactive Monthly Cashflow Allocation Bar */}
       <SpotlightPanel className="rounded-2xl p-5 sm:p-6 space-y-4 animate-stagger-2">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="text-sm font-semibold text-white">
+          <div className="text-sm font-semibold text-slate-900 dark:text-white">
             {isEn ? 'Monthly Cashflow Allocation' : 'โครงสร้างการใช้เงินเดือนนี้'}
           </div>
-          <div className="text-xs text-white/60 font-mono tabular-nums sensitive-value">
+          <div className="text-xs text-slate-600 dark:text-white/60 font-mono tabular-nums sensitive-value">
             {cashflow.income > 0
               ? `${isEn ? 'Total income' : 'รายได้รวม'} ${formatTHB(cashflow.income)}`
               : isEn
@@ -255,7 +255,7 @@ export function ProgressDashboardSection({
 
         {/* Segmented Progress Track with Interactive Hover Focus */}
         <div
-          className="h-3.5 w-full rounded-full bg-white/[0.08] overflow-hidden flex gap-0.5 p-0.5"
+          className="h-3.5 w-full rounded-full bg-slate-900/[0.06] dark:bg-white/[0.08] overflow-hidden flex gap-0.5 p-0.5"
           onMouseLeave={() => setHoveredSlice(null)}
         >
           {cashflow.paidDebtPct > 0 && (
@@ -276,7 +276,7 @@ export function ProgressDashboardSection({
                 width: `${cashflow.unpaidDebtPct}%`,
                 opacity: hoveredSlice && hoveredSlice !== 'unpaid' ? 0.32 : 1,
               }}
-              className="h-full rounded-full bg-[#FAF8EC] transition-all duration-200 cursor-pointer"
+              className="h-full rounded-full bg-sky-600 dark:bg-[#FAF8EC] transition-all duration-200 cursor-pointer"
               title={`${isEn ? 'Unpaid debt' : 'หนี้รอจ่าย'}: ${formatTHB(cashflow.unpaidDebt)}`}
             />
           )}
@@ -287,7 +287,7 @@ export function ProgressDashboardSection({
                 width: `${cashflow.livingPct}%`,
                 opacity: hoveredSlice && hoveredSlice !== 'living' ? 0.32 : 1,
               }}
-              className="h-full rounded-full bg-white/35 transition-all duration-200 cursor-pointer"
+              className="h-full rounded-full bg-slate-400/55 dark:bg-white/35 transition-all duration-200 cursor-pointer"
               title={`${isEn ? 'Living budget' : 'งบกินอยู่'}: ${formatTHB(cashflow.living)}`}
             />
           )}
@@ -312,14 +312,14 @@ export function ProgressDashboardSection({
           <div
             onMouseEnter={() => setHoveredSlice('paid')}
             className={`rounded-xl px-2.5 py-2 -mx-2.5 transition-colors cursor-default ${
-              hoveredSlice === 'paid' ? 'bg-white/[0.06]' : ''
+              hoveredSlice === 'paid' ? 'bg-slate-900/[0.05] dark:bg-white/[0.06]' : ''
             }`}
           >
-            <div className="flex items-center gap-2 text-xs text-white/60">
+            <div className="flex items-center gap-2 text-xs text-slate-600 dark:text-white/60">
               <span className="w-2.5 h-2.5 rounded-xs bg-emerald-400 shrink-0" aria-hidden="true" />
               <span>{isEn ? 'Paid Debt' : 'หนี้จ่ายแล้ว'}</span>
             </div>
-            <div className="mt-1 font-mono tabular-nums text-base font-semibold text-white">
+            <div className="mt-1 font-mono tabular-nums text-base font-semibold text-slate-900 dark:text-white">
               <span className="sensitive-value">
                 <AnimatedNumber
                   value={cashflow.paidDebt}
@@ -327,7 +327,7 @@ export function ProgressDashboardSection({
                 />
               </span>
               {cashflow.income > 0 && (
-                <span className="ml-1.5 text-xs font-normal text-white/50">
+                <span className="ml-1.5 text-xs font-normal text-slate-500 dark:text-white/50">
                   {Math.round((cashflow.paidDebt / cashflow.income) * 100)}%
                 </span>
               )}
@@ -337,14 +337,14 @@ export function ProgressDashboardSection({
           <div
             onMouseEnter={() => setHoveredSlice('unpaid')}
             className={`rounded-xl px-2.5 py-2 -mx-2.5 transition-colors cursor-default ${
-              hoveredSlice === 'unpaid' ? 'bg-white/[0.06]' : ''
+              hoveredSlice === 'unpaid' ? 'bg-slate-900/[0.05] dark:bg-white/[0.06]' : ''
             }`}
           >
-            <div className="flex items-center gap-2 text-xs text-white/60">
-              <span className="w-2.5 h-2.5 rounded-xs bg-[#FAF8EC] shrink-0" aria-hidden="true" />
+            <div className="flex items-center gap-2 text-xs text-slate-600 dark:text-white/60">
+              <span className="w-2.5 h-2.5 rounded-xs bg-sky-600 dark:bg-[#FAF8EC] shrink-0" aria-hidden="true" />
               <span>{isEn ? 'Unpaid Debt' : 'หนี้รอจ่าย'}</span>
             </div>
-            <div className="mt-1 font-mono tabular-nums text-base font-semibold text-white">
+            <div className="mt-1 font-mono tabular-nums text-base font-semibold text-slate-900 dark:text-white">
               <span className="sensitive-value">
                 <AnimatedNumber
                   value={cashflow.unpaidDebt}
@@ -352,7 +352,7 @@ export function ProgressDashboardSection({
                 />
               </span>
               {cashflow.income > 0 && (
-                <span className="ml-1.5 text-xs font-normal text-white/50">
+                <span className="ml-1.5 text-xs font-normal text-slate-500 dark:text-white/50">
                   {Math.round((cashflow.unpaidDebt / cashflow.income) * 100)}%
                 </span>
               )}
@@ -362,14 +362,14 @@ export function ProgressDashboardSection({
           <div
             onMouseEnter={() => setHoveredSlice('living')}
             className={`rounded-xl px-2.5 py-2 -mx-2.5 transition-colors cursor-default ${
-              hoveredSlice === 'living' ? 'bg-white/[0.06]' : ''
+              hoveredSlice === 'living' ? 'bg-slate-900/[0.05] dark:bg-white/[0.06]' : ''
             }`}
           >
-            <div className="flex items-center gap-2 text-xs text-white/60">
-              <span className="w-2.5 h-2.5 rounded-xs bg-white/35 shrink-0" aria-hidden="true" />
+            <div className="flex items-center gap-2 text-xs text-slate-600 dark:text-white/60">
+              <span className="w-2.5 h-2.5 rounded-xs bg-slate-400/55 dark:bg-white/35 shrink-0" aria-hidden="true" />
               <span>{isEn ? 'Living Budget' : 'งบกินอยู่'}</span>
             </div>
-            <div className="mt-1 font-mono tabular-nums text-base font-semibold text-white">
+            <div className="mt-1 font-mono tabular-nums text-base font-semibold text-slate-900 dark:text-white">
               <span className="sensitive-value">
                 <AnimatedNumber
                   value={cashflow.living}
@@ -377,7 +377,7 @@ export function ProgressDashboardSection({
                 />
               </span>
               {cashflow.income > 0 && (
-                <span className="ml-1.5 text-xs font-normal text-white/50">
+                <span className="ml-1.5 text-xs font-normal text-slate-500 dark:text-white/50">
                   {Math.round((cashflow.living / cashflow.income) * 100)}%
                 </span>
               )}
@@ -387,10 +387,10 @@ export function ProgressDashboardSection({
           <div
             onMouseEnter={() => setHoveredSlice('savable')}
             className={`rounded-xl px-2.5 py-2 -mx-2.5 transition-colors cursor-default ${
-              hoveredSlice === 'savable' ? 'bg-white/[0.06]' : ''
+              hoveredSlice === 'savable' ? 'bg-slate-900/[0.05] dark:bg-white/[0.06]' : ''
             }`}
           >
-            <div className="flex items-center gap-2 text-xs text-white/60">
+            <div className="flex items-center gap-2 text-xs text-slate-600 dark:text-white/60">
               <span
                 className="w-2.5 h-2.5 rounded-xs bg-emerald-300/50 shrink-0"
                 aria-hidden="true"
@@ -399,7 +399,7 @@ export function ProgressDashboardSection({
             </div>
             <div
               className={`mt-1 font-mono tabular-nums text-base font-semibold ${
-                summary.headroom < 0 ? 'text-rose-300' : 'text-emerald-300'
+                summary.headroom < 0 ? 'text-rose-700 dark:text-rose-300' : 'text-emerald-700 dark:text-emerald-300'
               }`}
             >
               <span className="sensitive-value">
@@ -409,7 +409,7 @@ export function ProgressDashboardSection({
                 />
               </span>
               {cashflow.income > 0 && summary.headroom > 0 && (
-                <span className="ml-1.5 text-xs font-normal text-white/50">
+                <span className="ml-1.5 text-xs font-normal text-slate-500 dark:text-white/50">
                   {Math.round((summary.headroom / cashflow.income) * 100)}%
                 </span>
               )}
@@ -426,11 +426,11 @@ export function ProgressDashboardSection({
             {/* Header + Overall Debt Payoff Ring */}
             <div className="flex items-start justify-between gap-4">
               <div className="min-w-0">
-                <div className="flex items-center gap-2 text-xs text-white/55">
-                  <TrendingDown className="w-3.5 h-3.5 text-[#FAF8EC]" aria-hidden="true" />
+                <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-white/55">
+                  <TrendingDown className="w-3.5 h-3.5 text-sky-700 dark:text-[#FAF8EC]" aria-hidden="true" />
                   <span>{isEn ? 'Debt Payoff Tracker' : 'ความคืบหน้าปลดหนี้สิน'}</span>
                 </div>
-                <h3 className="mt-1.5 text-lg font-semibold text-white">
+                <h3 className="mt-1.5 text-lg font-semibold text-slate-900 dark:text-white">
                   {debtProgress.allCount > 0 ? (
                     isEn ? (
                       <>
@@ -453,7 +453,7 @@ export function ProgressDashboardSection({
                     'ยังไม่มีหนี้ผ่อนค้างชำระ'
                   )}
                 </h3>
-                <div className="mt-1 text-xs text-white/60 flex flex-wrap items-center gap-x-2 gap-y-0.5 tabular-nums">
+                <div className="mt-1 text-xs text-slate-600 dark:text-white/60 flex flex-wrap items-center gap-x-2 gap-y-0.5 tabular-nums">
                   <span>
                     {isEn ? 'Paid off' : 'จ่ายไปแล้ว'}{' '}
                     <span className="sensitive-value">
@@ -463,7 +463,7 @@ export function ProgressDashboardSection({
                   {debtProgress.latestEndMonth && (
                     <>
                       <span aria-hidden="true">·</span>
-                      <span className="text-emerald-300">
+                      <span className="text-emerald-700 dark:text-emerald-300">
                         {isEn ? 'Debt-free' : 'หมดงวดสุดท้าย'}{' '}
                         {formatThaiMonthShort(debtProgress.latestEndMonth, lang)}
                       </span>
@@ -480,7 +480,7 @@ export function ProgressDashboardSection({
                     cy="36"
                     r={ringR}
                     fill="none"
-                    stroke="rgba(255,255,255,0.12)"
+                    stroke="var(--chart-grid)"
                     strokeWidth="6"
                   />
                   <circle
@@ -488,7 +488,7 @@ export function ProgressDashboardSection({
                     cy="36"
                     r={ringR}
                     fill="none"
-                    stroke="#FAF8EC"
+                    stroke="var(--chart-accent)"
                     strokeWidth="6"
                     strokeLinecap="round"
                     strokeDasharray={ringC}
@@ -496,7 +496,7 @@ export function ProgressDashboardSection({
                     className="transition-all duration-300"
                   />
                 </svg>
-                <span className="absolute font-mono tabular-nums text-sm font-semibold text-white">
+                <span className="absolute font-mono tabular-nums text-sm font-semibold text-slate-900 dark:text-white">
                   {debtProgress.allCount > 0 ? (
                     <AnimatedNumber
                       value={debtProgress.overallPct}
@@ -511,8 +511,8 @@ export function ProgressDashboardSection({
 
             {/* Individual Installment Progress Bars */}
             {debtProgress.activePlans.length === 0 ? (
-              <div className="py-6 border-t border-white/10 text-center space-y-3">
-                <p className="text-xs text-white/60">
+              <div className="py-6 border-t border-slate-900/10 dark:border-white/10 text-center space-y-3">
+                <p className="text-xs text-slate-600 dark:text-white/60">
                   {debtProgress.completedCount > 0
                     ? isEn
                       ? `All ${debtProgress.completedCount} installment plans are paid off!`
@@ -524,38 +524,38 @@ export function ProgressDashboardSection({
                 <button
                   type="button"
                   onClick={() => onOpenAddDebt('installment')}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium bg-[#FAF8EC] text-[#181816] hover:bg-white rounded-full transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#181816] hover:bg-slate-800 dark:hover:bg-white rounded-full transition-colors cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                   {isEn ? 'Add Installment' : 'เพิ่มหนี้ผ่อน'}
                 </button>
               </div>
             ) : (
-              <div className="divide-y divide-white/[0.08] border-t border-white/10">
+              <div className="divide-y divide-slate-900/[0.08] dark:divide-white/[0.08] border-t border-slate-900/10 dark:border-white/10">
                 {debtProgress.activePlans.slice(0, 4).map((plan) => (
                   <button
                     key={plan.item.id}
                     type="button"
                     onClick={() => onEditItem(plan.item)}
-                    className="w-full py-3.5 text-left hover:bg-white/[0.03] transition-colors cursor-pointer group"
+                    className="w-full py-3.5 text-left hover:bg-white/70 dark:hover:bg-white/[0.03] transition-colors cursor-pointer group"
                   >
                     <div className="flex items-center justify-between gap-3">
-                      <span className="text-sm font-medium text-white group-hover:text-[#FAF8EC] transition-colors truncate">
+                      <span className="text-sm font-medium text-slate-900 dark:text-white group-hover:text-[#FAF8EC] transition-colors truncate">
                         {plan.item.name}
                       </span>
-                      <span className="font-mono tabular-nums text-xs font-semibold text-[#FAF8EC] shrink-0">
+                      <span className="font-mono tabular-nums text-xs font-semibold text-sky-700 dark:text-[#FAF8EC] shrink-0">
                         {Math.round(plan.pct)}%
                       </span>
                     </div>
 
-                    <div className="mt-2 h-1.5 w-full rounded-full bg-white/12 overflow-hidden">
+                    <div className="mt-2 h-1.5 w-full rounded-full bg-slate-900/[0.08] dark:bg-white/12 overflow-hidden">
                       <div
                         style={{ width: `${Math.max(3, plan.pct)}%` }}
-                        className="h-full rounded-full bg-[#FAF8EC] transition-all duration-200"
+                        className="h-full rounded-full bg-sky-600 dark:bg-[#FAF8EC] transition-all duration-200"
                       />
                     </div>
 
-                    <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-white/55 font-mono tabular-nums">
+                    <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-white/55 font-mono tabular-nums">
                       <span>
                         {isEn
                           ? `${plan.paidCount}/${plan.totalCount} mos · Ends ${formatThaiMonthShort(plan.endMonth, lang)}`
@@ -572,7 +572,7 @@ export function ProgressDashboardSection({
             )}
 
             {/* Credit Card Utilization Summary / Quick Add Strip */}
-            <div className="pt-3 border-t border-white/10">
+            <div className="pt-3 border-t border-slate-900/10 dark:border-white/10">
               {cardTotals ? (
                 <button
                   type="button"
@@ -580,22 +580,22 @@ export function ProgressDashboardSection({
                   className="w-full text-left space-y-2 group cursor-pointer"
                 >
                   <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="inline-flex items-center gap-1.5 text-white/70 group-hover:text-white transition-colors">
-                      <CreditCard className="w-3.5 h-3.5 text-[#FAF8EC]" aria-hidden="true" />
+                    <span className="inline-flex items-center gap-1.5 text-slate-700 dark:text-white/70 group-hover:text-slate-950 dark:group-hover:text-white transition-colors">
+                      <CreditCard className="w-3.5 h-3.5 text-sky-700 dark:text-[#FAF8EC]" aria-hidden="true" />
                       <span>
                         {isEn
                           ? `Credit Cards (${creditCards.length})`
                           : `วงเงินบัตรเครดิตรวม (${creditCards.length} ใบ)`}
                       </span>
                     </span>
-                    <span className="font-mono tabular-nums text-white/85">
+                    <span className="font-mono tabular-nums text-slate-800 dark:text-white/85">
                       <span className="sensitive-value">
                         {formatTHB(cardTotals.totalUsed)} / {formatTHB(cardTotals.totalLimit)}
                       </span>{' '}
                       ({Math.round(cardTotals.pct)}%)
                     </span>
                   </div>
-                  <div className="h-1.5 w-full rounded-full bg-white/12 overflow-hidden">
+                  <div className="h-1.5 w-full rounded-full bg-slate-900/[0.08] dark:bg-white/12 overflow-hidden">
                     <div
                       style={{ width: `${cardTotals.pct}%` }}
                       className={`h-full rounded-full transition-all duration-200 ${
@@ -607,21 +607,21 @@ export function ProgressDashboardSection({
                       }`}
                     />
                   </div>
-                  <div className="flex items-center justify-between text-[11px] text-white/50">
+                  <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-white/50">
                     <span className="sensitive-value">
                       {isEn
                         ? `Available ${formatTHB(Math.max(0, cardTotals.totalLimit - cardTotals.totalUsed))}`
                         : `วงเงินคงเหลือ ${formatTHB(Math.max(0, cardTotals.totalLimit - cardTotals.totalUsed))}`}
                     </span>
-                    <span className="text-[#FAF8EC] group-hover:underline underline-offset-4">
+                    <span className="text-sky-700 dark:text-[#FAF8EC] group-hover:underline underline-offset-4">
                       {isEn ? 'Manage Cards' : 'จัดการบัตร'}
                     </span>
                   </div>
                 </button>
               ) : (
                 <div className="flex items-center justify-between gap-3">
-                  <span className="inline-flex items-center gap-1.5 text-xs text-white/55">
-                    <CreditCard className="w-3.5 h-3.5 text-[#FAF8EC]" aria-hidden="true" />
+                  <span className="inline-flex items-center gap-1.5 text-xs text-slate-500 dark:text-white/55">
+                    <CreditCard className="w-3.5 h-3.5 text-sky-700 dark:text-[#FAF8EC]" aria-hidden="true" />
                     <span>
                       {isEn
                         ? 'No credit cards or credit lines added'
@@ -631,7 +631,7 @@ export function ProgressDashboardSection({
                   <button
                     type="button"
                     onClick={onOpenCardManager}
-                    className="inline-flex items-center gap-1 px-3 py-1 text-[11px] font-medium text-[#181816] bg-[#FAF8EC] hover:bg-white rounded-full transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+                    className="inline-flex items-center gap-1 px-3 py-1 text-[11px] font-medium text-white dark:text-[#181816] bg-slate-900 dark:bg-[#FAF8EC] hover:bg-slate-800 dark:hover:bg-white rounded-full transition-colors cursor-pointer shrink-0 whitespace-nowrap"
                   >
                     <Plus className="w-3 h-3" aria-hidden="true" />
                     {isEn ? 'Add Card' : 'เพิ่มบัตร'}
@@ -642,8 +642,8 @@ export function ProgressDashboardSection({
           </div>
 
           {/* Footer Link */}
-          <div className="pt-3 border-t border-white/10 flex items-center justify-between gap-3">
-            <span className="text-xs text-white/50 tabular-nums">
+          <div className="pt-3 border-t border-slate-900/10 dark:border-white/10 flex items-center justify-between gap-3">
+            <span className="text-xs text-slate-500 dark:text-white/50 tabular-nums">
               {debtProgress.activePlans.length}{' '}
               {isEn ? 'active plans' : 'รายการกำลังผ่อน'}
               {debtProgress.completedCount > 0
@@ -655,7 +655,7 @@ export function ProgressDashboardSection({
             <button
               type="button"
               onClick={() => onNavigateTab('timeline')}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-[#FAF8EC] hover:underline underline-offset-4 cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-sky-700 dark:text-[#FAF8EC] hover:underline underline-offset-4 cursor-pointer whitespace-nowrap"
             >
               <span>{isEn ? 'Full Payoff Schedule' : 'ดูตารางปลดหนี้ทั้งหมด'}</span>
               <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />

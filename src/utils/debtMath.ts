@@ -1068,11 +1068,11 @@ export const ASSET_CATEGORY_ORDER: AssetCategory[] = [
 ];
 
 export const ASSET_CATEGORY_COLORS: Record<AssetCategory, string> = {
-  cash: '#FAF8EC',
-  deposit: '#6EE7B7',
-  investment: '#7DD3FC',
-  gold_crypto: '#FCD34D',
-  property: '#C4B5FD',
+  cash: 'var(--chart-accent)',
+  deposit: '#10B981',
+  investment: '#38BDF8',
+  gold_crypto: '#F59E0B',
+  property: '#A78BFA',
 };
 
 const ASSET_CATEGORY_LABELS_I18N: Record<AppLanguage, Record<AssetCategory, string>> = {

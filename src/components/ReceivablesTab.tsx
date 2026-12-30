@@ -474,18 +474,18 @@ export function ReceivablesTab({
       <section className="glass-panel rounded-[26px] p-5 sm:p-6 space-y-5">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
-            <div className="flex items-center gap-2 text-xs text-white/55">
-              <HandCoins className="w-4 h-4 text-[#FAF8EC]" aria-hidden="true" />
+            <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-white/55">
+              <HandCoins className="w-4 h-4 text-sky-700 dark:text-[#FAF8EC]" aria-hidden="true" />
               <span>
                 {isEn
                   ? 'Receivables & Friend Card Favors'
                   : 'เงินให้ยืม & ลูกหนี้ส่วนตัว'}
               </span>
             </div>
-            <h1 className="mt-1 font-display text-xl sm:text-2xl font-semibold tracking-tight text-white">
+            <h1 className="mt-1 font-display text-xl sm:text-2xl font-semibold tracking-tight text-slate-900 dark:text-white">
               {isEn ? 'Track Money Lent to Others' : 'ติดตามยอดคนอื่นยืมเงินและรูดบัตรแทน'}
             </h1>
-            <p className="mt-1 text-xs sm:text-sm text-white/55 max-w-2xl leading-relaxed">
+            <p className="mt-1 text-xs sm:text-sm text-slate-500 dark:text-white/55 max-w-2xl leading-relaxed">
               {isEn
                 ? 'Link loans to cash accounts or credit cards so your real balances and card limits stay accurate without distorting personal DSR.'
                 : 'ผูกยอดให้ยืมกับบัญชีเงินสดหรือบัตรเครดิตได้ทันที ยอดวงเงินและเงินสดจริงอัปเดตอัตโนมัติ โดยไม่กวนค่า DSR และหนี้ส่วนตัวของคุณ'}
@@ -495,7 +495,7 @@ export function ReceivablesTab({
           <button
             type="button"
             onClick={openAddModal}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 text-xs font-semibold bg-[#FAF8EC] text-[#141413] hover:bg-white rounded-xl transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 text-xs font-semibold bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#141413] hover:bg-slate-800 dark:hover:bg-white rounded-xl transition-colors cursor-pointer whitespace-nowrap shrink-0"
           >
             <Plus className="w-4 h-4" aria-hidden="true" />
             <span>{isEn ? 'Log Lent Money' : 'บันทึกเงินให้ยืม'}</span>
@@ -503,15 +503,15 @@ export function ReceivablesTab({
         </div>
 
         {/* 3 Horizontal KPIs */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-4 border-t border-white/[0.08]">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-4 border-t border-slate-900/[0.08] dark:border-white/[0.08]">
           <div className="space-y-1">
-            <div className="text-xs text-white/55">
+            <div className="text-xs text-slate-500 dark:text-white/55">
               {isEn ? 'Total Outstanding' : 'ยอดค้างรับรวมทั้งหมด'}
             </div>
-            <div className="font-mono tabular-nums text-2xl sm:text-[1.85rem] font-semibold text-[#FAF8EC] leading-none sensitive-value">
+            <div className="font-mono tabular-nums text-2xl sm:text-[1.85rem] font-semibold text-sky-700 dark:text-[#FAF8EC] leading-none sensitive-value">
               {formatTHB(summary.totalOutstanding)}
             </div>
-            <div className="text-[11px] text-white/45 tabular-nums">
+            <div className="text-[11px] text-slate-500 dark:text-white/45 tabular-nums">
               {summary.activeCount > 0
                 ? isEn
                   ? `${summary.activeCount} active item(s) across ${summary.borrowers.length} borrower(s)`
@@ -523,15 +523,15 @@ export function ReceivablesTab({
           </div>
 
           <div className="space-y-1 sm:border-l sm:border-white/[0.08] sm:pl-5">
-            <div className="text-xs text-white/55">
+            <div className="text-xs text-slate-500 dark:text-white/55">
               {isEn
                 ? `Repaid in ${formatThaiMonthShort(activeMonth, lang)}`
                 : `รับคืนแล้วเดือน ${formatThaiMonthShort(activeMonth, lang)}`}
             </div>
-            <div className="font-mono tabular-nums text-2xl sm:text-[1.85rem] font-semibold text-emerald-300 leading-none sensitive-value">
+            <div className="font-mono tabular-nums text-2xl sm:text-[1.85rem] font-semibold text-emerald-700 dark:text-emerald-300 leading-none sensitive-value">
               {formatTHB(summary.repaidThisMonth)}
             </div>
-            <div className="text-[11px] text-white/45 tabular-nums sensitive-value">
+            <div className="text-[11px] text-slate-500 dark:text-white/45 tabular-nums sensitive-value">
               {isEn
                 ? `All-time repaid ${formatTHB(summary.totalRepaidAllTime)}`
                 : `รับคืนสะสมทั้งหมด ${formatTHB(summary.totalRepaidAllTime)}`}
@@ -539,20 +539,20 @@ export function ReceivablesTab({
           </div>
 
           <div className="space-y-1 sm:border-l sm:border-white/[0.08] sm:pl-5">
-            <div className="text-xs text-white/55">
+            <div className="text-xs text-slate-500 dark:text-white/55">
               {isEn ? 'Overdue & Settled' : 'เกินกำหนด & ปิดยอดแล้ว'}
             </div>
             <div
               className={`font-mono tabular-nums text-2xl sm:text-[1.85rem] font-semibold leading-none ${
-                summary.overdueCount > 0 ? 'text-rose-400' : 'text-white'
+                summary.overdueCount > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-900 dark:text-white'
               }`}
             >
               {summary.overdueCount}{' '}
-              <span className="text-sm font-sans font-normal text-white/50">
+              <span className="text-sm font-sans font-normal text-slate-500 dark:text-white/50">
                 {isEn ? 'overdue' : 'รายการเกินกำหนด'}
               </span>
             </div>
-            <div className="text-[11px] text-white/45 tabular-nums">
+            <div className="text-[11px] text-slate-500 dark:text-white/45 tabular-nums">
               {isEn
                 ? `${summary.settledCount} loan(s) fully repaid`
                 : `คืนครบเรียบร้อยแล้ว ${summary.settledCount} รายการ`}
@@ -568,10 +568,10 @@ export function ReceivablesTab({
           <div className="space-y-4">
             <div className="flex items-center justify-between gap-3">
               <div>
-                <h2 className="text-sm font-semibold text-white">
+                <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
                   {isEn ? 'Outstanding by Borrower' : 'สรุปยอดค้างแยกตามรายชื่อ'}
                 </h2>
-                <p className="text-xs text-white/50 mt-0.5">
+                <p className="text-xs text-slate-500 dark:text-white/50 mt-0.5">
                   {isEn
                     ? 'Click any person to filter their loans below.'
                     : 'คลิกที่ชื่อผู้ยืมเพื่อกรองดูรายการทั้งหมดของคนนั้น'}
@@ -581,7 +581,7 @@ export function ReceivablesTab({
                 <button
                   type="button"
                   onClick={() => setSelectedBorrower(null)}
-                  className="text-xs font-medium text-[#FAF8EC] hover:underline underline-offset-4 cursor-pointer whitespace-nowrap"
+                  className="text-xs font-medium text-sky-700 dark:text-[#FAF8EC] hover:underline underline-offset-4 cursor-pointer whitespace-nowrap"
                 >
                   {isEn ? 'Show all' : 'แสดงทุกคน'}
                 </button>
@@ -589,16 +589,16 @@ export function ReceivablesTab({
             </div>
 
             {summary.borrowers.length === 0 ? (
-              <div className="py-8 text-center border-t border-white/[0.07] space-y-2">
-                <UserRound className="w-6 h-6 text-white/30 mx-auto" aria-hidden="true" />
-                <p className="text-xs text-white/50">
+              <div className="py-8 text-center border-t border-slate-900/[0.08] dark:border-white/[0.07] space-y-2">
+                <UserRound className="w-6 h-6 text-slate-400 dark:text-white/30 mx-auto" aria-hidden="true" />
+                <p className="text-xs text-slate-500 dark:text-white/50">
                   {isEn
                     ? 'No active borrowers right now. Record a loan to group balances by person.'
                     : 'ยังไม่มีผู้ยืมที่ค้างยอด เมื่อบันทึกรายการ ระบบจะรวมยอดตามชื่อแต่ละคนให้ที่นี่'}
                 </p>
               </div>
             ) : (
-              <div className="divide-y divide-white/[0.07] border-t border-white/[0.07]">
+              <div className="divide-y divide-slate-900/[0.08] dark:divide-white/[0.07] border-t border-slate-900/[0.08] dark:border-white/[0.07]">
                 {summary.borrowers.map((b) => {
                   const isSelected =
                     selectedBorrower?.toLowerCase() === b.borrowerName.toLowerCase();
@@ -614,7 +614,7 @@ export function ReceivablesTab({
                         setSelectedBorrower(isSelected ? null : b.borrowerName)
                       }
                       className={`w-full py-3 px-2.5 -mx-2.5 rounded-xl text-left transition-colors cursor-pointer ${
-                        isSelected ? 'bg-[#FAF8EC]/12' : 'hover:bg-white/[0.04]'
+                        isSelected ? 'bg-sky-500/10 dark:bg-[#FAF8EC]/12' : 'hover:bg-white/75 dark:hover:bg-white/[0.04]'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-3">
@@ -622,25 +622,25 @@ export function ReceivablesTab({
                           <div
                             className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-semibold shrink-0 ${
                               isSelected
-                                ? 'bg-[#FAF8EC] text-[#141413]'
-                                : 'bg-white/[0.08] text-[#FAF8EC]'
+                                ? 'bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#141413]'
+                                : 'bg-slate-900/[0.06] dark:bg-white/[0.08] text-sky-700 dark:text-[#FAF8EC]'
                             }`}
                           >
                             {b.borrowerName.slice(0, 1).toUpperCase()}
                           </div>
                           <div className="min-w-0">
                             <div className="flex items-center gap-2">
-                              <span className="text-sm font-medium text-white truncate">
+                              <span className="text-sm font-medium text-slate-900 dark:text-white truncate">
                                 {b.borrowerName}
                               </span>
                               {b.hasOverdue && (
-                                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-rose-400 shrink-0">
+                                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-rose-600 dark:text-rose-400 shrink-0">
                                   <AlertTriangle className="w-3 h-3" aria-hidden="true" />
                                   {isEn ? 'Overdue' : 'เลยกำหนด'}
                                 </span>
                               )}
                             </div>
-                            <div className="text-[11px] text-white/45 tabular-nums">
+                            <div className="text-[11px] text-slate-500 dark:text-white/45 tabular-nums">
                               {b.activeItemCount}{' '}
                               {isEn ? 'active loan(s)' : 'รายการที่ยังค้าง'}
                             </div>
@@ -648,20 +648,20 @@ export function ReceivablesTab({
                         </div>
 
                         <div className="text-right shrink-0">
-                          <div className="font-mono tabular-nums text-sm font-semibold text-[#FAF8EC] sensitive-value">
+                          <div className="font-mono tabular-nums text-sm font-semibold text-sky-700 dark:text-[#FAF8EC] sensitive-value">
                             {formatTHB(b.totalRemaining)}
                           </div>
-                          <div className="text-[10px] font-mono tabular-nums text-white/45">
+                          <div className="text-[10px] font-mono tabular-nums text-slate-500 dark:text-white/45">
                             {Math.round(sharePct)}%
                           </div>
                         </div>
                       </div>
 
-                      <div className="mt-2 h-1 w-full rounded-full bg-white/[0.08] overflow-hidden">
+                      <div className="mt-2 h-1 w-full rounded-full bg-slate-900/[0.06] dark:bg-white/[0.08] overflow-hidden">
                         <div
                           style={{ width: `${Math.max(4, sharePct)}%` }}
                           className={`h-full rounded-full transition-all duration-200 ${
-                            b.hasOverdue ? 'bg-rose-400' : 'bg-[#FAF8EC]'
+                            b.hasOverdue ? 'bg-rose-400' : 'bg-sky-600 dark:bg-[#FAF8EC]'
                           }`}
                         />
                       </div>
@@ -757,9 +757,9 @@ export function ReceivablesTab({
 
       {/* Row 3: Filterable Receivables Ledger */}
       <section className="glass-panel rounded-[26px] overflow-hidden">
-        <div className="px-5 sm:px-6 py-4 border-b border-white/10 flex flex-wrap items-center justify-between gap-3">
+        <div className="px-5 sm:px-6 py-4 border-b border-slate-900/10 dark:border-white/10 flex flex-wrap items-center justify-between gap-3">
           {/* Status Filter Tabs */}
-          <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl bg-[#09090A] border border-white/[0.08]">
+          <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl bg-white/85 dark:bg-[#09090A] border border-slate-900/[0.08] dark:border-white/[0.08]">
             {(
               [
                 { id: 'all', label: isEn ? 'All' : 'ทั้งหมด', count: receivables.length },
@@ -776,14 +776,14 @@ export function ReceivablesTab({
                   onClick={() => setStatusFilter(tab.id)}
                   className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
                     active
-                      ? 'bg-[#FAF8EC] text-[#141413]'
-                      : 'text-white/60 hover:text-white'
+                      ? 'bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#141413]'
+                      : 'text-slate-600 dark:text-white/60 hover:text-slate-950 dark:hover:text-white'
                   }`}
                 >
                   <span>{tab.label}</span>
                   <span
                     className={`font-mono tabular-nums text-[11px] ${
-                      active ? 'text-[#57564F]' : 'text-white/40'
+                      active ? 'text-[#57564F]' : 'text-slate-400 dark:text-white/40'
                     }`}
                   >
                     {tab.count}
@@ -797,7 +797,7 @@ export function ReceivablesTab({
           <div className="flex items-center gap-2 flex-1 sm:flex-initial sm:min-w-[230px]">
             <div className="relative flex-1">
               <Search
-                className="w-3.5 h-3.5 text-white/40 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                className="w-3.5 h-3.5 text-slate-400 dark:text-white/40 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
                 aria-hidden="true"
               />
               <input
@@ -805,7 +805,7 @@ export function ReceivablesTab({
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={isEn ? 'Search borrower or item...' : 'ค้นหาชื่อผู้ยืมหรือรายการ...'}
-                className="w-full pl-8 pr-3 py-2 text-xs text-white placeholder:text-white/35 bg-[#09090A] border border-white/10 rounded-xl focus:outline-none focus:border-[#FAF8EC]/60"
+                className="w-full pl-8 pr-3 py-2 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-white/35 bg-white/85 dark:bg-[#09090A] border border-slate-900/10 dark:border-white/10 rounded-xl focus:outline-none focus:border-sky-500/70 dark:focus:border-[#FAF8EC]/60"
               />
             </div>
           </div>
@@ -813,15 +813,15 @@ export function ReceivablesTab({
 
         {/* Selected Borrower Filter Banner */}
         {selectedBorrower && (
-          <div className="px-5 sm:px-6 py-2.5 bg-white/[0.04] border-b border-white/[0.08] flex items-center justify-between gap-3 text-xs">
-            <span className="text-white/75">
+          <div className="px-5 sm:px-6 py-2.5 bg-white/55 dark:bg-white/[0.04] border-b border-slate-900/[0.08] dark:border-white/[0.08] flex items-center justify-between gap-3 text-xs">
+            <span className="text-slate-700 dark:text-white/75">
               {isEn ? 'Showing loans for:' : 'กำลังกรองเฉพาะผู้ยืม:'}{' '}
-              <strong className="text-[#FAF8EC]">{selectedBorrower}</strong>
+              <strong className="text-sky-700 dark:text-[#FAF8EC]">{selectedBorrower}</strong>
             </span>
             <button
               type="button"
               onClick={() => setSelectedBorrower(null)}
-              className="text-white/60 hover:text-white inline-flex items-center gap-1 cursor-pointer"
+              className="text-slate-600 dark:text-white/60 hover:text-slate-950 dark:hover:text-white inline-flex items-center gap-1 cursor-pointer"
             >
               <X className="w-3.5 h-3.5" aria-hidden="true" />
               <span>{isEn ? 'Clear' : 'ล้างตัวกรอง'}</span>
@@ -832,14 +832,14 @@ export function ReceivablesTab({
         {/* List / Empty State */}
         {receivables.length === 0 ? (
           <div className="px-6 py-14 text-center space-y-4">
-            <div className="w-12 h-12 rounded-2xl bg-[#FAF8EC]/12 text-[#FAF8EC] mx-auto flex items-center justify-center">
+            <div className="w-12 h-12 rounded-2xl bg-sky-500/10 dark:bg-[#FAF8EC]/12 text-sky-700 dark:text-[#FAF8EC] mx-auto flex items-center justify-center">
               <HandCoins className="w-5 h-5" aria-hidden="true" />
             </div>
             <div className="space-y-1">
-              <p className="text-base font-medium text-white">
+              <p className="text-base font-medium text-slate-900 dark:text-white">
                 {isEn ? 'No lent money recorded yet' : 'ยังไม่มีรายการเงินให้ยืม'}
               </p>
-              <p className="text-xs sm:text-sm text-white/55 max-w-md mx-auto leading-relaxed">
+              <p className="text-xs sm:text-sm text-slate-500 dark:text-white/55 max-w-md mx-auto leading-relaxed">
                 {isEn
                   ? 'Record when someone borrows cash or uses your credit card. Track partial or monthly repayments and keep balances synced automatically.'
                   : 'จดบันทึกเวลาเพื่อนหรือคนรู้จักยืมเงินสดหรือฝากซื้อของผ่านบัตรเครดิต รองรับทั้งทยอยคืนและผ่อนเป็นงวด พร้อมคืนยอดบัญชีและวงเงินอัตโนมัติ'}
@@ -848,18 +848,18 @@ export function ReceivablesTab({
             <button
               type="button"
               onClick={openAddModal}
-              className="inline-flex items-center gap-1.5 px-5 py-2.5 text-xs font-semibold bg-[#FAF8EC] text-[#141413] hover:bg-white rounded-xl transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-5 py-2.5 text-xs font-semibold bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#141413] hover:bg-slate-800 dark:hover:bg-white rounded-xl transition-colors cursor-pointer"
             >
               <Plus className="w-4 h-4" aria-hidden="true" />
               <span>{isEn ? 'Log First Lent Item' : 'บันทึกรายการแรก'}</span>
             </button>
           </div>
         ) : filteredItems.length === 0 ? (
-          <div className="px-6 py-10 text-center text-xs text-white/50">
+          <div className="px-6 py-10 text-center text-xs text-slate-500 dark:text-white/50">
             {isEn ? 'No matching loans for this filter.' : 'ไม่พบรายการที่ตรงกับเงื่อนไขที่เลือก'}
           </div>
         ) : (
-          <ul className="divide-y divide-white/[0.07]">
+          <ul className="divide-y divide-slate-900/[0.08] dark:divide-white/[0.07]">
             {filteredItems.map(({ item, metrics }) => {
               const sourceLabel =
                 item.sourceType === 'cash'
@@ -882,7 +882,7 @@ export function ReceivablesTab({
               const isConfirmingDelete = confirmDeleteId === item.id;
 
               return (
-                <li key={item.id} className="px-5 sm:px-6 py-5 space-y-3.5 hover:bg-white/[0.02] transition-colors">
+                <li key={item.id} className="px-5 sm:px-6 py-5 space-y-3.5 hover:bg-white/70 dark:hover:bg-white/[0.02] transition-colors">
                   {/* Top Row: Borrower + Title + Remaining Amount */}
                   <div className="flex flex-wrap items-start justify-between gap-4">
                     <div className="flex items-start gap-3 min-w-0 flex-1">
@@ -895,7 +895,7 @@ export function ReceivablesTab({
                               title: `${item.borrowerName} · ${item.title}`,
                             })
                           }
-                          className="w-11 h-11 rounded-xl overflow-hidden border border-white/15 shrink-0 cursor-pointer hover:opacity-90"
+                          className="w-11 h-11 rounded-xl overflow-hidden border border-slate-900/15 dark:border-white/15 shrink-0 cursor-pointer hover:opacity-90"
                           title={isEn ? 'View slip' : 'ดูสลิป/รูปแนบ'}
                         >
                           <img
@@ -908,10 +908,10 @@ export function ReceivablesTab({
                         <div
                           className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 text-sm font-semibold ${
                             metrics.isSettled
-                              ? 'bg-emerald-400/15 text-emerald-300'
+                              ? 'bg-emerald-400/15 text-emerald-700 dark:text-emerald-300'
                               : metrics.isOverdue
-                              ? 'bg-rose-500/15 text-rose-300'
-                              : 'bg-white/[0.08] text-[#FAF8EC]'
+                              ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
+                              : 'bg-slate-900/[0.06] dark:bg-white/[0.08] text-sky-700 dark:text-[#FAF8EC]'
                           }`}
                         >
                           {metrics.isSettled ? (
@@ -924,20 +924,20 @@ export function ReceivablesTab({
 
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                          <span className="text-sm sm:text-base font-semibold text-white">
+                          <span className="text-sm sm:text-base font-semibold text-slate-900 dark:text-white">
                             {item.borrowerName}
                           </span>
-                          <span aria-hidden="true" className="text-white/25">
+                          <span aria-hidden="true" className="text-slate-400 dark:text-white/25">
                             ·
                           </span>
-                          <span className="text-sm text-white/80 truncate">{item.title}</span>
+                          <span className="text-sm text-slate-700 dark:text-white/80 truncate">{item.title}</span>
                           {metrics.isSettled && (
-                            <span className="text-[11px] font-medium text-emerald-400">
+                            <span className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
                               {isEn ? 'Settled' : 'คืนครบแล้ว'}
                             </span>
                           )}
                           {metrics.isOverdue && (
-                            <span className="text-[11px] font-medium text-rose-400">
+                            <span className="text-[11px] font-medium text-rose-600 dark:text-rose-400">
                               {isEn
                                 ? `Overdue ${metrics.daysOverdue}d`
                                 : `เกินกำหนด ${metrics.daysOverdue} วัน`}
@@ -946,19 +946,19 @@ export function ReceivablesTab({
                         </div>
 
                         {/* Unboxed Metadata Row */}
-                        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-white/50">
+                        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500 dark:text-white/50">
                           <span
                             className={
                               item.sourceType === 'card'
-                                ? 'text-amber-300/90'
+                                ? 'text-amber-700 dark:text-amber-300/90'
                                 : item.sourceType === 'cash'
-                                ? 'text-white/70'
-                                : 'text-white/45'
+                                ? 'text-slate-700 dark:text-white/70'
+                                : 'text-slate-500 dark:text-white/45'
                             }
                           >
                             {sourceLabel}
                           </span>
-                          <span aria-hidden="true" className="text-white/25">
+                          <span aria-hidden="true" className="text-slate-400 dark:text-white/25">
                             ·
                           </span>
                           <span>
@@ -966,10 +966,10 @@ export function ReceivablesTab({
                           </span>
                           {item.repaymentMode === 'installment' && metrics.totalInstallments && (
                             <>
-                              <span aria-hidden="true" className="text-white/25">
+                              <span aria-hidden="true" className="text-slate-400 dark:text-white/25">
                                 ·
                               </span>
-                              <span className="font-mono tabular-nums text-white/70">
+                              <span className="font-mono tabular-nums text-slate-700 dark:text-white/70">
                                 {isEn
                                   ? `Installment ${metrics.paidInstallments}/${metrics.totalInstallments} (~${formatTHB(metrics.perInstallmentAmount ?? 0)}/mo)`
                                   : `ผ่อนคืน ${metrics.paidInstallments}/${metrics.totalInstallments} งวด (~${formatTHB(metrics.perInstallmentAmount ?? 0)}/งวด)`}
@@ -978,10 +978,10 @@ export function ReceivablesTab({
                           )}
                           {!metrics.isSettled && metrics.nextDueDate && (
                             <>
-                              <span aria-hidden="true" className="text-white/25">
+                              <span aria-hidden="true" className="text-slate-400 dark:text-white/25">
                                 ·
                               </span>
-                              <span className={metrics.isOverdue ? 'text-rose-300' : ''}>
+                              <span className={metrics.isOverdue ? 'text-rose-700 dark:text-rose-300' : ''}>
                                 {isEn ? 'Due' : 'นัดคืน'}{' '}
                                 {formatDateDisplay(metrics.nextDueDate, lang)}
                               </span>
@@ -989,7 +989,7 @@ export function ReceivablesTab({
                           )}
                           {item.note && (
                             <>
-                              <span aria-hidden="true" className="text-white/25">
+                              <span aria-hidden="true" className="text-slate-400 dark:text-white/25">
                                 ·
                               </span>
                               <span className="truncate max-w-[220px]">{item.note}</span>
@@ -1001,7 +1001,7 @@ export function ReceivablesTab({
 
                     {/* Right Numeric Summary */}
                     <div className="text-right shrink-0">
-                      <div className="text-[11px] text-white/45">
+                      <div className="text-[11px] text-slate-500 dark:text-white/45">
                         {metrics.isSettled
                           ? isEn
                             ? 'Total Lent'
@@ -1013,17 +1013,17 @@ export function ReceivablesTab({
                       <div
                         className={`font-mono tabular-nums text-lg font-semibold sensitive-value ${
                           metrics.isSettled
-                            ? 'text-emerald-300'
+                            ? 'text-emerald-700 dark:text-emerald-300'
                             : metrics.isOverdue
-                            ? 'text-rose-400'
-                            : 'text-[#FAF8EC]'
+                            ? 'text-rose-600 dark:text-rose-400'
+                            : 'text-sky-700 dark:text-[#FAF8EC]'
                         }`}
                       >
                         {metrics.isSettled
                           ? formatTHB(item.principal)
                           : formatTHB(metrics.remainingAmount)}
                       </div>
-                      <div className="text-[11px] font-mono tabular-nums text-white/45 sensitive-value">
+                      <div className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-white/45 sensitive-value">
                         {isEn ? 'Repaid' : 'คืนแล้ว'} {formatTHB(metrics.totalRepaid)} /{' '}
                         {formatTHB(item.principal)}
                       </div>
@@ -1031,7 +1031,7 @@ export function ReceivablesTab({
                   </div>
 
                   {/* Progress Track */}
-                  <div className="h-1.5 w-full rounded-full bg-white/[0.08] overflow-hidden">
+                  <div className="h-1.5 w-full rounded-full bg-slate-900/[0.06] dark:bg-white/[0.08] overflow-hidden">
                     <div
                       style={{ width: `${Math.max(metrics.totalRepaid > 0 ? 3 : 0, metrics.progressPct)}%` }}
                       className={`h-full rounded-full transition-all duration-300 ${
@@ -1039,7 +1039,7 @@ export function ReceivablesTab({
                           ? 'bg-emerald-400'
                           : metrics.isOverdue
                           ? 'bg-rose-400'
-                          : 'bg-[#FAF8EC]'
+                          : 'bg-sky-600 dark:bg-[#FAF8EC]'
                       }`}
                     />
                   </div>
@@ -1051,7 +1051,7 @@ export function ReceivablesTab({
                         <button
                           type="button"
                           onClick={() => openRepayModal(item)}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold bg-[#FAF8EC] text-[#141413] hover:bg-white rounded-xl transition-colors cursor-pointer"
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#141413] hover:bg-slate-800 dark:hover:bg-white rounded-xl transition-colors cursor-pointer"
                         >
                           <ArrowDownLeft className="w-3.5 h-3.5" aria-hidden="true" />
                           <span>{isEn ? 'Record Repayment' : 'บันทึกการคืนเงิน'}</span>
@@ -1062,12 +1062,12 @@ export function ReceivablesTab({
                         <button
                           type="button"
                           onClick={() => handleCopyReminder(item)}
-                          className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-white/80 hover:text-white bg-white/[0.06] hover:bg-white/[0.11] border border-white/10 rounded-xl transition-colors cursor-pointer"
+                          className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 dark:text-white/80 hover:text-slate-950 dark:hover:text-white bg-slate-900/[0.05] dark:bg-white/[0.06] hover:bg-slate-900/10 dark:hover:bg-sky-500/12 dark:bg-white/[0.11] border border-slate-900/10 dark:border-white/10 rounded-xl transition-colors cursor-pointer"
                         >
                           {copiedId === item.id ? (
                             <>
-                              <Check className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
-                              <span className="text-emerald-300">
+                              <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                              <span className="text-emerald-700 dark:text-emerald-300">
                                 {isEn ? 'Copied!' : 'คัดลอกแล้ว!'}
                               </span>
                             </>
@@ -1084,7 +1084,7 @@ export function ReceivablesTab({
                         <button
                           type="button"
                           onClick={() => toggleHistory(item.id)}
-                          className="inline-flex items-center gap-1 px-3 py-2 text-xs font-medium text-white/65 hover:text-white rounded-xl hover:bg-white/[0.06] transition-colors cursor-pointer"
+                          className="inline-flex items-center gap-1 px-3 py-2 text-xs font-medium text-slate-600 dark:text-white/65 hover:text-slate-950 dark:hover:text-white rounded-xl hover:bg-slate-900/[0.08] dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
                         >
                           <span>
                             {isEn
@@ -1104,7 +1104,7 @@ export function ReceivablesTab({
                     <div className="flex items-center gap-1 shrink-0">
                       {isConfirmingDelete ? (
                         <div className="flex items-center gap-1.5 text-xs">
-                          <span className="text-rose-300">
+                          <span className="text-rose-700 dark:text-rose-300">
                             {isEn ? 'Reverse & delete?' : 'ลบและคืนยอดเดิม?'}
                           </span>
                           <button
@@ -1113,14 +1113,14 @@ export function ReceivablesTab({
                               onDeleteReceivable(item.id);
                               setConfirmDeleteId(null);
                             }}
-                            className="px-2.5 py-1.5 rounded-lg bg-rose-500/25 text-rose-200 hover:bg-rose-500/40 font-medium cursor-pointer"
+                            className="px-2.5 py-1.5 rounded-lg bg-rose-500/25 text-rose-800 dark:text-rose-200 hover:bg-rose-500/40 font-medium cursor-pointer"
                           >
                             {isEn ? 'Confirm' : 'ยืนยันลบ'}
                           </button>
                           <button
                             type="button"
                             onClick={() => setConfirmDeleteId(null)}
-                            className="px-2 py-1.5 rounded-lg text-white/60 hover:text-white cursor-pointer"
+                            className="px-2 py-1.5 rounded-lg text-slate-600 dark:text-white/60 hover:text-slate-950 dark:hover:text-white cursor-pointer"
                           >
                             {isEn ? 'Cancel' : 'ยกเลิก'}
                           </button>
@@ -1131,7 +1131,7 @@ export function ReceivablesTab({
                             type="button"
                             onClick={() => openEditModal(item)}
                             aria-label={`Edit ${item.title}`}
-                            className="p-2 text-white/55 hover:text-white hover:bg-white/10 rounded-xl transition-colors cursor-pointer"
+                            className="p-2 text-slate-500 dark:text-white/55 hover:text-slate-950 dark:hover:text-white hover:bg-slate-900/10 dark:hover:bg-white/10 rounded-xl transition-colors cursor-pointer"
                           >
                             <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
                           </button>
@@ -1139,7 +1139,7 @@ export function ReceivablesTab({
                             type="button"
                             onClick={() => setConfirmDeleteId(item.id)}
                             aria-label={`Delete ${item.title}`}
-                            className="p-2 text-white/55 hover:text-rose-300 hover:bg-rose-500/15 rounded-xl transition-colors cursor-pointer"
+                            className="p-2 text-slate-500 dark:text-white/55 hover:text-rose-700 dark:hover:text-rose-300 hover:bg-rose-500/15 rounded-xl transition-colors cursor-pointer"
                           >
                             <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                           </button>
@@ -1150,7 +1150,7 @@ export function ReceivablesTab({
 
                   {/* Expandable Repayment History */}
                   {isHistoryOpen && item.repayments.length > 0 && (
-                    <div className="mt-2 rounded-2xl bg-[#09090A]/80 border border-white/[0.08] divide-y divide-white/[0.06] animate-panel-enter">
+                    <div className="mt-2 rounded-2xl bg-[#09090A]/80 border border-slate-900/[0.08] dark:border-white/[0.08] divide-y divide-slate-900/[0.07] dark:divide-white/[0.06] animate-panel-enter">
                       {item.repayments.map((rep, idx) => {
                         const destName =
                           rep.receivedToAssetId && assetNameMap.has(rep.receivedToAssetId)
@@ -1162,25 +1162,25 @@ export function ReceivablesTab({
                             className="px-4 py-2.5 flex items-center justify-between gap-3 text-xs"
                           >
                             <div className="min-w-0">
-                              <div className="flex flex-wrap items-center gap-x-2 text-white/85">
-                                <span className="font-mono text-white/45">#{idx + 1}</span>
+                              <div className="flex flex-wrap items-center gap-x-2 text-slate-800 dark:text-white/85">
+                                <span className="font-mono text-slate-500 dark:text-white/45">#{idx + 1}</span>
                                 <span>{formatDateDisplay(rep.date, lang)}</span>
                                 {destName && (
                                   <>
-                                    <span aria-hidden="true" className="text-white/25">
+                                    <span aria-hidden="true" className="text-slate-400 dark:text-white/25">
                                       ·
                                     </span>
-                                    <span className="text-emerald-300/90">
+                                    <span className="text-emerald-700 dark:text-emerald-300/90">
                                       → {destName}
                                     </span>
                                   </>
                                 )}
                                 {rep.note && (
                                   <>
-                                    <span aria-hidden="true" className="text-white/25">
+                                    <span aria-hidden="true" className="text-slate-400 dark:text-white/25">
                                       ·
                                     </span>
-                                    <span className="text-white/50 truncate max-w-[200px]">
+                                    <span className="text-slate-500 dark:text-white/50 truncate max-w-[200px]">
                                       {rep.note}
                                     </span>
                                   </>
@@ -1189,7 +1189,7 @@ export function ReceivablesTab({
                             </div>
 
                             <div className="flex items-center gap-2 shrink-0">
-                              <span className="font-mono tabular-nums font-semibold text-emerald-300 sensitive-value">
+                              <span className="font-mono tabular-nums font-semibold text-emerald-700 dark:text-emerald-300 sensitive-value">
                                 +{formatTHB(rep.amount)}
                               </span>
                               <button
@@ -1201,7 +1201,7 @@ export function ReceivablesTab({
                                     : 'ลบรายการคืนนี้และปรับยอดกลับ'
                                 }
                                 aria-label={isEn ? 'Delete repayment' : 'ลบรายการคืนเงิน'}
-                                className="p-1.5 text-white/40 hover:text-rose-300 hover:bg-rose-500/15 rounded-lg transition-colors cursor-pointer"
+                                className="p-1.5 text-slate-400 dark:text-white/40 hover:text-rose-700 dark:hover:text-rose-300 hover:bg-rose-500/15 rounded-lg transition-colors cursor-pointer"
                               >
                                 <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                               </button>
@@ -1222,16 +1222,16 @@ export function ReceivablesTab({
       {formOpen && (
         <ModalPortal onClose={() => setFormOpen(false)}>
           <div
-            className="no-print fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/75 backdrop-blur-sm overflow-y-auto"
+            className="no-print fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/40 dark:bg-black/75 backdrop-blur-sm overflow-y-auto"
             onClick={() => setFormOpen(false)}
             role="dialog"
             aria-modal="true"
           >
             <div
-              className="w-full sm:max-w-lg glass-window rounded-t-[28px] sm:rounded-[28px] overflow-hidden text-white animate-panel-enter sm:my-auto max-h-[92vh] flex flex-col"
+              className="w-full sm:max-w-lg glass-window rounded-t-[28px] sm:rounded-[28px] overflow-hidden text-slate-900 dark:text-white animate-panel-enter sm:my-auto max-h-[92vh] flex flex-col"
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="px-6 py-4 border-b border-white/10 flex items-center justify-between shrink-0">
+              <div className="px-6 py-4 border-b border-slate-900/10 dark:border-white/10 flex items-center justify-between shrink-0">
                 <h2 className="text-base font-semibold">
                   {editingItem
                     ? isEn
@@ -1245,7 +1245,7 @@ export function ReceivablesTab({
                   type="button"
                   onClick={() => setFormOpen(false)}
                   aria-label={isEn ? 'Close' : 'ปิด'}
-                  className="w-9 h-9 rounded-xl text-white/60 hover:text-white hover:bg-white/10 inline-flex items-center justify-center cursor-pointer"
+                  className="w-9 h-9 rounded-xl text-slate-600 dark:text-white/60 hover:text-slate-950 dark:hover:text-white hover:bg-slate-900/10 dark:hover:bg-white/10 inline-flex items-center justify-center cursor-pointer"
                 >
                   <X className="w-4 h-4" aria-hidden="true" />
                 </button>
@@ -1253,14 +1253,14 @@ export function ReceivablesTab({
 
               <form onSubmit={handleFormSubmit} className="p-6 space-y-4 overflow-y-auto">
                 {formError && (
-                  <div className="px-3.5 py-2.5 rounded-xl bg-rose-500/15 border border-rose-400/30 text-xs text-rose-200">
+                  <div className="px-3.5 py-2.5 rounded-xl bg-rose-500/15 border border-rose-500/30 dark:border-rose-400/30 text-xs text-rose-800 dark:text-rose-200">
                     {formError}
                   </div>
                 )}
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   <label className="block">
-                    <span className="block text-xs text-white/65 mb-1.5">
+                    <span className="block text-xs text-slate-600 dark:text-white/65 mb-1.5">
                       {isEn ? 'Borrower Name *' : 'ชื่อผู้ยืม *'}
                     </span>
                     <input
@@ -1269,7 +1269,7 @@ export function ReceivablesTab({
                       value={borrowerName}
                       onChange={(e) => setBorrowerName(e.target.value)}
                       placeholder={isEn ? 'e.g. Mint, P’Top' : 'เช่น มิ้นท์, พี่ท็อป'}
-                      className="w-full px-3.5 py-2.5 text-sm text-white placeholder:text-white/30 bg-[#09090A] border border-white/12 rounded-xl focus:outline-none focus:border-[#FAF8EC]/60"
+                      className="w-full px-3.5 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-white/30 bg-white/85 dark:bg-[#09090A] border border-slate-900/12 dark:border-white/12 rounded-xl focus:outline-none focus:border-sky-500/70 dark:focus:border-[#FAF8EC]/60"
                     />
                     <datalist id="known-borrowers-list">
                       {knownBorrowers.map((name) => (
@@ -1279,7 +1279,7 @@ export function ReceivablesTab({
                   </label>
 
                   <label className="block">
-                    <span className="block text-xs text-white/65 mb-1.5">
+                    <span className="block text-xs text-slate-600 dark:text-white/65 mb-1.5">
                       {isEn ? 'Item / Reason *' : 'รายการ / เหตุผล *'}
                     </span>
                     <input
@@ -1287,18 +1287,18 @@ export function ReceivablesTab({
                       value={title}
                       onChange={(e) => setTitle(e.target.value)}
                       placeholder={isEn ? 'e.g. Flight ticket, iPhone' : 'เช่น ค่าตั๋วเครื่องบิน, ฝากซื้อของ'}
-                      className="w-full px-3.5 py-2.5 text-sm text-white placeholder:text-white/30 bg-[#09090A] border border-white/12 rounded-xl focus:outline-none focus:border-[#FAF8EC]/60"
+                      className="w-full px-3.5 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-white/30 bg-white/85 dark:bg-[#09090A] border border-slate-900/12 dark:border-white/12 rounded-xl focus:outline-none focus:border-sky-500/70 dark:focus:border-[#FAF8EC]/60"
                     />
                   </label>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   <label className="block">
-                    <span className="block text-xs text-white/65 mb-1.5">
+                    <span className="block text-xs text-slate-600 dark:text-white/65 mb-1.5">
                       {isEn ? 'Amount Lent (THB) *' : 'จำนวนเงินที่ให้ยืม (บาท) *'}
                     </span>
                     <div className="relative">
-                      <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-mono text-white/45">
+                      <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-mono text-slate-500 dark:text-white/45">
                         ฿
                       </span>
                       <input
@@ -1307,13 +1307,13 @@ export function ReceivablesTab({
                         value={principalRaw}
                         onChange={(e) => setPrincipalRaw(sanitizeDecimalInput(e.target.value))}
                         placeholder="0.00"
-                        className="w-full pl-8 pr-3.5 py-2.5 text-sm font-mono tabular-nums text-white placeholder:text-white/30 bg-[#09090A] border border-white/12 rounded-xl focus:outline-none focus:border-[#FAF8EC]/60"
+                        className="w-full pl-8 pr-3.5 py-2.5 text-sm font-mono tabular-nums text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-white/30 bg-white/85 dark:bg-[#09090A] border border-slate-900/12 dark:border-white/12 rounded-xl focus:outline-none focus:border-sky-500/70 dark:focus:border-[#FAF8EC]/60"
                       />
                     </div>
                   </label>
 
                   <div>
-                    <span className="block text-xs text-white/65 mb-1.5">
+                    <span className="block text-xs text-slate-600 dark:text-white/65 mb-1.5">
                       {isEn ? 'Date Lent' : 'วันที่ให้ยืม'}
                     </span>
                     <ThaiDatePicker
@@ -1326,10 +1326,10 @@ export function ReceivablesTab({
 
                 {/* Funding Source Selector */}
                 <div className="space-y-2.5 pt-1">
-                  <span className="block text-xs text-white/65">
+                  <span className="block text-xs text-slate-600 dark:text-white/65">
                     {isEn ? 'Paid From (Auto-Sync Balance)' : 'แหล่งเงินที่ใช้ให้ยืม (เชื่อมยอดอัตโนมัติ)'}
                   </span>
-                  <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-[#09090A] border border-white/10">
+                  <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-white/85 dark:bg-[#09090A] border border-slate-900/10 dark:border-white/10">
                     {(
                       [
                         { id: 'cash', label: isEn ? 'Cash / Bank' : 'บัญชีเงินสด' },
@@ -1343,8 +1343,8 @@ export function ReceivablesTab({
                         onClick={() => setSourceType(opt.id)}
                         className={`py-2 px-2 text-xs font-medium rounded-lg transition-colors cursor-pointer ${
                           sourceType === opt.id
-                            ? 'bg-[#FAF8EC] text-[#141413]'
-                            : 'text-white/60 hover:text-white'
+                            ? 'bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#141413]'
+                            : 'text-slate-600 dark:text-white/60 hover:text-slate-950 dark:hover:text-white'
                         }`}
                       >
                         {opt.label}
@@ -1355,7 +1355,7 @@ export function ReceivablesTab({
                   {sourceType === 'cash' && (
                     <div className="space-y-1.5">
                       {regularCashAssets.length === 0 ? (
-                        <p className="text-xs text-amber-300/90">
+                        <p className="text-xs text-amber-700 dark:text-amber-300/90">
                           {isEn
                             ? 'No regular cash/deposit accounts found in Wealth tab yet. Add one first or select Unlinked.'
                             : 'ยังไม่มีบัญชีเงินสด/ฝากปกติในหน้าความมั่งคั่ง (ตู้เซฟฉุกเฉินจะไม่ถูกนำมาผูก) กรุณาเพิ่มบัญชีก่อนหรือเลือกไม่ผูกบัญชี'}
@@ -1365,15 +1365,15 @@ export function ReceivablesTab({
                           <select
                             value={sourceAssetId}
                             onChange={(e) => setSourceAssetId(e.target.value)}
-                            className="w-full px-3.5 py-2.5 text-sm text-white bg-[#09090A] border border-white/12 rounded-xl focus:outline-none focus:border-[#FAF8EC]/60"
+                            className="w-full px-3.5 py-2.5 text-sm text-slate-900 dark:text-white bg-white/85 dark:bg-[#09090A] border border-slate-900/12 dark:border-white/12 rounded-xl focus:outline-none focus:border-sky-500/70 dark:focus:border-[#FAF8EC]/60"
                           >
                             {regularCashAssets.map((a) => (
-                              <option key={a.id} value={a.id}>
+                              <option key={a.id} value={a.id} className="bg-white text-slate-900 dark:bg-[#1B1A18] dark:text-white">
                                 {a.name} ({formatTHB(a.amount)})
                               </option>
                             ))}
                           </select>
-                          <p className="text-[11px] text-white/45">
+                          <p className="text-[11px] text-slate-500 dark:text-white/45">
                             {isEn
                               ? 'Automatically deducts from this account when saved (and restores if edited/deleted).'
                               : 'ระบบจะหักยอดจากบัญชีนี้ให้อัตโนมัติ และคืนยอดให้เมื่อผู้ยืมโอนคืนหรือลบรายการ'}
@@ -1386,7 +1386,7 @@ export function ReceivablesTab({
                   {sourceType === 'card' && (
                     <div className="space-y-1.5">
                       {creditCards.length === 0 ? (
-                        <p className="text-xs text-amber-300/90">
+                        <p className="text-xs text-amber-700 dark:text-amber-300/90">
                           {isEn
                             ? 'No credit cards added yet. Add a card in Debts & Cards tab or choose Unlinked.'
                             : 'ยังไม่มีบัตรเครดิตในระบบ กรุณาเพิ่มบัตรในหน้าหนี้และบัตร หรือเลือกไม่ผูกบัญชี'}
@@ -1396,10 +1396,10 @@ export function ReceivablesTab({
                           <select
                             value={sourceCardId}
                             onChange={(e) => setSourceCardId(e.target.value)}
-                            className="w-full px-3.5 py-2.5 text-sm text-white bg-[#09090A] border border-white/12 rounded-xl focus:outline-none focus:border-[#FAF8EC]/60"
+                            className="w-full px-3.5 py-2.5 text-sm text-slate-900 dark:text-white bg-white/85 dark:bg-[#09090A] border border-slate-900/12 dark:border-white/12 rounded-xl focus:outline-none focus:border-sky-500/70 dark:focus:border-[#FAF8EC]/60"
                           >
                             {creditCards.map((c) => (
-                              <option key={c.id} value={c.id}>
+                              <option key={c.id} value={c.id} className="bg-white text-slate-900 dark:bg-[#1B1A18] dark:text-white">
                                 {c.name} ({isEn ? 'Limit' : 'วงเงิน'} {formatTHB(c.creditLimit)})
                               </option>
                             ))}
@@ -1417,17 +1417,17 @@ export function ReceivablesTab({
 
                 {/* Repayment Mode Selector */}
                 <div className="space-y-2.5 pt-1">
-                  <span className="block text-xs text-white/65">
+                  <span className="block text-xs text-slate-600 dark:text-white/65">
                     {isEn ? 'Repayment Plan' : 'รูปแบบการคืนเงิน'}
                   </span>
-                  <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[#09090A] border border-white/10">
+                  <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-white/85 dark:bg-[#09090A] border border-slate-900/10 dark:border-white/10">
                     <button
                       type="button"
                       onClick={() => setRepaymentMode('flexible')}
                       className={`py-2 px-3 text-xs font-medium rounded-lg transition-colors cursor-pointer ${
                         repaymentMode === 'flexible'
-                          ? 'bg-[#FAF8EC] text-[#141413]'
-                          : 'text-white/60 hover:text-white'
+                          ? 'bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#141413]'
+                          : 'text-slate-600 dark:text-white/60 hover:text-slate-950 dark:hover:text-white'
                       }`}
                     >
                       {isEn ? 'Lump Sum / Partial' : 'คืนก้อนเดียว / ทยอยคืน'}
@@ -1437,8 +1437,8 @@ export function ReceivablesTab({
                       onClick={() => setRepaymentMode('installment')}
                       className={`py-2 px-3 text-xs font-medium rounded-lg transition-colors cursor-pointer ${
                         repaymentMode === 'installment'
-                          ? 'bg-[#FAF8EC] text-[#141413]'
-                          : 'text-white/60 hover:text-white'
+                          ? 'bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#141413]'
+                          : 'text-slate-600 dark:text-white/60 hover:text-slate-950 dark:hover:text-white'
                       }`}
                     >
                       {isEn ? 'Monthly Installments' : 'ผ่อนคืนรายเดือน'}
@@ -1447,7 +1447,7 @@ export function ReceivablesTab({
 
                   {repaymentMode === 'flexible' ? (
                     <div>
-                      <span className="block text-xs text-white/55 mb-1.5">
+                      <span className="block text-xs text-slate-500 dark:text-white/55 mb-1.5">
                         {isEn ? 'Expected Due Date (Optional)' : 'วันนัดคืน (ไม่บังคับ)'}
                       </span>
                       <ThaiDatePicker
@@ -1461,7 +1461,7 @@ export function ReceivablesTab({
                   ) : (
                     <div className="grid grid-cols-2 gap-3">
                       <label className="block">
-                        <span className="block text-xs text-white/55 mb-1.5">
+                        <span className="block text-xs text-slate-500 dark:text-white/55 mb-1.5">
                           {isEn ? 'Number of Months' : 'จำนวนงวด (เดือน)'}
                         </span>
                         <input
@@ -1470,11 +1470,11 @@ export function ReceivablesTab({
                           max={120}
                           value={totalInstallmentsRaw}
                           onChange={(e) => setTotalInstallmentsRaw(e.target.value)}
-                          className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums text-white bg-[#09090A] border border-white/12 rounded-xl focus:outline-none focus:border-[#FAF8EC]/60"
+                          className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums text-slate-900 dark:text-white bg-white/85 dark:bg-[#09090A] border border-slate-900/12 dark:border-white/12 rounded-xl focus:outline-none focus:border-sky-500/70 dark:focus:border-[#FAF8EC]/60"
                         />
                       </label>
                       <label className="block">
-                        <span className="block text-xs text-white/55 mb-1.5">
+                        <span className="block text-xs text-slate-500 dark:text-white/55 mb-1.5">
                           {isEn ? 'Due Day Each Month' : 'วันนัดโอนของเดือน'}
                         </span>
                         <input
@@ -1483,11 +1483,11 @@ export function ReceivablesTab({
                           max={31}
                           value={dueDayRaw}
                           onChange={(e) => setDueDayRaw(e.target.value)}
-                          className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums text-white bg-[#09090A] border border-white/12 rounded-xl focus:outline-none focus:border-[#FAF8EC]/60"
+                          className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums text-slate-900 dark:text-white bg-white/85 dark:bg-[#09090A] border border-slate-900/12 dark:border-white/12 rounded-xl focus:outline-none focus:border-sky-500/70 dark:focus:border-[#FAF8EC]/60"
                         />
                       </label>
                       {formPerInstallment > 0 && (
-                        <div className="col-span-2 text-xs text-[#FAF8EC]/85 font-mono tabular-nums">
+                        <div className="col-span-2 text-xs text-sky-700 dark:text-[#FAF8EC]/85 font-mono tabular-nums">
                           {isEn
                             ? `≈ ${formatTHB(formPerInstallment)} / month × ${formInstallmentsNum} months`
                             : `เฉลี่ยผ่อนคืน ≈ ${formatTHB(formPerInstallment)} / งวด × ${formInstallmentsNum} เดือน`}
@@ -1499,7 +1499,7 @@ export function ReceivablesTab({
 
                 {/* Note & Optional Slip Image */}
                 <label className="block">
-                  <span className="block text-xs text-white/65 mb-1.5">
+                  <span className="block text-xs text-slate-600 dark:text-white/65 mb-1.5">
                     {isEn ? 'Note (Optional)' : 'หมายเหตุเพิ่มเติม (ไม่บังคับ)'}
                   </span>
                   <input
@@ -1507,13 +1507,13 @@ export function ReceivablesTab({
                     value={note}
                     onChange={(e) => setNote(e.target.value)}
                     placeholder={isEn ? 'e.g. Promised to pay after payday' : 'เช่น นัดคืนหลังเงินเดือนออก'}
-                    className="w-full px-3.5 py-2.5 text-sm text-white placeholder:text-white/30 bg-[#09090A] border border-white/12 rounded-xl focus:outline-none focus:border-[#FAF8EC]/60"
+                    className="w-full px-3.5 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-white/30 bg-white/85 dark:bg-[#09090A] border border-slate-900/12 dark:border-white/12 rounded-xl focus:outline-none focus:border-sky-500/70 dark:focus:border-[#FAF8EC]/60"
                   />
                 </label>
 
                 <div className="flex items-center justify-between gap-3 pt-1">
-                  <label className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.11] border border-white/10 text-xs text-white/80 cursor-pointer transition-colors">
-                    <ImagePlus className="w-4 h-4 text-[#FAF8EC]" aria-hidden="true" />
+                  <label className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-900/[0.05] dark:bg-white/[0.06] hover:bg-slate-900/10 dark:hover:bg-sky-500/12 dark:bg-white/[0.11] border border-slate-900/10 dark:border-white/10 text-xs text-slate-700 dark:text-white/80 cursor-pointer transition-colors">
+                    <ImagePlus className="w-4 h-4 text-sky-700 dark:text-[#FAF8EC]" aria-hidden="true" />
                     <span>{imageUrl ? (isEn ? 'Change Slip' : 'เปลี่ยนสลิป/รูป') : isEn ? 'Attach Slip' : 'แนบสลิป / หลักฐาน'}</span>
                     <input
                       type="file"
@@ -1528,12 +1528,12 @@ export function ReceivablesTab({
                       <img
                         src={imageUrl}
                         alt="Slip preview"
-                        className="w-10 h-10 rounded-lg object-cover border border-white/15"
+                        className="w-10 h-10 rounded-lg object-cover border border-slate-900/15 dark:border-white/15"
                       />
                       <button
                         type="button"
                         onClick={() => setImageUrl(undefined)}
-                        className="text-xs text-rose-300 hover:underline cursor-pointer"
+                        className="text-xs text-rose-700 dark:text-rose-300 hover:underline cursor-pointer"
                       >
                         {isEn ? 'Remove' : 'ลบรูป'}
                       </button>
@@ -1541,17 +1541,17 @@ export function ReceivablesTab({
                   )}
                 </div>
 
-                <div className="pt-3 border-t border-white/10 flex items-center justify-end gap-2">
+                <div className="pt-3 border-t border-slate-900/10 dark:border-white/10 flex items-center justify-end gap-2">
                   <button
                     type="button"
                     onClick={() => setFormOpen(false)}
-                    className="px-4 py-2.5 text-xs font-medium text-white/70 hover:text-white rounded-xl hover:bg-white/10 transition-colors cursor-pointer"
+                    className="px-4 py-2.5 text-xs font-medium text-slate-700 dark:text-white/70 hover:text-slate-950 dark:hover:text-white rounded-xl hover:bg-slate-900/10 dark:hover:bg-white/10 transition-colors cursor-pointer"
                   >
                     {isEn ? 'Cancel' : 'ยกเลิก'}
                   </button>
                   <button
                     type="submit"
-                    className="px-5 py-2.5 text-xs font-semibold bg-[#FAF8EC] text-[#141413] hover:bg-white rounded-xl transition-colors cursor-pointer"
+                    className="px-5 py-2.5 text-xs font-semibold bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#141413] hover:bg-slate-800 dark:hover:bg-white rounded-xl transition-colors cursor-pointer"
                   >
                     {editingItem
                       ? isEn
@@ -1572,21 +1572,21 @@ export function ReceivablesTab({
       {repayingItem && repayMetrics && (
         <ModalPortal onClose={() => setRepayingItem(null)}>
           <div
-            className="no-print fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/75 backdrop-blur-sm overflow-y-auto"
+            className="no-print fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/40 dark:bg-black/75 backdrop-blur-sm overflow-y-auto"
             onClick={() => setRepayingItem(null)}
             role="dialog"
             aria-modal="true"
           >
             <div
-              className="w-full sm:max-w-md glass-window rounded-t-[28px] sm:rounded-[28px] overflow-hidden text-white animate-panel-enter sm:my-auto"
+              className="w-full sm:max-w-md glass-window rounded-t-[28px] sm:rounded-[28px] overflow-hidden text-slate-900 dark:text-white animate-panel-enter sm:my-auto"
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="px-6 py-4 border-b border-white/10 flex items-center justify-between">
+              <div className="px-6 py-4 border-b border-slate-900/10 dark:border-white/10 flex items-center justify-between">
                 <div className="min-w-0">
                   <h2 className="text-base font-semibold">
                     {isEn ? 'Record Repayment' : 'บันทึกการคืนเงิน'}
                   </h2>
-                  <p className="text-xs text-white/55 truncate mt-0.5">
+                  <p className="text-xs text-slate-500 dark:text-white/55 truncate mt-0.5">
                     {repayingItem.borrowerName} · {repayingItem.title}
                   </p>
                 </div>
@@ -1594,7 +1594,7 @@ export function ReceivablesTab({
                   type="button"
                   onClick={() => setRepayingItem(null)}
                   aria-label={isEn ? 'Close' : 'ปิด'}
-                  className="w-9 h-9 rounded-xl text-white/60 hover:text-white hover:bg-white/10 inline-flex items-center justify-center cursor-pointer"
+                  className="w-9 h-9 rounded-xl text-slate-600 dark:text-white/60 hover:text-slate-950 dark:hover:text-white hover:bg-slate-900/10 dark:hover:bg-white/10 inline-flex items-center justify-center cursor-pointer"
                 >
                   <X className="w-4 h-4" aria-hidden="true" />
                 </button>
@@ -1602,16 +1602,16 @@ export function ReceivablesTab({
 
               <form onSubmit={handleRepaySubmit} className="p-6 space-y-4">
                 {repayError && (
-                  <div className="px-3.5 py-2.5 rounded-xl bg-rose-500/15 border border-rose-400/30 text-xs text-rose-200">
+                  <div className="px-3.5 py-2.5 rounded-xl bg-rose-500/15 border border-rose-500/30 dark:border-rose-400/30 text-xs text-rose-800 dark:text-rose-200">
                     {repayError}
                   </div>
                 )}
 
-                <div className="rounded-2xl bg-white/[0.04] border border-white/[0.08] px-4 py-3 flex items-center justify-between text-xs">
-                  <span className="text-white/55">
+                <div className="rounded-2xl bg-white/55 dark:bg-white/[0.04] border border-slate-900/[0.08] dark:border-white/[0.08] px-4 py-3 flex items-center justify-between text-xs">
+                  <span className="text-slate-500 dark:text-white/55">
                     {isEn ? 'Current Remaining' : 'ยอดค้างคืนปัจจุบัน'}
                   </span>
-                  <span className="font-mono tabular-nums text-base font-semibold text-[#FAF8EC]">
+                  <span className="font-mono tabular-nums text-base font-semibold text-sky-700 dark:text-[#FAF8EC]">
                     {formatTHB(repayMetrics.remainingAmount)}
                   </span>
                 </div>
@@ -1628,7 +1628,7 @@ export function ReceivablesTab({
                             formatCurrencyInputValue(repayMetrics.perInstallmentAmount!)
                           )
                         }
-                        className="px-3 py-1.5 text-xs font-medium rounded-lg bg-white/[0.07] hover:bg-white/[0.14] text-white cursor-pointer"
+                        className="px-3 py-1.5 text-xs font-medium rounded-lg bg-slate-900/[0.06] dark:bg-white/[0.07] hover:bg-slate-900/12 dark:hover:bg-white/[0.14] text-slate-900 dark:text-white cursor-pointer"
                       >
                         {isEn ? '1 Installment' : '1 งวด'} (฿
                         {formatNumber(repayMetrics.perInstallmentAmount)})
@@ -1642,7 +1642,7 @@ export function ReceivablesTab({
                           formatCurrencyInputValue(roundCurrency(repayMetrics.remainingAmount / 2))
                         )
                       }
-                      className="px-3 py-1.5 text-xs font-medium rounded-lg bg-white/[0.07] hover:bg-white/[0.14] text-white cursor-pointer"
+                      className="px-3 py-1.5 text-xs font-medium rounded-lg bg-slate-900/[0.06] dark:bg-white/[0.07] hover:bg-slate-900/12 dark:hover:bg-white/[0.14] text-slate-900 dark:text-white cursor-pointer"
                     >
                       50%
                     </button>
@@ -1652,7 +1652,7 @@ export function ReceivablesTab({
                     onClick={() =>
                       setRepayAmountRaw(formatCurrencyInputValue(repayMetrics.remainingAmount))
                     }
-                    className="px-3 py-1.5 text-xs font-medium rounded-lg bg-[#FAF8EC]/18 hover:bg-[#FAF8EC]/28 text-[#FAF8EC] cursor-pointer"
+                    className="px-3 py-1.5 text-xs font-medium rounded-lg bg-[#FAF8EC]/18 hover:bg-[#FAF8EC]/28 text-sky-700 dark:text-[#FAF8EC] cursor-pointer"
                   >
                     {isEn ? 'Pay in Full' : 'คืนครบทั้งหมด'}
                   </button>
@@ -1660,11 +1660,11 @@ export function ReceivablesTab({
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   <label className="block">
-                    <span className="block text-xs text-white/65 mb-1.5">
+                    <span className="block text-xs text-slate-600 dark:text-white/65 mb-1.5">
                       {isEn ? 'Repayment Amount (THB)' : 'จำนวนเงินที่รับคืน (บาท)'}
                     </span>
                     <div className="relative">
-                      <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-mono text-white/45">
+                      <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-mono text-slate-500 dark:text-white/45">
                         ฿
                       </span>
                       <input
@@ -1673,13 +1673,13 @@ export function ReceivablesTab({
                         value={repayAmountRaw}
                         onChange={(e) => setRepayAmountRaw(sanitizeDecimalInput(e.target.value))}
                         placeholder="0.00"
-                        className="w-full pl-8 pr-3.5 py-2.5 text-sm font-mono tabular-nums text-white placeholder:text-white/30 bg-[#09090A] border border-white/12 rounded-xl focus:outline-none focus:border-[#FAF8EC]/60"
+                        className="w-full pl-8 pr-3.5 py-2.5 text-sm font-mono tabular-nums text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-white/30 bg-white/85 dark:bg-[#09090A] border border-slate-900/12 dark:border-white/12 rounded-xl focus:outline-none focus:border-sky-500/70 dark:focus:border-[#FAF8EC]/60"
                       />
                     </div>
                   </label>
 
                   <div>
-                    <span className="block text-xs text-white/65 mb-1.5">
+                    <span className="block text-xs text-slate-600 dark:text-white/65 mb-1.5">
                       {isEn ? 'Repayment Date' : 'วันที่รับคืน'}
                     </span>
                     <ThaiDatePicker
@@ -1692,15 +1692,15 @@ export function ReceivablesTab({
 
                 {/* Destination Cash Account */}
                 <label className="block">
-                  <span className="block text-xs text-white/65 mb-1.5">
+                  <span className="block text-xs text-slate-600 dark:text-white/65 mb-1.5">
                     {isEn ? 'Credit Back To Account (Optional)' : 'โอนเข้าบัญชี (อัปเดตยอดอัตโนมัติ)'}
                   </span>
                   <select
                     value={repayAssetId}
                     onChange={(e) => setRepayAssetId(e.target.value)}
-                    className="w-full px-3.5 py-2.5 text-sm text-white bg-[#09090A] border border-white/12 rounded-xl focus:outline-none focus:border-[#FAF8EC]/60"
+                    className="w-full px-3.5 py-2.5 text-sm text-slate-900 dark:text-white bg-white/85 dark:bg-[#09090A] border border-slate-900/12 dark:border-white/12 rounded-xl focus:outline-none focus:border-sky-500/70 dark:focus:border-[#FAF8EC]/60"
                   >
-                    <option value="">
+                    <option value="" className="bg-white text-slate-900 dark:bg-[#1B1A18] dark:text-white">
                       {repayingItem.sourceType === 'card'
                         ? isEn
                           ? 'Free credit card limit only (do not add to cash)'
@@ -1710,7 +1710,7 @@ export function ReceivablesTab({
                         : 'ไม่ปรับยอดบัญชีเงินสด'}
                     </option>
                     {regularCashAssets.map((a) => (
-                      <option key={a.id} value={a.id}>
+                      <option key={a.id} value={a.id} className="bg-white text-slate-900 dark:bg-[#1B1A18] dark:text-white">
                         {a.name} ({formatTHB(a.amount)})
                       </option>
                     ))}
@@ -1718,7 +1718,7 @@ export function ReceivablesTab({
                 </label>
 
                 <label className="block">
-                  <span className="block text-xs text-white/65 mb-1.5">
+                  <span className="block text-xs text-slate-600 dark:text-white/65 mb-1.5">
                     {isEn ? 'Note (Optional)' : 'หมายเหตุ (ไม่บังคับ)'}
                   </span>
                   <input
@@ -1726,13 +1726,13 @@ export function ReceivablesTab({
                     value={repayNote}
                     onChange={(e) => setRepayNote(e.target.value)}
                     placeholder={isEn ? 'e.g. PromptPay transfer' : 'เช่น โอนพร้อมเพย์งวดแรก'}
-                    className="w-full px-3.5 py-2.5 text-sm text-white placeholder:text-white/30 bg-[#09090A] border border-white/12 rounded-xl focus:outline-none focus:border-[#FAF8EC]/60"
+                    className="w-full px-3.5 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-white/30 bg-white/85 dark:bg-[#09090A] border border-slate-900/12 dark:border-white/12 rounded-xl focus:outline-none focus:border-sky-500/70 dark:focus:border-[#FAF8EC]/60"
                   />
                 </label>
 
                 {/* Live Impact Preview */}
                 {repayAmountNum > 0 && (
-                  <div className="rounded-xl bg-emerald-400/10 border border-emerald-400/20 px-3.5 py-2.5 text-xs text-emerald-200 space-y-0.5">
+                  <div className="rounded-xl bg-emerald-400/10 border border-emerald-600/25 dark:border-emerald-400/20 px-3.5 py-2.5 text-xs text-emerald-800 dark:text-emerald-200 space-y-0.5">
                     <div className="flex items-center justify-between">
                       <span>{isEn ? 'Remaining after this:' : 'ยอดค้างหลังรับคืน:'}</span>
                       <span className="font-mono tabular-nums font-semibold">
@@ -1744,14 +1744,14 @@ export function ReceivablesTab({
                       </span>
                     </div>
                     {repayingItem.sourceType === 'card' && (
-                      <div className="text-[11px] text-emerald-200/80">
+                      <div className="text-[11px] text-emerald-700 dark:text-emerald-200/80">
                         {isEn
                           ? `Frees up ${formatTHB(Math.min(repayMetrics.remainingAmount, repayAmountNum))} on linked card automatically.`
                           : `คืนวงเงินบัตรเครดิตที่ผูกไว้ +${formatTHB(Math.min(repayMetrics.remainingAmount, repayAmountNum))} อัตโนมัติ`}
                       </div>
                     )}
                     {repayAssetId && assetNameMap.has(repayAssetId) && (
-                      <div className="text-[11px] text-emerald-200/80">
+                      <div className="text-[11px] text-emerald-700 dark:text-emerald-200/80">
                         {isEn
                           ? `Adds +${formatTHB(repayAmountNum)} to ${assetNameMap.get(repayAssetId)}.`
                           : `บวกเงินเข้า ${assetNameMap.get(repayAssetId)} +${formatTHB(repayAmountNum)} อัตโนมัติ`}
@@ -1764,13 +1764,13 @@ export function ReceivablesTab({
                   <button
                     type="button"
                     onClick={() => setRepayingItem(null)}
-                    className="px-4 py-2.5 text-xs font-medium text-white/70 hover:text-white rounded-xl hover:bg-white/10 transition-colors cursor-pointer"
+                    className="px-4 py-2.5 text-xs font-medium text-slate-700 dark:text-white/70 hover:text-slate-950 dark:hover:text-white rounded-xl hover:bg-slate-900/10 dark:hover:bg-white/10 transition-colors cursor-pointer"
                   >
                     {isEn ? 'Cancel' : 'ยกเลิก'}
                   </button>
                   <button
                     type="submit"
-                    className="px-5 py-2.5 text-xs font-semibold bg-[#FAF8EC] text-[#141413] hover:bg-white rounded-xl transition-colors cursor-pointer"
+                    className="px-5 py-2.5 text-xs font-semibold bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#141413] hover:bg-slate-800 dark:hover:bg-white rounded-xl transition-colors cursor-pointer"
                   >
                     {isEn ? 'Confirm Repayment' : 'ยืนยันรับคืนเงิน'}
                   </button>
@@ -1785,22 +1785,22 @@ export function ReceivablesTab({
       {previewSlip && (
         <ModalPortal onClose={() => setPreviewSlip(null)}>
           <div
-            className="no-print fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4"
+            className="no-print fixed inset-0 z-50 bg-slate-900/45 dark:bg-black/85 backdrop-blur-md flex items-center justify-center p-4"
             onClick={() => setPreviewSlip(null)}
           >
             <div
               className="relative max-w-lg w-full glass-window rounded-2xl overflow-hidden animate-panel-enter"
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="px-4 py-3 border-b border-white/10 flex items-center justify-between gap-3">
-                <span className="text-sm font-medium text-white truncate">
+              <div className="px-4 py-3 border-b border-slate-900/10 dark:border-white/10 flex items-center justify-between gap-3">
+                <span className="text-sm font-medium text-slate-900 dark:text-white truncate">
                   {previewSlip.title}
                 </span>
                 <button
                   type="button"
                   onClick={() => setPreviewSlip(null)}
                   aria-label={isEn ? 'Close' : 'ปิด'}
-                  className="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 text-white inline-flex items-center justify-center cursor-pointer"
+                  className="w-8 h-8 rounded-lg bg-slate-900/[0.07] dark:bg-white/10 hover:bg-slate-900/15 dark:hover:bg-white/20 text-slate-900 dark:text-white inline-flex items-center justify-center cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -1808,7 +1808,7 @@ export function ReceivablesTab({
               <img
                 src={previewSlip.url}
                 alt={previewSlip.title}
-                className="w-full max-h-[75vh] object-contain bg-black/50"
+                className="w-full max-h-[75vh] object-contain bg-slate-900/30 dark:bg-black/50"
               />
             </div>
           </div>

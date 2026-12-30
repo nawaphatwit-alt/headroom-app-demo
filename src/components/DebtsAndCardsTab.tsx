@@ -1,10 +1,12 @@
 import { FormEvent, useMemo, useState } from 'react';
 import {
+  ArrowDownToLine,
   Banknote,
   CheckCircle2,
   CreditCard,
   Pencil,
   Plus,
+  RotateCcw,
   Trash2,
   Wallet,
   X,
@@ -85,6 +87,7 @@ interface DebtsAndCardsTabProps {
   onPayCardBill: (payment: CardPaymentRecord) => void;
   onSaveIncome: (income: IncomeItem) => void;
   onDeleteIncome: (incomeId: string) => void;
+  onToggleIncomeDeposit: (incomeId: string, monthKey: string, overrideAssetId?: string) => void;
   onSaveExpense: (expense: DailyExpenseItem) => void;
   onDeleteExpense: (expenseId: string) => void;
   onAddPreset: (preset: ExpensePreset) => void;
@@ -167,6 +170,7 @@ export function DebtsAndCardsTab({
   onPayCardBill,
   onSaveIncome,
   onDeleteIncome,
+  onToggleIncomeDeposit,
   onSaveExpense,
   onDeleteExpense,
   onAddPreset,
@@ -216,6 +220,7 @@ export function DebtsAndCardsTab({
   const [incAmountRaw, setIncAmountRaw] = useState('');
   const [incRecurring, setIncRecurring] = useState(true);
   const [incDate, setIncDate] = useState<string | undefined>(undefined);
+  const [incDepositAssetId, setIncDepositAssetId] = useState('');
   const [incNote, setIncNote] = useState('');
   const [incError, setIncError] = useState('');
 
@@ -361,6 +366,11 @@ export function DebtsAndCardsTab({
     setIncAmountRaw('');
     setIncRecurring(true);
     setIncDate(clampDateToMonth(activeMonth, Number(getTodayDateKey().slice(-2)) || 1));
+    const preferredAsset =
+      defaultCashAssetId && cashAssets.some((a) => a.id === defaultCashAssetId)
+        ? defaultCashAssetId
+        : cashAssets[0]?.id ?? '';
+    setIncDepositAssetId(preferredAsset);
     setIncNote('');
     setIncError('');
     setIncomeModalOpen(true);
@@ -372,6 +382,11 @@ export function DebtsAndCardsTab({
     setIncAmountRaw(formatCurrencyInputValue(inc.amount));
     setIncRecurring(inc.recurring);
     setIncDate(inc.receiveDate ?? clampDateToMonth(inc.startMonth, 25));
+    setIncDepositAssetId(
+      inc.depositAssetId && cashAssets.some((a) => a.id === inc.depositAssetId)
+        ? inc.depositAssetId
+        : ''
+    );
     setIncNote(inc.note ?? '');
     setIncError('');
     setIncomeModalOpen(true);
@@ -404,6 +419,8 @@ export function DebtsAndCardsTab({
       recurring: incRecurring,
       startMonth,
       receiveDate: incDate,
+      depositAssetId: incDepositAssetId || undefined,
+      receivedMonths: editingIncome?.receivedMonths,
       note: incNote.trim() || undefined,
     });
     setIncomeModalOpen(false);
@@ -439,7 +456,7 @@ export function DebtsAndCardsTab({
     <div className="space-y-5 animate-panel-enter">
       {/* Sub-tab Switcher Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-full bg-white/[0.08] border border-white/10">
+        <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-full bg-slate-900/[0.06] dark:bg-white/[0.08] border border-slate-900/10 dark:border-white/10">
           {(
             [
               { id: 'debts', label: t(lang, 'subDebts'), count: summary.entries.length },
@@ -460,14 +477,14 @@ export function DebtsAndCardsTab({
                 onClick={() => onSubTabChange(tab.id)}
                 className={`px-4 py-1.5 text-xs font-medium rounded-full transition-colors whitespace-nowrap cursor-pointer inline-flex items-center gap-1.5 ${
                   active
-                    ? 'bg-[#FAF8EC] text-[#181816]'
-                    : 'text-white/75 hover:text-white'
+                    ? 'bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#181816]'
+                    : 'text-slate-700 dark:text-white/75 hover:text-slate-950 dark:hover:text-white'
                 }`}
               >
                 <span>{tab.label}</span>
                 <span
                   className={`font-mono tabular-nums text-[11px] ${
-                    active ? 'text-[#57564F]' : 'text-white/45'
+                    active ? 'text-[#57564F]' : 'text-slate-500 dark:text-white/45'
                   }`}
                 >
                   {tab.count}
@@ -481,7 +498,7 @@ export function DebtsAndCardsTab({
           <button
             type="button"
             onClick={() => onOpenAddDebt(ledgerFilter === 'all' ? 'fixed' : ledgerFilter)}
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium bg-[#FAF8EC] text-[#181816] hover:bg-white rounded-full transition-colors cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#181816] hover:bg-slate-800 dark:hover:bg-white rounded-full transition-colors cursor-pointer whitespace-nowrap"
           >
             <Plus className="w-3.5 h-3.5" aria-hidden="true" />
             {isEn ? 'Add Debt Item' : 'เพิ่มรายการหนี้'}
@@ -492,7 +509,7 @@ export function DebtsAndCardsTab({
           <button
             type="button"
             onClick={openAddCard}
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium bg-[#FAF8EC] text-[#181816] hover:bg-white rounded-full transition-colors cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#181816] hover:bg-slate-800 dark:hover:bg-white rounded-full transition-colors cursor-pointer whitespace-nowrap"
           >
             <Plus className="w-3.5 h-3.5" aria-hidden="true" />
             {isEn ? 'Add Card / Credit Line' : 'เพิ่มบัตรเครดิต / วงเงิน'}
@@ -503,7 +520,7 @@ export function DebtsAndCardsTab({
           <button
             type="button"
             onClick={openAddIncome}
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium bg-[#FAF8EC] text-[#181816] hover:bg-white rounded-full transition-colors cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#181816] hover:bg-slate-800 dark:hover:bg-white rounded-full transition-colors cursor-pointer whitespace-nowrap"
           >
             <Plus className="w-3.5 h-3.5" aria-hidden="true" />
             {isEn ? 'Add Income' : 'เพิ่มแหล่งรายได้'}
@@ -553,13 +570,13 @@ export function DebtsAndCardsTab({
         <div className="space-y-5">
           {creditCards.length === 0 ? (
             <section className="glass-panel rounded-[28px] p-12 text-center space-y-4">
-              <div className="w-12 h-12 rounded-full bg-[#FAF8EC]/15 text-[#FAF8EC] mx-auto flex items-center justify-center">
+              <div className="w-12 h-12 rounded-full bg-sky-500/12 dark:bg-[#FAF8EC]/15 text-sky-700 dark:text-[#FAF8EC] mx-auto flex items-center justify-center">
                 <CreditCard className="w-5 h-5" aria-hidden="true" />
               </div>
-              <p className="text-base font-medium text-white">
+              <p className="text-base font-medium text-slate-900 dark:text-white">
                 {isEn ? 'No credit cards or credit lines added yet' : 'ยังไม่มีบัตรเครดิตหรือวงเงินที่บันทึกไว้'}
               </p>
-              <p className="text-xs sm:text-sm text-white/60 max-w-md mx-auto leading-relaxed">
+              <p className="text-xs sm:text-sm text-slate-600 dark:text-white/60 max-w-md mx-auto leading-relaxed">
                 {isEn
                   ? 'Add credit cards, cash cards, or PayLater lines to track credit limits, current debt balances, APR, and monthly billing cycles.'
                   : 'เพิ่มบัตรเครดิต บัตรกดเงินสด หรือวงเงินผ่อน เพื่อระบุประเภทบัตร วงเงินรวม ยอดหนี้คงค้าง วันตัดรอบ และยอดจ่ายแยกตามแต่ละใบ'}
@@ -567,7 +584,7 @@ export function DebtsAndCardsTab({
               <button
                 type="button"
                 onClick={openAddCard}
-                className="inline-flex items-center gap-1.5 px-5 py-2.5 text-sm font-medium bg-[#FAF8EC] text-[#181816] hover:bg-white rounded-full transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-5 py-2.5 text-sm font-medium bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#181816] hover:bg-slate-800 dark:hover:bg-white rounded-full transition-colors cursor-pointer"
               >
                 <Plus className="w-4 h-4" aria-hidden="true" />
                 {isEn ? 'Add First Card' : 'เพิ่มบัตรใบแรก'}
@@ -579,51 +596,51 @@ export function DebtsAndCardsTab({
               <section className="glass-panel rounded-[26px] p-5 sm:p-6 space-y-4">
                 <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
                   <div>
-                    <div className="text-xs text-white/55">
+                    <div className="text-xs text-slate-500 dark:text-white/55">
                       {isEn ? 'Total Credit Limit' : 'วงเงินรวมทุกบัตร'}
                     </div>
-                    <div className="mt-1 font-mono tabular-nums text-xl sm:text-2xl font-semibold text-white">
+                    <div className="mt-1 font-mono tabular-nums text-xl sm:text-2xl font-semibold text-slate-900 dark:text-white">
                       {formatTHB(cardWalletSummary.totalLimit)}
                     </div>
                   </div>
                   <div>
-                    <div className="text-xs text-white/55">
+                    <div className="text-xs text-slate-500 dark:text-white/55">
                       {isEn ? 'Total Balance Used' : 'ยอดหนี้ / ใช้ไปรวม'}
                     </div>
-                    <div className="mt-1 font-mono tabular-nums text-xl sm:text-2xl font-semibold text-amber-300">
+                    <div className="mt-1 font-mono tabular-nums text-xl sm:text-2xl font-semibold text-amber-700 dark:text-amber-300">
                       {formatTHB(cardWalletSummary.totalUsed)}
-                      <span className="ml-1.5 text-xs font-normal text-white/55">
+                      <span className="ml-1.5 text-xs font-normal text-slate-500 dark:text-white/55">
                         ({Math.round(cardWalletSummary.utilizationPct)}%)
                       </span>
                     </div>
                   </div>
                   <div>
-                    <div className="text-xs text-white/55">
+                    <div className="text-xs text-slate-500 dark:text-white/55">
                       {isEn ? 'Total Available' : 'วงเงินคงเหลือรวม'}
                     </div>
-                    <div className="mt-1 font-mono tabular-nums text-xl sm:text-2xl font-semibold text-emerald-300">
+                    <div className="mt-1 font-mono tabular-nums text-xl sm:text-2xl font-semibold text-emerald-700 dark:text-emerald-300">
                       {formatTHB(cardWalletSummary.totalAvailable)}
                     </div>
                   </div>
                   <div>
-                    <div className="text-xs text-white/55">
+                    <div className="text-xs text-slate-500 dark:text-white/55">
                       {isEn ? 'Card Bills This Month' : 'บิลบัตรรวมเดือนนี้'}
                     </div>
-                    <div className="mt-1 font-mono tabular-nums text-xl sm:text-2xl font-semibold text-[#FAF8EC]">
+                    <div className="mt-1 font-mono tabular-nums text-xl sm:text-2xl font-semibold text-sky-700 dark:text-[#FAF8EC]">
                       {formatTHB(cardWalletSummary.totalThisMonthDue)}
                     </div>
                   </div>
                 </div>
 
                 {/* Card Type Filter Bar */}
-                <div className="pt-3 border-t border-white/10 flex flex-wrap items-center gap-1.5">
+                <div className="pt-3 border-t border-slate-900/10 dark:border-white/10 flex flex-wrap items-center gap-1.5">
                   <button
                     type="button"
                     onClick={() => setCardTypeFilter('all')}
                     className={`px-3 py-1.5 text-xs font-medium rounded-full transition-colors cursor-pointer ${
                       cardTypeFilter === 'all'
-                        ? 'bg-[#FAF8EC] text-[#181816]'
-                        : 'bg-white/[0.06] text-white/70 hover:text-white border border-white/10'
+                        ? 'bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#181816]'
+                        : 'bg-slate-900/[0.05] dark:bg-white/[0.06] text-slate-700 dark:text-white/70 hover:text-slate-950 dark:hover:text-white border border-slate-900/10 dark:border-white/10'
                     }`}
                   >
                     {t(lang, 'all')} ({creditCards.length})
@@ -641,8 +658,8 @@ export function DebtsAndCardsTab({
                         onClick={() => setCardTypeFilter(type)}
                         className={`px-3 py-1.5 text-xs font-medium rounded-full transition-colors cursor-pointer ${
                           active
-                            ? 'bg-[#FAF8EC] text-[#181816]'
-                            : 'bg-white/[0.06] text-white/70 hover:text-white border border-white/10'
+                            ? 'bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#181816]'
+                            : 'bg-slate-900/[0.05] dark:bg-white/[0.06] text-slate-700 dark:text-white/70 hover:text-slate-950 dark:hover:text-white border border-slate-900/10 dark:border-white/10'
                         }`}
                       >
                         {getCardTypeLabel(type, lang)} ({count})
@@ -923,22 +940,22 @@ export function DebtsAndCardsTab({
       {/* Sub-Tab 3: Multi-Income Ledger */}
       {subTab === 'income' && (
         <section className="glass-panel rounded-[28px] overflow-hidden">
-          <div className="px-6 py-5 border-b border-white/10 flex flex-wrap items-center justify-between gap-3">
+          <div className="px-6 py-5 border-b border-slate-900/10 dark:border-white/10 flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="text-lg font-semibold text-white">
+              <h2 className="text-lg font-semibold text-slate-900 dark:text-white">
                 {isEn ? 'Income Sources' : 'แหล่งรายได้'}
               </h2>
-              <p className="text-xs text-white/60 mt-0.5">
+              <p className="text-xs text-slate-600 dark:text-white/60 mt-0.5">
                 {isEn
                   ? 'Track salary, freelance, or one-off bonuses — total updates Headroom automatically.'
                   : 'บันทึกเงินเดือนประจำ รายได้เสริม หรือโบนัส ระบบจะรวมเป็นรายได้ของแต่ละเดือนให้อัตโนมัติ'}
               </p>
             </div>
             <div className="text-right">
-              <div className="text-[11px] text-white/55">
+              <div className="text-[11px] text-slate-500 dark:text-white/55">
                 {isEn ? 'Total this month' : 'รวมรายได้เดือนนี้'}
               </div>
-              <div className="font-mono tabular-nums text-xl font-semibold text-[#FAF8EC]">
+              <div className="font-mono tabular-nums text-xl font-semibold text-sky-700 dark:text-[#FAF8EC]">
                 {formatTHB(summary.totalIncome)}
               </div>
             </div>
@@ -946,44 +963,48 @@ export function DebtsAndCardsTab({
 
           {incomes.length === 0 ? (
             <div className="px-6 py-12 text-center space-y-3">
-              <Banknote className="w-7 h-7 text-[#FAF8EC]/70 mx-auto" aria-hidden="true" />
-              <p className="text-sm text-white/70">
+              <Banknote className="w-7 h-7 text-sky-600 dark:text-[#FAF8EC]/70 mx-auto" aria-hidden="true" />
+              <p className="text-sm text-slate-700 dark:text-white/70">
                 {isEn ? 'No income entries yet' : 'ยังไม่มีรายการรายได้'}
               </p>
               <button
                 type="button"
                 onClick={openAddIncome}
-                className="inline-flex items-center gap-1.5 px-5 py-2.5 text-xs font-medium bg-[#FAF8EC] text-[#181816] hover:bg-white rounded-full cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-5 py-2.5 text-xs font-medium bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#181816] hover:bg-slate-800 dark:hover:bg-white rounded-full cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                 {isEn ? 'Add First Income' : 'เพิ่มรายได้แรก'}
               </button>
             </div>
           ) : (
-            <ul className="divide-y divide-white/[0.08]">
+            <ul className="divide-y divide-slate-900/[0.08] dark:divide-white/[0.08]">
               {incomes.map((inc) => {
                 const activeNow = isIncomeActiveInMonth(inc, activeMonth);
+                const depositRec = inc.receivedMonths?.[activeMonth];
+                const linkedAsset = cashAssets.find(
+                  (a) => a.id === (depositRec?.assetId ?? inc.depositAssetId)
+                );
                 return (
                   <li
                     key={inc.id}
-                    className="px-6 py-4 flex items-center justify-between gap-4 hover:bg-white/[0.04] transition-colors"
+                    className="px-6 py-4 flex flex-wrap sm:flex-nowrap items-center justify-between gap-4 hover:bg-white/75 dark:hover:bg-white/[0.04] transition-colors"
                   >
-                    <div className="min-w-0">
+                    <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2">
                         <span
                           className={`text-sm font-medium truncate ${
-                            activeNow ? 'text-white' : 'text-white/45'
+                            activeNow ? 'text-slate-900 dark:text-white' : 'text-slate-500 dark:text-white/45'
                           }`}
                         >
                           {inc.name}
                         </span>
                         {!activeNow && (
-                          <span className="text-[11px] text-white/40">
+                          <span className="text-[11px] text-slate-400 dark:text-white/40">
                             ({isEn ? 'Not in this month' : 'ไม่อยู่ในเดือนนี้'})
                           </span>
                         )}
                       </div>
-                      <div className="text-xs text-white/55 mt-0.5 flex flex-wrap items-center gap-x-2">
+                      <div className="text-xs text-slate-500 dark:text-white/55 mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
                         <span>
                           {inc.recurring
                             ? isEn
@@ -993,17 +1014,41 @@ export function DebtsAndCardsTab({
                             ? 'One-off income'
                             : 'รายได้เฉพาะเดือนนี้'}
                         </span>
+                        {linkedAsset && (
+                          <>
+                            <span aria-hidden="true" className="text-slate-400 dark:text-white/25">
+                              ·
+                            </span>
+                            <span className="text-slate-700 dark:text-white/70">
+                              {isEn
+                                ? `To ${linkedAsset.name}`
+                                : `เข้าบัญชี ${linkedAsset.name}`}
+                            </span>
+                          </>
+                        )}
                         {inc.receiveDate && (
                           <>
-                            <span aria-hidden="true" className="text-white/25">
+                            <span aria-hidden="true" className="text-slate-400 dark:text-white/25">
                               ·
                             </span>
                             <span>{formatDateDisplay(inc.receiveDate, lang)}</span>
                           </>
                         )}
+                        {depositRec && (
+                          <>
+                            <span aria-hidden="true" className="text-slate-400 dark:text-white/25">
+                              ·
+                            </span>
+                            <span className="text-emerald-600 dark:text-emerald-400">
+                              {isEn
+                                ? `Deposited ${formatDateDisplay(depositRec.receivedAt, lang)}`
+                                : `รับเข้าบัญชีแล้ว (${formatDateDisplay(depositRec.receivedAt, lang)})`}
+                            </span>
+                          </>
+                        )}
                         {inc.note && (
                           <>
-                            <span aria-hidden="true" className="text-white/25">
+                            <span aria-hidden="true" className="text-slate-400 dark:text-white/25">
                               ·
                             </span>
                             <span className="truncate max-w-[180px]">{inc.note}</span>
@@ -1012,16 +1057,50 @@ export function DebtsAndCardsTab({
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-3 shrink-0">
-                      <span className="font-mono tabular-nums text-base font-semibold text-emerald-300">
+                    <div className="flex items-center gap-2.5 shrink-0">
+                      <span className="font-mono tabular-nums text-base font-semibold text-emerald-700 dark:text-emerald-300 sensitive-value">
                         +{formatTHB(inc.amount)}
                       </span>
+
+                      {activeNow && inc.amount > 0 && (
+                        depositRec ? (
+                          <button
+                            type="button"
+                            onClick={() => onToggleIncomeDeposit(inc.id, activeMonth)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-300 hover:text-slate-950 dark:hover:text-white bg-emerald-500/12 hover:bg-slate-900/10 dark:hover:bg-white/10 border border-emerald-600/25 dark:border-emerald-400/25 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+                            title={
+                              isEn
+                                ? 'Click to undo deposit and reverse bank balance'
+                                : 'คลิกเพื่อยกเลิกการรับเงินและหักยอดเดิมออกจากบัญชี'
+                            }
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                            <span>{isEn ? 'Deposited' : 'รับแล้ว'}</span>
+                            <RotateCcw className="w-3 h-3 opacity-65 shrink-0" aria-hidden="true" />
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => onToggleIncomeDeposit(inc.id, activeMonth)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#141413] hover:bg-slate-800 dark:hover:bg-white rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+                            title={
+                              isEn
+                                ? 'Deposit this income into linked cash/bank account'
+                                : 'บวกยอดรายรับนี้เข้าบัญชีเงินสด/ธนาคารที่ผูกไว้'
+                            }
+                          >
+                            <ArrowDownToLine className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                            <span>{isEn ? 'Deposit' : 'รับเข้าบัญชี'}</span>
+                          </button>
+                        )
+                      )}
+
                       <div className="flex items-center gap-0.5">
                         <button
                           type="button"
                           onClick={() => openEditIncome(inc)}
                           aria-label={`Edit ${inc.name}`}
-                          className="p-2 text-white/50 hover:text-white hover:bg-white/10 rounded-full cursor-pointer"
+                          className="p-2 text-slate-500 dark:text-white/50 hover:text-slate-950 dark:hover:text-white hover:bg-slate-900/10 dark:hover:bg-white/10 rounded-full cursor-pointer"
                         >
                           <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
                         </button>
@@ -1029,7 +1108,7 @@ export function DebtsAndCardsTab({
                           type="button"
                           onClick={() => onDeleteIncome(inc.id)}
                           aria-label={`Delete ${inc.name}`}
-                          className="p-2 text-white/50 hover:text-rose-300 hover:bg-rose-500/15 rounded-full cursor-pointer"
+                          className="p-2 text-slate-500 dark:text-white/50 hover:text-rose-700 dark:hover:text-rose-300 hover:bg-rose-500/15 rounded-full cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                         </button>
@@ -1047,16 +1126,16 @@ export function DebtsAndCardsTab({
       {cardModalOpen && (
         <ModalPortal onClose={() => setCardModalOpen(false)}>
           <div
-            className="no-print fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/70 backdrop-blur-sm overflow-y-auto"
+            className="no-print fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/40 dark:bg-black/70 backdrop-blur-sm overflow-y-auto"
             onClick={() => setCardModalOpen(false)}
             role="dialog"
             aria-modal="true"
           >
             <div
-              className="w-full sm:max-w-lg glass-window rounded-t-[28px] sm:rounded-[28px] overflow-hidden text-white animate-panel-enter sm:my-auto max-h-[92vh] flex flex-col"
+              className="w-full sm:max-w-lg glass-window rounded-t-[28px] sm:rounded-[28px] overflow-hidden text-slate-900 dark:text-white animate-panel-enter sm:my-auto max-h-[92vh] flex flex-col"
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="px-6 py-4 flex items-center justify-between border-b border-white/10 shrink-0">
+              <div className="px-6 py-4 flex items-center justify-between border-b border-slate-900/10 dark:border-white/10 shrink-0">
                 <h2 className="text-base font-semibold">
                   {editingCard
                     ? isEn
@@ -1070,7 +1149,7 @@ export function DebtsAndCardsTab({
                   type="button"
                   onClick={() => setCardModalOpen(false)}
                   aria-label={isEn ? 'Close' : 'ปิด'}
-                  className="w-8 h-8 rounded-full text-white/60 hover:text-white hover:bg-white/10 inline-flex items-center justify-center cursor-pointer"
+                  className="w-8 h-8 rounded-full text-slate-600 dark:text-white/60 hover:text-slate-950 dark:hover:text-white hover:bg-slate-900/10 dark:hover:bg-white/10 inline-flex items-center justify-center cursor-pointer"
                 >
                   <X className="w-4 h-4" aria-hidden="true" />
                 </button>
@@ -1079,7 +1158,7 @@ export function DebtsAndCardsTab({
               <form onSubmit={handleCardSubmit} className="p-6 space-y-4 overflow-y-auto">
               {/* Card / Account Type Selector */}
               <div>
-                <span className="block text-xs text-white/70 mb-1.5">
+                <span className="block text-xs text-slate-700 dark:text-white/70 mb-1.5">
                   {isEn ? 'Account Type' : 'ประเภทบัตร / วงเงิน'}
                 </span>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
@@ -1092,8 +1171,8 @@ export function DebtsAndCardsTab({
                         onClick={() => handleCardTypeSelect(type)}
                         className={`px-2.5 py-2 text-xs font-medium rounded-xl border transition-colors cursor-pointer ${
                           active
-                            ? 'bg-[#FAF8EC] text-[#181816] border-[#FAF8EC]'
-                            : 'bg-white/[0.06] text-white/75 border-white/15 hover:bg-white/[0.12]'
+                            ? 'bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#181816] border-sky-600 dark:border-[#FAF8EC]'
+                            : 'bg-slate-900/[0.05] dark:bg-white/[0.06] text-slate-700 dark:text-white/75 border-slate-900/15 dark:border-white/15 hover:bg-slate-900/10 dark:hover:bg-sky-500/12 dark:bg-white/[0.12]'
                         }`}
                       >
                         {getCardTypeLabel(type, lang)}
@@ -1105,7 +1184,7 @@ export function DebtsAndCardsTab({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <label className="block">
-                  <span className="block text-xs text-white/70 mb-1.5">
+                  <span className="block text-xs text-slate-700 dark:text-white/70 mb-1.5">
                     {isEn ? 'Card / Line Name' : 'ชื่อบัตร / วงเงิน'}
                   </span>
                   <input
@@ -1123,12 +1202,12 @@ export function DebtsAndCardsTab({
                         : 'เช่น KBank Platinum, SCB Up2Me'
                     }
                     autoFocus
-                    className="w-full px-3.5 py-2.5 text-sm text-white placeholder:text-white/35 bg-black/30 border border-white/15 rounded-2xl focus:outline-none focus:border-[#FAF8EC]/60"
+                    className="w-full px-3.5 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-white/35 bg-white/80 dark:bg-black/30 border border-slate-900/15 dark:border-white/15 rounded-2xl focus:outline-none focus:border-sky-500/70 dark:focus:border-[#FAF8EC]/60"
                   />
                 </label>
 
                 <label className="block">
-                  <span className="block text-xs text-white/70 mb-1.5">
+                  <span className="block text-xs text-slate-700 dark:text-white/70 mb-1.5">
                     {isEn ? 'Bank / Provider (Optional)' : 'ธนาคาร / ผู้ให้บริการ'}
                   </span>
                   <input
@@ -1136,7 +1215,7 @@ export function DebtsAndCardsTab({
                     value={cardBank}
                     onChange={(e) => setCardBank(e.target.value)}
                     placeholder="เช่น กสิกรไทย, SCB, KTC"
-                    className="w-full px-3.5 py-2.5 text-sm text-white placeholder:text-white/35 bg-black/30 border border-white/15 rounded-2xl focus:outline-none focus:border-[#FAF8EC]/60"
+                    className="w-full px-3.5 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-white/35 bg-white/80 dark:bg-black/30 border border-slate-900/15 dark:border-white/15 rounded-2xl focus:outline-none focus:border-sky-500/70 dark:focus:border-[#FAF8EC]/60"
                   />
                 </label>
               </div>
@@ -1144,11 +1223,11 @@ export function DebtsAndCardsTab({
               {/* Credit Limit + Current / Existing Balance */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <label className="block">
-                  <span className="block text-xs text-white/70 mb-1.5">
+                  <span className="block text-xs text-slate-700 dark:text-white/70 mb-1.5">
                     {isEn ? 'Total Credit Limit (THB)' : 'วงเงินทั้งหมด (บาท)'}
                   </span>
                   <div className="relative">
-                    <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-mono text-white/45 pointer-events-none">
+                    <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-mono text-slate-500 dark:text-white/45 pointer-events-none">
                       ฿
                     </span>
                     <input
@@ -1160,17 +1239,17 @@ export function DebtsAndCardsTab({
                         if (cardError) setCardError('');
                       }}
                       placeholder="100000.00"
-                      className="w-full pl-8 pr-3.5 py-2.5 text-sm font-mono tabular-nums text-white placeholder:text-white/35 bg-black/30 border border-white/15 rounded-2xl focus:outline-none focus:border-[#FAF8EC]/60"
+                      className="w-full pl-8 pr-3.5 py-2.5 text-sm font-mono tabular-nums text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-white/35 bg-white/80 dark:bg-black/30 border border-slate-900/15 dark:border-white/15 rounded-2xl focus:outline-none focus:border-sky-500/70 dark:focus:border-[#FAF8EC]/60"
                     />
                   </div>
                 </label>
 
                 <label className="block">
-                  <span className="block text-xs text-white/70 mb-1.5">
+                  <span className="block text-xs text-slate-700 dark:text-white/70 mb-1.5">
                     {isEn ? 'Current Used Debt (Optional)' : 'ยอดหนี้ที่ใช้ไปปัจจุบัน (บาท)'}
                   </span>
                   <div className="relative">
-                    <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-mono text-white/45 pointer-events-none">
+                    <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-mono text-slate-500 dark:text-white/45 pointer-events-none">
                       ฿
                     </span>
                     <input
@@ -1181,7 +1260,7 @@ export function DebtsAndCardsTab({
                         setCardInitialUsedRaw(sanitizeDecimalInput(e.target.value))
                       }
                       placeholder="0.00"
-                      className="w-full pl-8 pr-3.5 py-2.5 text-sm font-mono tabular-nums text-white placeholder:text-white/35 bg-black/30 border border-white/15 rounded-2xl focus:outline-none focus:border-[#FAF8EC]/60"
+                      className="w-full pl-8 pr-3.5 py-2.5 text-sm font-mono tabular-nums text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-white/35 bg-white/80 dark:bg-black/30 border border-slate-900/15 dark:border-white/15 rounded-2xl focus:outline-none focus:border-sky-500/70 dark:focus:border-[#FAF8EC]/60"
                     />
                   </div>
                 </label>
@@ -1190,16 +1269,16 @@ export function DebtsAndCardsTab({
               {/* Network · Last 4 Digits · APR */}
               <div className="grid grid-cols-3 gap-3">
                 <label className="block">
-                  <span className="block text-xs text-white/70 mb-1.5">
+                  <span className="block text-xs text-slate-700 dark:text-white/70 mb-1.5">
                     {isEn ? 'Network' : 'เครือข่าย'}
                   </span>
                   <select
                     value={cardNetwork}
                     onChange={(e) => setCardNetwork(e.target.value as CardNetwork)}
-                    className="w-full px-3 py-2.5 text-sm text-white bg-black/40 border border-white/15 rounded-2xl focus:outline-none focus:border-[#FAF8EC]/60 cursor-pointer"
+                    className="w-full px-3 py-2.5 text-sm text-slate-900 dark:text-white bg-white/80 dark:bg-black/40 border border-slate-900/15 dark:border-white/15 rounded-2xl focus:outline-none focus:border-sky-500/70 dark:focus:border-[#FAF8EC]/60 cursor-pointer"
                   >
                     {CARD_NETWORKS.map((net) => (
-                      <option key={net.value} value={net.value} className="bg-[#1C1B19] text-white">
+                      <option key={net.value} value={net.value} className="bg-white/95 dark:bg-[#1C1B19] text-slate-900 dark:text-white">
                         {net.label}
                       </option>
                     ))}
@@ -1207,7 +1286,7 @@ export function DebtsAndCardsTab({
                 </label>
 
                 <label className="block">
-                  <span className="block text-xs text-white/70 mb-1.5">
+                  <span className="block text-xs text-slate-700 dark:text-white/70 mb-1.5">
                     {isEn ? 'Last 4 Digits' : 'เลขท้าย 4 ตัว'}
                   </span>
                   <input
@@ -1217,12 +1296,12 @@ export function DebtsAndCardsTab({
                     value={cardLast4}
                     onChange={(e) => setCardLast4(e.target.value.replace(/[^\d]/g, '').slice(0, 4))}
                     placeholder="4821"
-                    className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums text-white placeholder:text-white/35 bg-black/30 border border-white/15 rounded-2xl focus:outline-none focus:border-[#FAF8EC]/60"
+                    className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-white/35 bg-white/80 dark:bg-black/30 border border-slate-900/15 dark:border-white/15 rounded-2xl focus:outline-none focus:border-sky-500/70 dark:focus:border-[#FAF8EC]/60"
                   />
                 </label>
 
                 <label className="block">
-                  <span className="block text-xs text-white/70 mb-1.5">
+                  <span className="block text-xs text-slate-700 dark:text-white/70 mb-1.5">
                     {isEn ? 'APR (%/yr)' : 'ดอกเบี้ย (%/ปี)'}
                   </span>
                   <input
@@ -1233,14 +1312,14 @@ export function DebtsAndCardsTab({
                     value={cardAprRaw}
                     onChange={(e) => setCardAprRaw(e.target.value)}
                     placeholder="16"
-                    className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums text-white placeholder:text-white/35 bg-black/30 border border-white/15 rounded-2xl focus:outline-none focus:border-[#FAF8EC]/60"
+                    className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-white/35 bg-white/80 dark:bg-black/30 border border-slate-900/15 dark:border-white/15 rounded-2xl focus:outline-none focus:border-sky-500/70 dark:focus:border-[#FAF8EC]/60"
                   />
                 </label>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <span className="block text-xs text-white/70 mb-1.5">
+                  <span className="block text-xs text-slate-700 dark:text-white/70 mb-1.5">
                     {isEn ? 'Statement Date' : 'วันสรุปยอด (ปฏิทิน)'}
                   </span>
                   <ThaiDatePicker
@@ -1251,7 +1330,7 @@ export function DebtsAndCardsTab({
                   />
                 </div>
                 <div>
-                  <span className="block text-xs text-white/70 mb-1.5">
+                  <span className="block text-xs text-slate-700 dark:text-white/70 mb-1.5">
                     {isEn ? 'Payment Due Date' : 'วันครบกำหนดจ่าย'}
                   </span>
                   <ThaiDatePicker
@@ -1264,7 +1343,7 @@ export function DebtsAndCardsTab({
               </div>
 
               <div>
-                <span className="block text-xs text-white/70 mb-1.5">
+                <span className="block text-xs text-slate-700 dark:text-white/70 mb-1.5">
                   {isEn ? 'Card Tone' : 'โทนสีหน้าบัตร'}
                 </span>
                 <div className="grid grid-cols-4 gap-2">
@@ -1275,8 +1354,8 @@ export function DebtsAndCardsTab({
                       onClick={() => setCardTone(tone.value)}
                       className={`px-2 py-2 text-xs rounded-xl border transition-colors cursor-pointer ${
                         cardTone === tone.value
-                          ? 'bg-[#FAF8EC] text-[#181816] border-[#FAF8EC] font-medium'
-                          : 'bg-white/[0.06] text-white/75 border-white/15 hover:bg-white/[0.12]'
+                          ? 'bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#181816] border-sky-600 dark:border-[#FAF8EC] font-medium'
+                          : 'bg-slate-900/[0.05] dark:bg-white/[0.06] text-slate-700 dark:text-white/75 border-slate-900/15 dark:border-white/15 hover:bg-slate-900/10 dark:hover:bg-sky-500/12 dark:bg-white/[0.12]'
                       }`}
                     >
                       {isEn ? tone.labelEn : tone.labelTh}
@@ -1285,19 +1364,19 @@ export function DebtsAndCardsTab({
                 </div>
               </div>
 
-              {cardError && <p className="text-xs text-rose-300 font-medium">{cardError}</p>}
+              {cardError && <p className="text-xs text-rose-700 dark:text-rose-300 font-medium">{cardError}</p>}
 
               <div className="pt-2 flex items-center justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setCardModalOpen(false)}
-                  className="px-4 py-2.5 text-sm font-medium text-white/70 hover:text-white hover:bg-white/10 rounded-full cursor-pointer"
+                  className="px-4 py-2.5 text-sm font-medium text-slate-700 dark:text-white/70 hover:text-slate-950 dark:hover:text-white hover:bg-slate-900/10 dark:hover:bg-white/10 rounded-full cursor-pointer"
                 >
                   {isEn ? 'Cancel' : 'ยกเลิก'}
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2.5 text-sm font-medium text-[#181816] bg-[#FAF8EC] rounded-full hover:bg-white cursor-pointer"
+                  className="px-5 py-2.5 text-sm font-medium text-white dark:text-[#181816] bg-slate-900 dark:bg-[#FAF8EC] rounded-full hover:bg-slate-800 dark:hover:bg-white cursor-pointer"
                 >
                   {editingCard
                     ? isEn
@@ -1318,16 +1397,16 @@ export function DebtsAndCardsTab({
       {incomeModalOpen && (
         <ModalPortal onClose={() => setIncomeModalOpen(false)}>
           <div
-            className="no-print fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/70 backdrop-blur-sm overflow-y-auto"
+            className="no-print fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/40 dark:bg-black/70 backdrop-blur-sm overflow-y-auto"
             onClick={() => setIncomeModalOpen(false)}
             role="dialog"
             aria-modal="true"
           >
             <div
-              className="w-full sm:max-w-md glass-window rounded-t-[28px] sm:rounded-[28px] overflow-hidden text-white animate-panel-enter sm:my-auto max-h-[92vh] flex flex-col"
+              className="w-full sm:max-w-md glass-window rounded-t-[28px] sm:rounded-[28px] overflow-hidden text-slate-900 dark:text-white animate-panel-enter sm:my-auto max-h-[92vh] flex flex-col"
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="px-6 py-4 flex items-center justify-between border-b border-white/10 shrink-0">
+              <div className="px-6 py-4 flex items-center justify-between border-b border-slate-900/10 dark:border-white/10 shrink-0">
                 <h2 className="text-base font-semibold">
                   {editingIncome
                     ? isEn
@@ -1341,19 +1420,19 @@ export function DebtsAndCardsTab({
                   type="button"
                   onClick={() => setIncomeModalOpen(false)}
                   aria-label={isEn ? 'Close' : 'ปิด'}
-                  className="w-8 h-8 rounded-full text-white/60 hover:text-white hover:bg-white/10 inline-flex items-center justify-center cursor-pointer"
+                  className="w-8 h-8 rounded-full text-slate-600 dark:text-white/60 hover:text-slate-950 dark:hover:text-white hover:bg-slate-900/10 dark:hover:bg-white/10 inline-flex items-center justify-center cursor-pointer"
                 >
                   <X className="w-4 h-4" aria-hidden="true" />
                 </button>
               </div>
 
               <form onSubmit={handleIncomeSubmit} className="p-6 space-y-4 overflow-y-auto">
-              <div className="grid grid-cols-2 gap-1 p-1 bg-black/30 border border-white/10 rounded-full">
+              <div className="grid grid-cols-2 gap-1 p-1 bg-white/80 dark:bg-black/30 border border-slate-900/10 dark:border-white/10 rounded-full">
                 <button
                   type="button"
                   onClick={() => setIncRecurring(true)}
                   className={`py-2 text-xs font-medium rounded-full transition-colors cursor-pointer ${
-                    incRecurring ? 'bg-[#FAF8EC] text-[#181816]' : 'text-white/65 hover:text-white'
+                    incRecurring ? 'bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#181816]' : 'text-slate-600 dark:text-white/65 hover:text-slate-950 dark:hover:text-white'
                   }`}
                 >
                   {isEn ? 'Recurring Monthly' : 'รายได้ประจำทุกเดือน'}
@@ -1362,7 +1441,7 @@ export function DebtsAndCardsTab({
                   type="button"
                   onClick={() => setIncRecurring(false)}
                   className={`py-2 text-xs font-medium rounded-full transition-colors cursor-pointer ${
-                    !incRecurring ? 'bg-[#FAF8EC] text-[#181816]' : 'text-white/65 hover:text-white'
+                    !incRecurring ? 'bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#181816]' : 'text-slate-600 dark:text-white/65 hover:text-slate-950 dark:hover:text-white'
                   }`}
                 >
                   {isEn ? 'One-Off' : 'รายได้เฉพาะรอบนี้'}
@@ -1370,7 +1449,7 @@ export function DebtsAndCardsTab({
               </div>
 
               <label className="block">
-                <span className="block text-xs text-white/70 mb-1.5">
+                <span className="block text-xs text-slate-700 dark:text-white/70 mb-1.5">
                   {isEn ? 'Income Name' : 'ชื่อแหล่งรายได้'}
                 </span>
                 <input
@@ -1382,12 +1461,12 @@ export function DebtsAndCardsTab({
                   }}
                   placeholder={isEn ? 'e.g. Salary, Freelance, Bonus' : 'เช่น เงินเดือน, ฟรีแลนซ์, โบนัส'}
                   autoFocus
-                  className="w-full px-4 py-2.5 text-sm text-white placeholder:text-white/35 bg-black/30 border border-white/15 rounded-2xl focus:outline-none focus:border-[#FAF8EC]/60"
+                  className="w-full px-4 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-white/35 bg-white/80 dark:bg-black/30 border border-slate-900/15 dark:border-white/15 rounded-2xl focus:outline-none focus:border-sky-500/70 dark:focus:border-[#FAF8EC]/60"
                 />
               </label>
 
               <label className="block">
-                <span className="block text-xs text-white/70 mb-1.5">
+                <span className="block text-xs text-slate-700 dark:text-white/70 mb-1.5">
                   {isEn ? 'Amount (THB)' : 'จำนวนเงิน (บาท)'}
                 </span>
                 <input
@@ -1399,19 +1478,60 @@ export function DebtsAndCardsTab({
                     if (incError) setIncError('');
                   }}
                   placeholder="45000.00"
-                  className="w-full px-4 py-2.5 text-sm font-mono tabular-nums text-white bg-black/30 border border-white/15 rounded-2xl focus:outline-none focus:border-[#FAF8EC]/60"
+                  className="w-full px-4 py-2.5 text-sm font-mono tabular-nums text-slate-900 dark:text-white bg-white/80 dark:bg-black/30 border border-slate-900/15 dark:border-white/15 rounded-2xl focus:outline-none focus:border-sky-500/70 dark:focus:border-[#FAF8EC]/60"
                 />
               </label>
 
               <div>
-                <span className="block text-xs text-white/70 mb-1.5">
+                <span className="block text-xs text-slate-700 dark:text-white/70 mb-1.5">
                   {isEn ? 'Pay Date (Calendar)' : 'วันที่รับเงิน (ปฏิทิน)'}
                 </span>
                 <ThaiDatePicker value={incDate} onChange={setIncDate} lang={lang} />
               </div>
 
               <label className="block">
-                <span className="block text-xs text-white/70 mb-1.5">
+                <span className="block text-xs text-slate-700 dark:text-white/70 mb-1.5">
+                  {isEn
+                    ? 'Deposit Into Bank / Cash Account (Optional)'
+                    : 'บัญชีรับเงินสด / ธนาคาร (ไม่บังคับ)'}
+                </span>
+                <div className="relative">
+                  <Wallet
+                    className="w-3.5 h-3.5 text-slate-500 dark:text-white/50 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                    aria-hidden="true"
+                  />
+                  <select
+                    value={incDepositAssetId}
+                    onChange={(e) => setIncDepositAssetId(e.target.value)}
+                    className="w-full pl-9 pr-3 py-2.5 text-sm text-slate-900 dark:text-white bg-white/80 dark:bg-black/35 border border-slate-900/15 dark:border-white/15 rounded-2xl focus:outline-none focus:border-sky-500/70 dark:focus:border-[#FAF8EC]/60 cursor-pointer"
+                  >
+                    <option value="" className="bg-white/95 dark:bg-[#1B1A18] text-slate-900 dark:text-white">
+                      {isEn
+                        ? 'Do not link account (monthly budget only)'
+                        : 'ไม่ผูกบัญชี (ใช้คำนวณรายรับรายเดือนอย่างเดียว)'}
+                    </option>
+                    {cashAssets.map((asset) => (
+                      <option
+                        key={asset.id}
+                        value={asset.id}
+                        className="bg-white/95 dark:bg-[#1B1A18] text-slate-900 dark:text-white"
+                      >
+                        {asset.name} ({formatTHB(asset.amount)})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                {cashAssets.length === 0 && (
+                  <p className="mt-1.5 text-[11px] text-slate-500 dark:text-white/45">
+                    {isEn
+                      ? 'Add a cash or bank account in Wealth to enable 1-click deposit.'
+                      : 'เพิ่มบัญชีเงินสด/ธนาคารในแท็บสินทรัพย์ เพื่อใช้ปุ่มรับเงินเข้าบัญชีอัตโนมัติ'}
+                  </p>
+                )}
+              </label>
+
+              <label className="block">
+                <span className="block text-xs text-slate-700 dark:text-white/70 mb-1.5">
                   {isEn ? 'Note (Optional)' : 'หมายเหตุ (ไม่บังคับ)'}
                 </span>
                 <input
@@ -1419,23 +1539,23 @@ export function DebtsAndCardsTab({
                   value={incNote}
                   onChange={(e) => setIncNote(e.target.value)}
                   placeholder={isEn ? 'Short note' : 'เช่น หลังหักประกันสังคม'}
-                  className="w-full px-4 py-2.5 text-sm text-white placeholder:text-white/35 bg-black/30 border border-white/15 rounded-2xl focus:outline-none focus:border-[#FAF8EC]/60"
+                  className="w-full px-4 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-white/35 bg-white/80 dark:bg-black/30 border border-slate-900/15 dark:border-white/15 rounded-2xl focus:outline-none focus:border-sky-500/70 dark:focus:border-[#FAF8EC]/60"
                 />
               </label>
 
-              {incError && <p className="text-xs text-rose-300 font-medium">{incError}</p>}
+              {incError && <p className="text-xs text-rose-700 dark:text-rose-300 font-medium">{incError}</p>}
 
               <div className="pt-2 flex items-center justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setIncomeModalOpen(false)}
-                  className="px-4 py-2.5 text-sm font-medium text-white/70 hover:text-white hover:bg-white/10 rounded-full cursor-pointer"
+                  className="px-4 py-2.5 text-sm font-medium text-slate-700 dark:text-white/70 hover:text-slate-950 dark:hover:text-white hover:bg-slate-900/10 dark:hover:bg-white/10 rounded-full cursor-pointer"
                 >
                   {isEn ? 'Cancel' : 'ยกเลิก'}
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2.5 text-sm font-medium text-[#181816] bg-[#FAF8EC] rounded-full hover:bg-white cursor-pointer"
+                  className="px-5 py-2.5 text-sm font-medium text-white dark:text-[#181816] bg-slate-900 dark:bg-[#FAF8EC] rounded-full hover:bg-slate-800 dark:hover:bg-white cursor-pointer"
                 >
                   {editingIncome
                     ? isEn
@@ -1455,28 +1575,28 @@ export function DebtsAndCardsTab({
       {payingCard && (
         <ModalPortal onClose={() => setPayingCard(null)}>
           <div
-            className="no-print fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/75 backdrop-blur-md overflow-y-auto"
+            className="no-print fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/40 dark:bg-black/75 backdrop-blur-md overflow-y-auto"
             onClick={() => setPayingCard(null)}
             role="dialog"
             aria-modal="true"
             aria-labelledby="pay-card-modal-title"
           >
             <div
-              className="w-full sm:max-w-md glass-window rounded-t-[28px] sm:rounded-[28px] overflow-hidden text-white animate-panel-enter sm:my-auto max-h-[92vh] flex flex-col"
+              className="w-full sm:max-w-md glass-window rounded-t-[28px] sm:rounded-[28px] overflow-hidden text-slate-900 dark:text-white animate-panel-enter sm:my-auto max-h-[92vh] flex flex-col"
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="px-6 py-4 flex items-center justify-between border-b border-white/10 shrink-0">
+              <div className="px-6 py-4 flex items-center justify-between border-b border-slate-900/10 dark:border-white/10 shrink-0">
                 <div>
                   <h2 id="pay-card-modal-title" className="text-base font-semibold">
                     {isEn ? 'Pay Credit Card Bill' : 'ชำระบิลบัตรเครดิต'}
                   </h2>
-                  <p className="text-xs text-white/55 mt-0.5">{payingCard.name}</p>
+                  <p className="text-xs text-slate-500 dark:text-white/55 mt-0.5">{payingCard.name}</p>
                 </div>
                 <button
                   type="button"
                   onClick={() => setPayingCard(null)}
                   aria-label={isEn ? 'Close' : 'ปิด'}
-                  className="w-8 h-8 rounded-full text-white/60 hover:text-white hover:bg-white/10 inline-flex items-center justify-center cursor-pointer"
+                  className="w-8 h-8 rounded-full text-slate-600 dark:text-white/60 hover:text-slate-950 dark:hover:text-white hover:bg-slate-900/10 dark:hover:bg-white/10 inline-flex items-center justify-center cursor-pointer"
                 >
                   <X className="w-4 h-4" aria-hidden="true" />
                 </button>
@@ -1484,11 +1604,11 @@ export function DebtsAndCardsTab({
 
               <form onSubmit={handlePayCardSubmit} className="p-6 space-y-4 overflow-y-auto">
                 <label className="block">
-                  <span className="block text-xs text-white/70 mb-1.5">
+                  <span className="block text-xs text-slate-700 dark:text-white/70 mb-1.5">
                     {isEn ? 'Payment Amount (THB)' : 'จำนวนเงินที่ชำระ (บาท)'}
                   </span>
                   <div className="relative">
-                    <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-mono text-white/45 pointer-events-none">
+                    <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-mono text-slate-500 dark:text-white/45 pointer-events-none">
                       ฿
                     </span>
                     <input
@@ -1501,26 +1621,26 @@ export function DebtsAndCardsTab({
                         if (payError) setPayError('');
                       }}
                       placeholder="0.00"
-                      className="w-full pl-8 pr-3.5 py-2.5 text-sm font-mono tabular-nums text-white bg-black/30 border border-white/15 rounded-2xl focus:outline-none focus:border-[#FAF8EC]/60"
+                      className="w-full pl-8 pr-3.5 py-2.5 text-sm font-mono tabular-nums text-slate-900 dark:text-white bg-white/80 dark:bg-black/30 border border-slate-900/15 dark:border-white/15 rounded-2xl focus:outline-none focus:border-sky-500/70 dark:focus:border-[#FAF8EC]/60"
                     />
                   </div>
                 </label>
 
                 <label className="block">
-                  <span className="block text-xs text-white/70 mb-1.5">
+                  <span className="block text-xs text-slate-700 dark:text-white/70 mb-1.5">
                     {isEn ? 'Pay From Cash / Bank Account' : 'ตัดเงินจากบัญชีเงินสด / ธนาคาร'}
                   </span>
                   <div className="relative">
                     <Wallet
-                      className="w-3.5 h-3.5 text-white/50 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                      className="w-3.5 h-3.5 text-slate-500 dark:text-white/50 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
                       aria-hidden="true"
                     />
                     <select
                       value={payAssetId}
                       onChange={(e) => setPayAssetId(e.target.value)}
-                      className="w-full pl-9 pr-3 py-2.5 text-sm text-white bg-black/35 border border-white/15 rounded-2xl focus:outline-none focus:border-[#FAF8EC]/60 cursor-pointer"
+                      className="w-full pl-9 pr-3 py-2.5 text-sm text-slate-900 dark:text-white bg-white/80 dark:bg-black/35 border border-slate-900/15 dark:border-white/15 rounded-2xl focus:outline-none focus:border-sky-500/70 dark:focus:border-[#FAF8EC]/60 cursor-pointer"
                     >
-                      <option value="" className="bg-[#1B1A18] text-white">
+                      <option value="" className="bg-white/95 dark:bg-[#1B1A18] text-slate-900 dark:text-white">
                         {isEn
                           ? 'Record card payment only (no account deduction)'
                           : 'บันทึกแค่ลดยอดบัตร (ไม่ตัดยอดบัญชีเงินสด)'}
@@ -1529,7 +1649,7 @@ export function DebtsAndCardsTab({
                         <option
                           key={asset.id}
                           value={asset.id}
-                          className="bg-[#1B1A18] text-white"
+                          className="bg-white/95 dark:bg-[#1B1A18] text-slate-900 dark:text-white"
                         >
                           {asset.name} ({formatTHB(asset.amount)})
                         </option>
@@ -1539,7 +1659,7 @@ export function DebtsAndCardsTab({
                 </label>
 
                 <div>
-                  <span className="block text-xs text-white/70 mb-1.5">
+                  <span className="block text-xs text-slate-700 dark:text-white/70 mb-1.5">
                     {isEn ? 'Payment Date' : 'วันที่ชำระ'}
                   </span>
                   <ThaiDatePicker
@@ -1551,7 +1671,7 @@ export function DebtsAndCardsTab({
                 </div>
 
                 <label className="block">
-                  <span className="block text-xs text-white/70 mb-1.5">
+                  <span className="block text-xs text-slate-700 dark:text-white/70 mb-1.5">
                     {isEn ? 'Note (Optional)' : 'หมายเหตุ (ไม่บังคับ)'}
                   </span>
                   <input
@@ -1559,23 +1679,23 @@ export function DebtsAndCardsTab({
                     value={payNote}
                     onChange={(e) => setPayNote(e.target.value)}
                     placeholder={isEn ? 'e.g. Full statement payment' : 'เช่น จ่ายเต็มจำนวนรอบบิล'}
-                    className="w-full px-3.5 py-2.5 text-sm text-white placeholder:text-white/35 bg-black/30 border border-white/15 rounded-2xl focus:outline-none focus:border-[#FAF8EC]/60"
+                    className="w-full px-3.5 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-white/35 bg-white/80 dark:bg-black/30 border border-slate-900/15 dark:border-white/15 rounded-2xl focus:outline-none focus:border-sky-500/70 dark:focus:border-[#FAF8EC]/60"
                   />
                 </label>
 
-                {payError && <p className="text-xs text-rose-300 font-medium">{payError}</p>}
+                {payError && <p className="text-xs text-rose-700 dark:text-rose-300 font-medium">{payError}</p>}
 
                 <div className="pt-2 flex items-center justify-end gap-2">
                   <button
                     type="button"
                     onClick={() => setPayingCard(null)}
-                    className="px-4 py-2.5 text-sm font-medium text-white/70 hover:text-white hover:bg-white/10 rounded-full cursor-pointer"
+                    className="px-4 py-2.5 text-sm font-medium text-slate-700 dark:text-white/70 hover:text-slate-950 dark:hover:text-white hover:bg-slate-900/10 dark:hover:bg-white/10 rounded-full cursor-pointer"
                   >
                     {isEn ? 'Cancel' : 'ยกเลิก'}
                   </button>
                   <button
                     type="submit"
-                    className="px-5 py-2.5 text-sm font-medium text-[#181816] bg-[#FAF8EC] rounded-full hover:bg-white cursor-pointer whitespace-nowrap"
+                    className="px-5 py-2.5 text-sm font-medium text-white dark:text-[#181816] bg-slate-900 dark:bg-[#FAF8EC] rounded-full hover:bg-slate-800 dark:hover:bg-white cursor-pointer whitespace-nowrap"
                   >
                     {isEn ? 'Confirm Payment' : 'ยืนยันชำระบิล'}
                   </button>

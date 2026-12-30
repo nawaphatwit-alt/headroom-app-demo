@@ -8,7 +8,10 @@ import backdropMistyPine from '../assets/images/backdrop_misty_pine_179848207551
 import coverObsidianSilk from '../assets/images/cover_obsidian_silk_1798482076021.jpg';
 import backdropObsidianSilk from '../assets/images/backdrop_obsidian_silk_1798482077101.jpg';
 
+export type ColorMode = 'dark' | 'light';
+
 export type VisualThemePresetId =
+  | 'midnight-desk'
   | 'executive-study'
   | 'midnight-skyline'
   | 'warm-sanctuary'
@@ -28,6 +31,7 @@ export interface VisualThemePreset {
 }
 
 export interface VisualThemeConfig {
+  colorMode: ColorMode;
   presetId: VisualThemePresetId;
   customCoverImage: string | null;
   customBackdropImage: string | null;
@@ -35,6 +39,7 @@ export interface VisualThemeConfig {
 }
 
 export interface ResolvedVisualTheme {
+  colorMode: ColorMode;
   preset: VisualThemePreset;
   coverUrl: string;
   backdropUrl: string;
@@ -50,11 +55,27 @@ export interface ThemeSaveResult {
   quotaExceeded?: boolean;
 }
 
-export const DEFAULT_VISUAL_THEME_ID: VisualThemePresetId = 'executive-study';
+export const APP_LOGO_URL = './assets/aistudio/1798647570826_d222818b.png';
+export const MIDNIGHT_DESK_BACKDROP_URL =
+  './assets/aistudio/file_0000000054dc7207be9c0c3c015171a5_997fd409.png';
+
+export const DEFAULT_COLOR_MODE: ColorMode = 'dark';
+export const DEFAULT_VISUAL_THEME_ID: VisualThemePresetId = 'midnight-desk';
 
 const VISUAL_THEME_STORAGE_KEY = 'headroom_visual_theme_v1';
 
 export const VISUAL_THEME_PRESETS: VisualThemePreset[] = [
+  {
+    id: 'midnight-desk',
+    nameTh: 'โต๊ะทำงานยามดึกและวิวเมืองฝนตก',
+    nameEn: 'Midnight Desk Sanctuary',
+    subtitleTh: 'ภาพโต๊ะทำงานส่วนตัวคู่กระจก Liquid Glass โทนมืด',
+    subtitleEn: 'Late-night developer desk & rainy city skyline',
+    coverUrl: MIDNIGHT_DESK_BACKDROP_URL,
+    backdropUrl: MIDNIGHT_DESK_BACKDROP_URL,
+    coverAltTh: 'โต๊ะทำงานกลางคืนริมหน้าต่างมองเห็นวิวเมืองยามฝนตกพร้อมแสงไฟโทนสงบ',
+    coverAltEn: 'Late-night developer desk beside a rainy city window with soft monitor glow',
+  },
   {
     id: 'executive-study',
     nameTh: 'ห้องวางแผนการเงินยามค่ำคืน',
@@ -119,8 +140,24 @@ function isValidPresetId(value: unknown): value is VisualThemePresetId {
   );
 }
 
+function isValidColorMode(value: unknown): value is ColorMode {
+  return value === 'dark' || value === 'light';
+}
+
 function isValidImageDataUrl(value: unknown): value is string {
   return typeof value === 'string' && value.startsWith('data:image/') && value.length > 32;
+}
+
+export function applyColorModeToDocument(mode: ColorMode): void {
+  if (typeof document === 'undefined') return;
+  const root = document.documentElement;
+  root.classList.toggle('dark', mode === 'dark');
+  root.dataset.theme = mode;
+  root.style.colorScheme = mode;
+  const themeMeta = document.querySelector('meta[name="theme-color"]');
+  if (themeMeta) {
+    themeMeta.setAttribute('content', mode === 'light' ? '#EDF5FF' : '#09090A');
+  }
 }
 
 export function getVisualThemePreset(presetId: VisualThemePresetId): VisualThemePreset {
@@ -132,6 +169,7 @@ export function getVisualThemePreset(presetId: VisualThemePresetId): VisualTheme
 
 export function createDefaultVisualThemeConfig(): VisualThemeConfig {
   return {
+    colorMode: DEFAULT_COLOR_MODE,
     presetId: DEFAULT_VISUAL_THEME_ID,
     customCoverImage: null,
     customBackdropImage: null,
@@ -147,6 +185,9 @@ export function loadVisualThemeConfig(): VisualThemeConfig {
     }
     const parsed = JSON.parse(raw) as Partial<VisualThemeConfig>;
     return {
+      colorMode: isValidColorMode(parsed.colorMode)
+        ? parsed.colorMode
+        : DEFAULT_COLOR_MODE,
       presetId: isValidPresetId(parsed.presetId)
         ? parsed.presetId
         : DEFAULT_VISUAL_THEME_ID,
@@ -186,6 +227,7 @@ export function resolveVisualTheme(config: VisualThemeConfig): ResolvedVisualThe
   const isCustomBackdrop = Boolean(config.customBackdropImage);
 
   return {
+    colorMode: config.colorMode,
     preset,
     coverUrl: config.customCoverImage ?? preset.coverUrl,
     backdropUrl: config.customBackdropImage ?? preset.backdropUrl,

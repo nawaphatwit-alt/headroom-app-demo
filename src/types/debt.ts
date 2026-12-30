@@ -133,6 +133,15 @@ export interface ReceivableItem {
   imageUrl?: string;
 }
 
+export interface IncomeDepositRecord {
+  /** Regular cash/deposit asset ID credited for this month */
+  assetId: string;
+  /** Exact amount deposited into that asset (used for accurate undo) */
+  amount: number;
+  /** YYYY-MM-DD date when user confirmed receiving funds into account */
+  receivedAt: string;
+}
+
 export interface IncomeItem {
   id: string;
   name: string;
@@ -142,6 +151,10 @@ export interface IncomeItem {
   startMonth: string;
   /** Optional YYYY-MM-DD pay date */
   receiveDate?: string;
+  /** Optional regular cash/deposit asset ID where this income is deposited */
+  depositAssetId?: string;
+  /** Per-month (YYYY-MM) confirmed deposit records for 1-click deposit & exact undo */
+  receivedMonths?: Record<string, IncomeDepositRecord>;
   note?: string;
 }
 

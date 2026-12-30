@@ -241,18 +241,18 @@ export function DebtModal({
   return (
     <ModalPortal onClose={onClose}>
       <div
-        className="no-print fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm overflow-y-auto"
+        className="no-print fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/35 dark:bg-black/65 backdrop-blur-sm overflow-y-auto"
         onClick={onClose}
         role="dialog"
         aria-modal="true"
         aria-labelledby="debt-modal-title"
       >
       <div
-        className="w-full max-w-lg glass-window rounded-[28px] overflow-hidden text-white my-auto max-h-[92vh] flex flex-col animate-panel-enter"
+        className="w-full max-w-lg glass-window rounded-[28px] overflow-hidden text-slate-900 dark:text-white my-auto max-h-[92vh] flex flex-col animate-panel-enter"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-6 py-4 flex items-center justify-between border-b border-white/10 shrink-0">
-          <h2 id="debt-modal-title" className="text-base font-semibold text-white">
+        <div className="px-6 py-4 flex items-center justify-between border-b border-slate-900/10 dark:border-white/10 shrink-0">
+          <h2 id="debt-modal-title" className="text-base font-semibold text-slate-900 dark:text-white">
             {editingItem
               ? lang === 'en'
                 ? 'Edit Debt Item'
@@ -265,7 +265,7 @@ export function DebtModal({
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="w-8 h-8 rounded-full text-white/60 hover:text-white hover:bg-white/10 inline-flex items-center justify-center transition-colors cursor-pointer"
+            className="w-8 h-8 rounded-full text-slate-600 dark:text-white/60 hover:text-slate-950 dark:hover:text-white hover:bg-slate-900/10 dark:hover:bg-white/10 inline-flex items-center justify-center transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" aria-hidden="true" />
           </button>
@@ -273,7 +273,7 @@ export function DebtModal({
 
         <form onSubmit={handleSubmit} className="p-6 space-y-4 overflow-y-auto">
           {/* Category Segmented Picker */}
-          <div className="grid grid-cols-3 gap-1 p-1 bg-black/30 border border-white/10 rounded-full">
+          <div className="grid grid-cols-3 gap-1 p-1 bg-white/80 dark:bg-black/30 border border-slate-900/10 dark:border-white/10 rounded-full">
             {CATEGORIES.map((c) => {
               const active = category === c;
               return (
@@ -283,8 +283,8 @@ export function DebtModal({
                   onClick={() => setCategory(c)}
                   className={`px-2 py-2 text-xs font-medium rounded-full transition-colors whitespace-nowrap cursor-pointer ${
                     active
-                      ? 'bg-[#FAF8EC] text-[#181816]'
-                      : 'text-white/65 hover:text-white'
+                      ? 'bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#181816]'
+                      : 'text-slate-600 dark:text-white/65 hover:text-slate-950 dark:hover:text-white'
                   }`}
                 >
                   {getCategoryLabel(c, lang)}
@@ -294,7 +294,7 @@ export function DebtModal({
           </div>
 
           <label className="block">
-            <span className="block text-xs text-white/70 mb-1.5">
+            <span className="block text-xs text-slate-700 dark:text-white/70 mb-1.5">
               {lang === 'en' ? 'Item Name' : 'ชื่อรายการ'}
             </span>
             <input
@@ -318,7 +318,7 @@ export function DebtModal({
                   : 'เช่น ค่าประกันรถรอบนี้'
               }
               autoFocus
-              className="w-full px-4 py-2.5 text-sm text-white placeholder:text-white/35 bg-black/30 border border-white/15 rounded-2xl focus:outline-none focus:border-[#FAF8EC]/60 transition-colors"
+              className="w-full px-4 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-white/35 bg-white/80 dark:bg-black/30 border border-slate-900/15 dark:border-white/15 rounded-2xl focus:outline-none focus:border-sky-500/70 dark:focus:border-[#FAF8EC]/60 transition-colors"
             />
           </label>
 
@@ -326,17 +326,17 @@ export function DebtModal({
           {category === 'installment' ? (
             <div className="space-y-3.5 pt-1">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs text-white/70">
+                <span className="text-xs text-slate-700 dark:text-white/70">
                   {lang === 'en' ? 'Calculation Mode' : 'วิธีกรอกยอดผ่อน'}
                 </span>
-                <div className="inline-flex items-center gap-1 p-0.5 bg-black/30 border border-white/10 rounded-full text-[11px]">
+                <div className="inline-flex items-center gap-1 p-0.5 bg-white/80 dark:bg-black/30 border border-slate-900/10 dark:border-white/10 rounded-full text-[11px]">
                   <button
                     type="button"
                     onClick={() => setInstallInputMode('principal')}
                     className={`px-3 py-1 rounded-full transition-colors cursor-pointer ${
                       installInputMode === 'principal'
-                        ? 'bg-[#FAF8EC] text-[#181816] font-medium'
-                        : 'text-white/60 hover:text-white'
+                        ? 'bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#181816] font-medium'
+                        : 'text-slate-600 dark:text-white/60 hover:text-slate-950 dark:hover:text-white'
                     }`}
                   >
                     {lang === 'en' ? 'Principal + Interest' : 'คิดจากยอดต้น + ดอกเบี้ย'}
@@ -346,8 +346,8 @@ export function DebtModal({
                     onClick={() => setInstallInputMode('monthly')}
                     className={`px-3 py-1 rounded-full transition-colors cursor-pointer ${
                       installInputMode === 'monthly'
-                        ? 'bg-[#FAF8EC] text-[#181816] font-medium'
-                        : 'text-white/60 hover:text-white'
+                        ? 'bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#181816] font-medium'
+                        : 'text-slate-600 dark:text-white/60 hover:text-slate-950 dark:hover:text-white'
                     }`}
                   >
                     {lang === 'en' ? 'Direct Monthly' : 'กรอกค่างวดตรงๆ'}
@@ -368,8 +368,8 @@ export function DebtModal({
                           onClick={() => setInterestType(opt.value)}
                           className={`px-2.5 py-2 text-xs rounded-xl border transition-colors cursor-pointer whitespace-nowrap ${
                             active
-                              ? 'bg-[#FAF8EC] text-[#181816] border-[#FAF8EC] font-medium'
-                              : 'bg-white/[0.05] text-white/75 border-white/12 hover:bg-white/[0.1]'
+                              ? 'bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#181816] border-sky-600 dark:border-[#FAF8EC] font-medium'
+                              : 'bg-white/60 dark:bg-white/[0.05] text-slate-700 dark:text-white/75 border-slate-900/12 dark:border-white/12 hover:bg-slate-900/10 dark:hover:bg-white/[0.1]'
                           }`}
                         >
                           {lang === 'en' ? opt.en : opt.th}
@@ -380,11 +380,11 @@ export function DebtModal({
 
                   <div className="grid grid-cols-2 gap-3">
                     <label className="block">
-                      <span className="block text-xs text-white/70 mb-1.5">
+                      <span className="block text-xs text-slate-700 dark:text-white/70 mb-1.5">
                         {lang === 'en' ? 'Principal / Price (THB)' : 'ยอดเงินต้น / ราคาเต็ม'}
                       </span>
                       <div className="relative">
-                        <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-mono text-white/45 pointer-events-none">
+                        <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-mono text-slate-500 dark:text-white/45 pointer-events-none">
                           ฿
                         </span>
                         <input
@@ -396,13 +396,13 @@ export function DebtModal({
                             if (error) setError('');
                           }}
                           placeholder="30000.00"
-                          className="w-full pl-8 pr-3 py-2.5 text-sm font-mono tabular-nums text-white placeholder:text-white/35 bg-black/30 border border-white/15 rounded-2xl focus:outline-none focus:border-[#FAF8EC]/60"
+                          className="w-full pl-8 pr-3 py-2.5 text-sm font-mono tabular-nums text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-white/35 bg-white/80 dark:bg-black/30 border border-slate-900/15 dark:border-white/15 rounded-2xl focus:outline-none focus:border-sky-500/70 dark:focus:border-[#FAF8EC]/60"
                         />
                       </div>
                     </label>
 
                     <label className="block">
-                      <span className="block text-xs text-white/70 mb-1.5">
+                      <span className="block text-xs text-slate-700 dark:text-white/70 mb-1.5">
                         {lang === 'en' ? 'Interest Rate (% / yr)' : 'ดอกเบี้ย (% ต่อปี)'}
                       </span>
                       <div className="relative">
@@ -415,9 +415,9 @@ export function DebtModal({
                           value={interestType === 'zero' ? '0' : interestRateRaw}
                           onChange={(e) => setInterestRateRaw(e.target.value)}
                           placeholder="0"
-                          className="w-full pl-3.5 pr-8 py-2.5 text-sm font-mono tabular-nums text-white placeholder:text-white/35 bg-black/30 border border-white/15 rounded-2xl focus:outline-none focus:border-[#FAF8EC]/60 disabled:opacity-40"
+                          className="w-full pl-3.5 pr-8 py-2.5 text-sm font-mono tabular-nums text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-white/35 bg-white/80 dark:bg-black/30 border border-slate-900/15 dark:border-white/15 rounded-2xl focus:outline-none focus:border-sky-500/70 dark:focus:border-[#FAF8EC]/60 disabled:opacity-40"
                         />
-                        <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs text-white/45 pointer-events-none">
+                        <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs text-slate-500 dark:text-white/45 pointer-events-none">
                           %
                         </span>
                       </div>
@@ -426,11 +426,11 @@ export function DebtModal({
                 </>
               ) : (
                 <label className="block">
-                  <span className="block text-xs text-white/70 mb-1.5">
+                  <span className="block text-xs text-slate-700 dark:text-white/70 mb-1.5">
                     {lang === 'en' ? 'Monthly Installment (THB)' : 'ยอดผ่อนต่อเดือน (บาท)'}
                   </span>
                   <div className="relative">
-                    <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-mono text-white/45 pointer-events-none">
+                    <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-mono text-slate-500 dark:text-white/45 pointer-events-none">
                       ฿
                     </span>
                     <input
@@ -442,7 +442,7 @@ export function DebtModal({
                         if (error) setError('');
                       }}
                       placeholder="0.00"
-                      className="w-full pl-8 pr-3.5 py-2.5 text-sm font-mono tabular-nums text-white placeholder:text-white/35 bg-black/30 border border-white/15 rounded-2xl focus:outline-none focus:border-[#FAF8EC]/60"
+                      className="w-full pl-8 pr-3.5 py-2.5 text-sm font-mono tabular-nums text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-white/35 bg-white/80 dark:bg-black/30 border border-slate-900/15 dark:border-white/15 rounded-2xl focus:outline-none focus:border-sky-500/70 dark:focus:border-[#FAF8EC]/60"
                     />
                   </div>
                 </label>
@@ -450,7 +450,7 @@ export function DebtModal({
 
               <div className="grid grid-cols-2 gap-3">
                 <label className="block">
-                  <span className="block text-xs text-white/70 mb-1.5">
+                  <span className="block text-xs text-slate-700 dark:text-white/70 mb-1.5">
                     {lang === 'en' ? 'Total Months' : 'จำนวนงวดทั้งหมด'}
                   </span>
                   <input
@@ -460,12 +460,12 @@ export function DebtModal({
                     onChange={(e) =>
                       setTotalInstallmentsRaw(e.target.value.replace(/[^\d]/g, '').slice(0, 3))
                     }
-                    className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums text-white bg-black/30 border border-white/15 rounded-2xl focus:outline-none focus:border-[#FAF8EC]/60"
+                    className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums text-slate-900 dark:text-white bg-white/80 dark:bg-black/30 border border-slate-900/15 dark:border-white/15 rounded-2xl focus:outline-none focus:border-sky-500/70 dark:focus:border-[#FAF8EC]/60"
                   />
                 </label>
 
                 <label className="block">
-                  <span className="block text-xs text-white/70 mb-1.5">
+                  <span className="block text-xs text-slate-700 dark:text-white/70 mb-1.5">
                     {lang === 'en'
                       ? `Paid before ${formatThaiMonthShort(startMonthDerived, lang)}`
                       : `ผ่อนไปแล้วก่อน ${formatThaiMonthShort(startMonthDerived, lang)}`}
@@ -477,16 +477,16 @@ export function DebtModal({
                     onChange={(e) =>
                       setAlreadyPaidRaw(e.target.value.replace(/[^\d]/g, '').slice(0, 3))
                     }
-                    className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums text-white bg-black/30 border border-white/15 rounded-2xl focus:outline-none focus:border-[#FAF8EC]/60"
+                    className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums text-slate-900 dark:text-white bg-white/80 dark:bg-black/30 border border-slate-900/15 dark:border-white/15 rounded-2xl focus:outline-none focus:border-sky-500/70 dark:focus:border-[#FAF8EC]/60"
                   />
                 </label>
               </div>
 
               {effectiveMonthlyAmount > 0 && (
-                <div className="text-xs text-white/75 tabular-nums bg-black/25 border border-white/10 rounded-2xl px-4 py-3 space-y-1">
+                <div className="text-xs text-slate-700 dark:text-white/75 tabular-nums bg-white/65 dark:bg-black/25 border border-slate-900/10 dark:border-white/10 rounded-2xl px-4 py-3 space-y-1">
                   <div className="flex items-center justify-between">
                     <span>{lang === 'en' ? 'Monthly payment' : 'ค่างวดต่อเดือน'}</span>
-                    <span className="font-mono font-semibold text-[#FAF8EC]">
+                    <span className="font-mono font-semibold text-sky-700 dark:text-[#FAF8EC]">
                       {formatTHB(effectiveMonthlyAmount)} / {lang === 'en' ? 'mo' : 'เดือน'}
                     </span>
                   </div>
@@ -496,7 +496,7 @@ export function DebtModal({
                       <span className="font-mono">{formatTHB(loanCalc.totalInterest)}</span>
                     </div>
                   )}
-                  <div className="flex items-center justify-between text-white/55">
+                  <div className="flex items-center justify-between text-slate-500 dark:text-white/55">
                     <span>{lang === 'en' ? 'Remaining balance' : 'ยอดคงเหลือที่นำมาคิด'}</span>
                     <span className="font-mono">
                       {formatTHB(previewRemaining)} ({Math.max(0, totalInstallments - alreadyPaid)}{' '}
@@ -508,11 +508,11 @@ export function DebtModal({
             </div>
           ) : (
             <label className="block">
-              <span className="block text-xs text-white/70 mb-1.5">
+              <span className="block text-xs text-slate-700 dark:text-white/70 mb-1.5">
                 {lang === 'en' ? 'Amount (THB)' : 'ยอดเงิน (บาท)'}
               </span>
               <div className="relative">
-                <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-mono text-white/45 pointer-events-none">
+                <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-mono text-slate-500 dark:text-white/45 pointer-events-none">
                   ฿
                 </span>
                 <input
@@ -524,7 +524,7 @@ export function DebtModal({
                     if (error) setError('');
                   }}
                   placeholder="0.00"
-                  className="w-full pl-8 pr-3.5 py-2.5 text-sm font-mono tabular-nums text-white placeholder:text-white/35 bg-black/30 border border-white/15 rounded-2xl focus:outline-none focus:border-[#FAF8EC]/60"
+                  className="w-full pl-8 pr-3.5 py-2.5 text-sm font-mono tabular-nums text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-white/35 bg-white/80 dark:bg-black/30 border border-slate-900/15 dark:border-white/15 rounded-2xl focus:outline-none focus:border-sky-500/70 dark:focus:border-[#FAF8EC]/60"
                 />
               </div>
             </label>
@@ -532,7 +532,7 @@ export function DebtModal({
 
           {/* Calendar Date Picker */}
           <div>
-            <span className="block text-xs text-white/70 mb-1.5">
+            <span className="block text-xs text-slate-700 dark:text-white/70 mb-1.5">
               {lang === 'en' ? 'Billing / Start Date (Calendar)' : 'วันที่เริ่ม / วันครบกำหนดจ่าย (ปฏิทิน)'}
             </span>
             <ThaiDatePicker
@@ -545,7 +545,7 @@ export function DebtModal({
           {/* Credit Card / Credit Line Selector */}
           <div>
             <div className="flex items-center justify-between gap-2 mb-1.5">
-              <span className="text-xs text-white/70">
+              <span className="text-xs text-slate-700 dark:text-white/70">
                 {lang === 'en'
                   ? 'Credit Card / Credit Line (Optional)'
                   : 'ผูกกับบัตรเครดิต / วงเงิน (ไม่บังคับ)'}
@@ -554,7 +554,7 @@ export function DebtModal({
                 <button
                   type="button"
                   onClick={onOpenCardManager}
-                  className="text-[11px] font-medium text-[#FAF8EC] hover:underline underline-offset-4 cursor-pointer"
+                  className="text-[11px] font-medium text-sky-700 dark:text-[#FAF8EC] hover:underline underline-offset-4 cursor-pointer"
                 >
                   {lang === 'en' ? '+ Manage Cards' : '+ จัดการบัตร'}
                 </button>
@@ -578,13 +578,13 @@ export function DebtModal({
                     }
                   }
                 }}
-                className="w-full px-4 py-2.5 text-sm text-white bg-[#1B1A18] border border-white/15 rounded-2xl focus:outline-none focus:border-[#FAF8EC]/60"
+                className="w-full px-4 py-2.5 text-sm text-slate-900 dark:text-white bg-white/95 dark:bg-[#1B1A18] border border-slate-900/15 dark:border-white/15 rounded-2xl focus:outline-none focus:border-sky-500/70 dark:focus:border-[#FAF8EC]/60"
               >
-                <option value="">
+                <option value="" className="bg-white text-slate-900 dark:bg-[#1B1A18] dark:text-white">
                   {lang === 'en' ? 'None / Cash / Bank' : 'ไม่ระบุ (เงินสด / บัญชีธนาคาร)'}
                 </option>
                 {creditCards.map((card) => (
-                  <option key={card.id} value={card.id}>
+                  <option key={card.id} value={card.id} className="bg-white text-slate-900 dark:bg-[#1B1A18] dark:text-white">
                     {card.name}
                     {card.last4 ? ` ••${card.last4}` : ''} ·{' '}
                     {getCardTypeLabel(card.cardType, lang)} (
@@ -597,10 +597,10 @@ export function DebtModal({
                 <button
                   type="button"
                   onClick={onOpenCardManager}
-                  className="w-full flex items-center justify-between gap-2 px-4 py-2.5 rounded-2xl border border-dashed border-white/20 hover:border-white/40 bg-black/20 text-xs text-white/70 hover:text-white transition-colors cursor-pointer"
+                  className="w-full flex items-center justify-between gap-2 px-4 py-2.5 rounded-2xl border border-dashed border-slate-900/15 dark:border-white/20 hover:border-slate-900/30 dark:hover:border-white/40 bg-white/60 dark:bg-black/20 text-xs text-slate-700 dark:text-white/70 hover:text-slate-950 dark:hover:text-white transition-colors cursor-pointer"
                 >
                   <span className="inline-flex items-center gap-2">
-                    <CreditCard className="w-4 h-4 text-[#FAF8EC]" aria-hidden="true" />
+                    <CreditCard className="w-4 h-4 text-sky-700 dark:text-[#FAF8EC]" aria-hidden="true" />
                     <span>
                       {lang === 'en'
                         ? 'No cards yet — add a credit card or credit line'
@@ -615,30 +615,30 @@ export function DebtModal({
 
           {/* Image / Slip Upload */}
           <div>
-            <span className="block text-xs text-white/70 mb-1.5">
+            <span className="block text-xs text-slate-700 dark:text-white/70 mb-1.5">
               {lang === 'en' ? 'Photo or Payment Slip (Optional)' : 'อัปรูปสินค้า / สลิป (ไม่บังคับ)'}
             </span>
             {imageUrl ? (
-              <div className="flex items-center gap-3 p-2.5 rounded-2xl bg-black/30 border border-white/12">
+              <div className="flex items-center gap-3 p-2.5 rounded-2xl bg-white/80 dark:bg-black/30 border border-slate-900/12 dark:border-white/12">
                 <img
                   src={imageUrl}
                   alt={name || 'Debt attachment'}
-                  className="w-14 h-14 rounded-xl object-cover shrink-0 border border-white/10"
+                  className="w-14 h-14 rounded-xl object-cover shrink-0 border border-slate-900/10 dark:border-white/10"
                 />
-                <div className="flex-1 min-w-0 text-xs text-white/70">
+                <div className="flex-1 min-w-0 text-xs text-slate-700 dark:text-white/70">
                   {lang === 'en' ? 'Image attached' : 'แนบรูปเรียบร้อยแล้ว'}
                 </div>
                 <button
                   type="button"
                   onClick={() => setImageUrl(undefined)}
-                  className="p-2 text-white/55 hover:text-rose-300 rounded-full hover:bg-white/10 transition-colors cursor-pointer"
+                  className="p-2 text-slate-500 dark:text-white/55 hover:text-rose-700 dark:hover:text-rose-300 rounded-full hover:bg-slate-900/10 dark:hover:bg-white/10 transition-colors cursor-pointer"
                   aria-label="Remove image"
                 >
                   <Trash2 className="w-4 h-4" aria-hidden="true" />
                 </button>
               </div>
             ) : (
-              <label className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl border border-dashed border-white/20 hover:border-white/40 bg-black/20 text-xs text-white/65 hover:text-white transition-colors cursor-pointer">
+              <label className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl border border-dashed border-slate-900/15 dark:border-white/20 hover:border-slate-900/30 dark:hover:border-white/40 bg-white/60 dark:bg-black/20 text-xs text-slate-600 dark:text-white/65 hover:text-slate-950 dark:hover:text-white transition-colors cursor-pointer">
                 <ImagePlus className="w-4 h-4" aria-hidden="true" />
                 <span>{lang === 'en' ? 'Upload image' : 'เลือกอัปโหลดรูปภาพ'}</span>
                 <input
@@ -652,7 +652,7 @@ export function DebtModal({
           </div>
 
           <label className="block">
-            <span className="block text-xs text-white/70 mb-1.5">
+            <span className="block text-xs text-slate-700 dark:text-white/70 mb-1.5">
               {lang === 'en' ? 'Note (Optional)' : 'หมายเหตุสั้นๆ (ไม่บังคับ)'}
             </span>
             <input
@@ -660,23 +660,23 @@ export function DebtModal({
               value={note}
               onChange={(e) => setNote(e.target.value)}
               placeholder={lang === 'en' ? 'Short note' : 'เช่น เลขที่สัญญา หรือเงื่อนไขพิเศษ'}
-              className="w-full px-4 py-2.5 text-sm text-white placeholder:text-white/35 bg-black/30 border border-white/15 rounded-2xl focus:outline-none focus:border-[#FAF8EC]/60"
+              className="w-full px-4 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-white/35 bg-white/80 dark:bg-black/30 border border-slate-900/15 dark:border-white/15 rounded-2xl focus:outline-none focus:border-sky-500/70 dark:focus:border-[#FAF8EC]/60"
             />
           </label>
 
-          {error && <p className="text-xs text-rose-300 font-medium">{error}</p>}
+          {error && <p className="text-xs text-rose-700 dark:text-rose-300 font-medium">{error}</p>}
 
           <div className="pt-2 flex items-center justify-end gap-2">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2.5 text-sm font-medium text-white/70 hover:text-white hover:bg-white/10 rounded-full transition-colors cursor-pointer"
+              className="px-4 py-2.5 text-sm font-medium text-slate-700 dark:text-white/70 hover:text-slate-950 dark:hover:text-white hover:bg-slate-900/10 dark:hover:bg-white/10 rounded-full transition-colors cursor-pointer"
             >
               {lang === 'en' ? 'Cancel' : 'ยกเลิก'}
             </button>
             <button
               type="submit"
-              className="px-5 py-2.5 text-sm font-medium text-[#181816] bg-[#FAF8EC] rounded-full hover:bg-white transition-colors cursor-pointer active:scale-[0.98]"
+              className="px-5 py-2.5 text-sm font-medium text-white dark:text-[#181816] bg-slate-900 dark:bg-[#FAF8EC] rounded-full hover:bg-slate-800 dark:hover:bg-white transition-colors cursor-pointer active:scale-[0.98]"
             >
               {editingItem
                 ? lang === 'en'

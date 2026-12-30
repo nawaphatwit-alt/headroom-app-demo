@@ -165,29 +165,29 @@ export function MonthlyBillCalendar({
       <SpotlightPanel className="rounded-[28px] p-5 sm:p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="inline-flex items-center bg-black/30 border border-white/12 rounded-full p-0.5">
+            <div className="inline-flex items-center bg-white/80 dark:bg-black/30 border border-slate-900/12 dark:border-white/12 rounded-full p-0.5">
               <button
                 type="button"
                 onClick={() => onSelectMonth(addMonths(activeMonth, -1))}
                 aria-label={isEn ? 'Previous month' : 'เดือนก่อนหน้า'}
-                className="p-1.5 text-white/65 hover:text-white hover:bg-white/10 rounded-full transition-colors cursor-pointer"
+                className="p-1.5 text-slate-600 dark:text-white/65 hover:text-slate-950 dark:hover:text-white hover:bg-slate-900/10 dark:hover:bg-white/10 rounded-full transition-colors cursor-pointer"
               >
                 <ChevronLeft className="w-4 h-4" aria-hidden="true" />
               </button>
-              <span className="px-3 text-sm font-semibold text-white whitespace-nowrap">
+              <span className="px-3 text-sm font-semibold text-slate-900 dark:text-white whitespace-nowrap">
                 {formatThaiMonthFull(activeMonth, lang)}
               </span>
               <button
                 type="button"
                 onClick={() => onSelectMonth(addMonths(activeMonth, 1))}
                 aria-label={isEn ? 'Next month' : 'เดือนถัดไป'}
-                className="p-1.5 text-white/65 hover:text-white hover:bg-white/10 rounded-full transition-colors cursor-pointer"
+                className="p-1.5 text-slate-600 dark:text-white/65 hover:text-slate-950 dark:hover:text-white hover:bg-slate-900/10 dark:hover:bg-white/10 rounded-full transition-colors cursor-pointer"
               >
                 <ChevronRight className="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
 
-            <div className="hidden md:flex items-center gap-3 text-xs text-white/60">
+            <div className="hidden md:flex items-center gap-3 text-xs text-slate-600 dark:text-white/60">
               <span className="inline-flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-amber-300" aria-hidden="true" />
                 {isEn ? 'Bill unpaid' : 'บิลรอจ่าย'}
@@ -208,7 +208,7 @@ export function MonthlyBillCalendar({
               type="button"
               onClick={handleExportIcs}
               disabled={summary.entries.length === 0 && creditCards.length === 0}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium bg-[#FAF8EC] text-[#181816] hover:bg-white disabled:opacity-40 rounded-full transition-colors cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#181816] hover:bg-slate-800 dark:hover:bg-white disabled:opacity-40 rounded-full transition-colors cursor-pointer whitespace-nowrap"
             >
               <CalendarPlus className="w-3.5 h-3.5" aria-hidden="true" />
               {isEn ? 'Export Calendar (.ics)' : 'ส่งออกปฏิทิน (.ics)'}
@@ -217,7 +217,7 @@ export function MonthlyBillCalendar({
         </div>
 
         {icsNotice && (
-          <div className="text-xs text-emerald-200 bg-emerald-500/15 border border-emerald-400/25 rounded-xl px-4 py-2">
+          <div className="text-xs text-emerald-800 dark:text-emerald-200 bg-emerald-500/15 border border-emerald-600/25 dark:border-emerald-400/25 rounded-xl px-4 py-2">
             {icsNotice}
           </div>
         )}
@@ -225,8 +225,8 @@ export function MonthlyBillCalendar({
         {/* Due-Soon / Overdue Strip */}
         {urgentBills.length > 0 && (
           <div className="glass-subpanel rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2 text-xs text-amber-200">
-              <Bell className="w-4 h-4 shrink-0 text-amber-300" aria-hidden="true" />
+            <div className="flex items-center gap-2 text-xs text-amber-800 dark:text-amber-200">
+              <Bell className="w-4 h-4 shrink-0 text-amber-700 dark:text-amber-300" aria-hidden="true" />
               <span className="font-medium">
                 {isEn
                   ? `${urgentBills.length} unpaid bill(s) due within 7 days:`
@@ -241,8 +241,8 @@ export function MonthlyBillCalendar({
                   onClick={() => setSelectedDayRaw(dueDay)}
                   className={`px-3 py-1 text-xs rounded-full border transition-colors cursor-pointer whitespace-nowrap ${
                     diff < 0
-                      ? 'bg-rose-500/20 border-rose-300/40 text-rose-200'
-                      : 'bg-white/[0.06] border-white/15 text-white/85 hover:bg-white/[0.12]'
+                      ? 'bg-rose-500/20 border-rose-500/35 dark:border-rose-300/40 text-rose-800 dark:text-rose-200'
+                      : 'bg-slate-900/[0.05] dark:bg-white/[0.06] border-slate-900/15 dark:border-white/15 text-slate-800 dark:text-white/85 hover:bg-slate-900/10 dark:hover:bg-sky-500/12 dark:bg-white/[0.12]'
                   }`}
                 >
                   {entry.item.name} ·{' '}
@@ -275,7 +275,7 @@ export function MonthlyBillCalendar({
           {/* Weekday Headers */}
           <div className="grid grid-cols-7 gap-1.5 sm:gap-2 mb-2 text-center">
             {weekdays.map((w) => (
-              <div key={w} className="text-[11px] font-medium text-white/45 py-1">
+              <div key={w} className="text-[11px] font-medium text-slate-500 dark:text-white/45 py-1">
                 {w}
               </div>
             ))}
@@ -307,21 +307,21 @@ export function MonthlyBillCalendar({
                   onClick={() => setSelectedDayRaw(day)}
                   className={`min-h-[72px] sm:min-h-[92px] rounded-2xl p-2 text-left flex flex-col justify-between border transition-all cursor-pointer focus:outline-none ${
                     isSelected
-                      ? 'bg-[#FAF8EC] text-[#181816] border-[#FAF8EC] shadow-md'
+                      ? 'bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#181816] border-sky-600 dark:border-[#FAF8EC] shadow-md'
                       : isToday
-                      ? 'bg-white/[0.11] text-white border-[#FAF8EC]/45'
+                      ? 'bg-sky-500/12 dark:bg-white/[0.11] text-slate-900 dark:text-white border-sky-500/50 dark:border-[#FAF8EC]/45'
                       : hasActivity
-                      ? 'bg-white/[0.045] text-white border-white/10 hover:bg-white/[0.09]'
-                      : 'bg-black/20 text-white/55 border-white/[0.05] hover:bg-white/[0.05] hover:text-white'
+                      ? 'bg-white/70 dark:bg-white/[0.045] text-slate-900 dark:text-white border-slate-900/10 dark:border-white/10 hover:bg-slate-900/[0.09] dark:hover:bg-white/[0.09]'
+                      : 'bg-white/60 dark:bg-black/20 text-slate-500 dark:text-white/55 border-slate-900/[0.07] dark:border-white/[0.05] hover:bg-white/80 dark:hover:bg-white/[0.05] hover:text-slate-950 dark:hover:text-white'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-1 w-full">
                     <span
                       className={`font-mono tabular-nums text-xs font-semibold ${
                         isSelected
-                          ? 'text-[#181816]'
+                          ? 'text-white dark:text-[#181816]'
                           : isToday
-                          ? 'text-[#FAF8EC]'
+                          ? 'text-sky-700 dark:text-[#FAF8EC]'
                           : 'text-current'
                       }`}
                     >
@@ -331,7 +331,7 @@ export function MonthlyBillCalendar({
                       {bucket?.hasUnpaidDebt && (
                         <span
                           className={`w-1.5 h-1.5 rounded-full ${
-                            isSelected ? 'bg-amber-600' : 'bg-amber-300'
+                            isSelected ? 'bg-amber-300 dark:bg-amber-600' : 'bg-amber-500 dark:bg-amber-300'
                           }`}
                           aria-hidden="true"
                         />
@@ -339,7 +339,7 @@ export function MonthlyBillCalendar({
                       {bucket && bucket.debts.some((d) => d.isPaid) && (
                         <span
                           className={`w-1.5 h-1.5 rounded-full ${
-                            isSelected ? 'bg-emerald-700' : 'bg-emerald-400'
+                            isSelected ? 'bg-emerald-300 dark:bg-emerald-700' : 'bg-emerald-500 dark:bg-emerald-400'
                           }`}
                           aria-hidden="true"
                         />
@@ -348,7 +348,7 @@ export function MonthlyBillCalendar({
                         (bucket.cardDues.length > 0 || bucket.cardStatements.length > 0) && (
                           <span
                             className={`w-1.5 h-1.5 rounded-full ${
-                              isSelected ? 'bg-sky-700' : 'bg-sky-300'
+                              isSelected ? 'bg-sky-300 dark:bg-sky-700' : 'bg-sky-500 dark:bg-sky-300'
                             }`}
                             aria-hidden="true"
                           />
@@ -362,10 +362,10 @@ export function MonthlyBillCalendar({
                       <div
                         className={`text-[10px] font-mono tabular-nums truncate font-medium sensitive-value ${
                           isSelected
-                            ? 'text-[#181816]'
+                            ? 'text-white dark:text-[#181816]'
                             : bucket.hasUnpaidDebt
-                            ? 'text-[#FAF8EC]'
-                            : 'text-emerald-300'
+                            ? 'text-sky-700 dark:text-[#FAF8EC]'
+                            : 'text-emerald-700 dark:text-emerald-300'
                         }`}
                       >
                         {formatNumber(bucket.debtTotal)}฿
@@ -374,7 +374,7 @@ export function MonthlyBillCalendar({
                     {bucket && bucket.expenseTotal > 0 && (
                       <div
                         className={`text-[10px] font-mono tabular-nums truncate sensitive-value ${
-                          isSelected ? 'text-[#57564F]' : 'text-white/55'
+                          isSelected ? 'text-white/75 dark:text-[#57564F]' : 'text-slate-500 dark:text-white/55'
                         }`}
                       >
                         -{formatNumber(bucket.expenseTotal)}฿
@@ -386,7 +386,7 @@ export function MonthlyBillCalendar({
                       bucket.cardDues.length > 0 && (
                         <div
                           className={`text-[10px] truncate ${
-                            isSelected ? 'text-[#57564F]' : 'text-sky-300/85'
+                            isSelected ? 'text-white/75 dark:text-[#57564F]' : 'text-sky-700 dark:text-sky-300/85'
                           }`}
                         >
                           {isEn ? 'Card due' : 'จ่ายบัตร'}
@@ -401,12 +401,12 @@ export function MonthlyBillCalendar({
 
         {/* Right Side Selected Day Inspector */}
         <section className="xl:col-span-4 glass-panel rounded-[28px] p-5 sm:p-6 space-y-5">
-          <div className="flex items-start justify-between gap-3 pb-3 border-b border-white/10">
+          <div className="flex items-start justify-between gap-3 pb-3 border-b border-slate-900/10 dark:border-white/10">
             <div>
-              <div className="text-xs text-white/55">
+              <div className="text-xs text-slate-500 dark:text-white/55">
                 {isEn ? 'Selected Date' : 'รายละเอียดวันที่เลือก'}
               </div>
-              <h3 className="mt-0.5 text-lg font-semibold text-white">
+              <h3 className="mt-0.5 text-lg font-semibold text-slate-900 dark:text-white">
                 {isEn
                   ? `${formatThaiMonthFull(activeMonth, lang)} ${selectedDay}`
                   : `วันที่ ${selectedDay} ${formatThaiMonthFull(activeMonth, lang)}`}
@@ -417,7 +417,7 @@ export function MonthlyBillCalendar({
               onClick={() =>
                 selectedBucket && onQuickLogExpenseForDate(selectedBucket.dateKey)
               }
-              className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium bg-[#FAF8EC] text-[#181816] hover:bg-white rounded-full transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+              className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#181816] hover:bg-slate-800 dark:hover:bg-white rounded-full transition-colors cursor-pointer shrink-0 whitespace-nowrap"
             >
               <Plus className="w-3.5 h-3.5" aria-hidden="true" />
               {isEn ? 'Log Spend' : 'จดรายจ่าย'}
@@ -428,9 +428,9 @@ export function MonthlyBillCalendar({
             <div className="space-y-4">
               {/* Scheduled Debt Bills */}
               <div className="space-y-2">
-                <div className="flex items-center justify-between text-xs text-white/60">
+                <div className="flex items-center justify-between text-xs text-slate-600 dark:text-white/60">
                   <span className="inline-flex items-center gap-1.5">
-                    <Receipt className="w-3.5 h-3.5 text-[#FAF8EC]" aria-hidden="true" />
+                    <Receipt className="w-3.5 h-3.5 text-sky-700 dark:text-[#FAF8EC]" aria-hidden="true" />
                     {isEn ? 'Scheduled Bills' : 'บิลหนี้ครบกำหนด'}
                   </span>
                   <span className="font-mono tabular-nums sensitive-value">
@@ -439,7 +439,7 @@ export function MonthlyBillCalendar({
                 </div>
 
                 {selectedBucket.debts.length === 0 ? (
-                  <p className="text-xs text-white/45 py-1">
+                  <p className="text-xs text-slate-500 dark:text-white/45 py-1">
                     {isEn ? 'No debt bills due on this day.' : 'ไม่มีบิลหนี้ครบกำหนดในวันนี้'}
                   </p>
                 ) : (
@@ -450,12 +450,12 @@ export function MonthlyBillCalendar({
                         className="glass-subpanel rounded-2xl p-3 flex items-center justify-between gap-3"
                       >
                         <div className="min-w-0">
-                          <div className="text-sm font-medium text-white truncate">
+                          <div className="text-sm font-medium text-slate-900 dark:text-white truncate">
                             {entry.item.name}
                           </div>
-                          <div className="text-[11px] text-white/55">
+                          <div className="text-[11px] text-slate-500 dark:text-white/55">
                             {getCategoryLabel(entry.item.category, lang)} ·{' '}
-                            <span className="font-mono tabular-nums text-white/80 sensitive-value">
+                            <span className="font-mono tabular-nums text-slate-700 dark:text-white/80 sensitive-value">
                               {formatTHB(entry.item.amount)}
                             </span>
                           </div>
@@ -466,7 +466,7 @@ export function MonthlyBillCalendar({
                           className={`inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-full transition-colors cursor-pointer shrink-0 whitespace-nowrap ${
                             entry.isPaid
                               ? 'bg-emerald-400 text-[#121210]'
-                              : 'bg-white/12 text-white hover:bg-[#FAF8EC] hover:text-[#181816]'
+                              : 'bg-slate-900/[0.08] dark:bg-white/12 text-slate-900 dark:text-white hover:bg-slate-900 dark:bg-[#FAF8EC] hover:text-slate-950 dark:hover:text-white dark:text-[#181816]'
                           }`}
                         >
                           <Check className="w-3.5 h-3.5" aria-hidden="true" />
@@ -487,9 +487,9 @@ export function MonthlyBillCalendar({
               {/* Credit Card Statement / Due Dates */}
               {(selectedBucket.cardStatements.length > 0 ||
                 selectedBucket.cardDues.length > 0) && (
-                <div className="space-y-2 pt-3 border-t border-white/10">
-                  <div className="text-xs text-white/60 inline-flex items-center gap-1.5">
-                    <CreditCard className="w-3.5 h-3.5 text-sky-300" aria-hidden="true" />
+                <div className="space-y-2 pt-3 border-t border-slate-900/10 dark:border-white/10">
+                  <div className="text-xs text-slate-600 dark:text-white/60 inline-flex items-center gap-1.5">
+                    <CreditCard className="w-3.5 h-3.5 text-sky-700 dark:text-sky-300" aria-hidden="true" />
                     {isEn ? 'Credit Card Dates' : 'รอบบัญชีบัตรเครดิต'}
                   </div>
                   <div className="space-y-1.5 text-xs">
@@ -498,8 +498,8 @@ export function MonthlyBillCalendar({
                         key={`stmt-${c.id}`}
                         className="glass-subpanel rounded-xl px-3 py-2 flex items-center justify-between"
                       >
-                        <span className="text-white/85 truncate">{c.name}</span>
-                        <span className="text-sky-300 shrink-0">
+                        <span className="text-slate-800 dark:text-white/85 truncate">{c.name}</span>
+                        <span className="text-sky-700 dark:text-sky-300 shrink-0">
                           {isEn ? 'Statement close' : 'วันสรุปยอด'}
                         </span>
                       </div>
@@ -509,8 +509,8 @@ export function MonthlyBillCalendar({
                         key={`due-${c.id}`}
                         className="glass-subpanel rounded-xl px-3 py-2 flex items-center justify-between"
                       >
-                        <span className="text-white/85 truncate">{c.name}</span>
-                        <span className="text-amber-300 shrink-0">
+                        <span className="text-slate-800 dark:text-white/85 truncate">{c.name}</span>
+                        <span className="text-amber-700 dark:text-amber-300 shrink-0">
                           {isEn ? 'Payment due' : 'วันครบกำหนดจ่าย'}
                         </span>
                       </div>
@@ -520,10 +520,10 @@ export function MonthlyBillCalendar({
               )}
 
               {/* Daily Expenses on Selected Date */}
-              <div className="space-y-2 pt-3 border-t border-white/10">
-                <div className="flex items-center justify-between text-xs text-white/60">
+              <div className="space-y-2 pt-3 border-t border-slate-900/10 dark:border-white/10">
+                <div className="flex items-center justify-between text-xs text-slate-600 dark:text-white/60">
                   <span className="inline-flex items-center gap-1.5">
-                    <Wallet className="w-3.5 h-3.5 text-emerald-300" aria-hidden="true" />
+                    <Wallet className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-300" aria-hidden="true" />
                     {isEn ? 'Daily Spending' : 'รายจ่ายประจำวัน'}
                   </span>
                   <span className="font-mono tabular-nums sensitive-value">
@@ -532,7 +532,7 @@ export function MonthlyBillCalendar({
                 </div>
 
                 {selectedBucket.expenses.length === 0 ? (
-                  <p className="text-xs text-white/45 py-1">
+                  <p className="text-xs text-slate-500 dark:text-white/45 py-1">
                     {isEn ? 'No daily spending logged on this day.' : 'ยังไม่มีรายจ่ายที่จดไว้ในวันนี้'}
                   </p>
                 ) : (
@@ -543,12 +543,12 @@ export function MonthlyBillCalendar({
                         className="glass-subpanel rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-xs"
                       >
                         <div className="min-w-0">
-                          <div className="text-white font-medium truncate">{exp.title}</div>
-                          <div className="text-white/50">
+                          <div className="text-slate-900 dark:text-white font-medium truncate">{exp.title}</div>
+                          <div className="text-slate-500 dark:text-white/50">
                             {getExpenseCategoryLabel(exp.category, lang)}
                           </div>
                         </div>
-                        <span className="font-mono tabular-nums text-white font-semibold shrink-0 sensitive-value">
+                        <span className="font-mono tabular-nums text-slate-900 dark:text-white font-semibold shrink-0 sensitive-value">
                           -{formatTHB(exp.amount)}
                         </span>
                       </div>
@@ -557,11 +557,11 @@ export function MonthlyBillCalendar({
                 )}
               </div>
 
-              <div className="pt-2 border-t border-white/10 flex justify-end">
+              <div className="pt-2 border-t border-slate-900/10 dark:border-white/10 flex justify-end">
                 <button
                   type="button"
                   onClick={() => onOpenAddDebt('fixed')}
-                  className="text-xs font-medium text-[#FAF8EC] hover:underline underline-offset-4 cursor-pointer"
+                  className="text-xs font-medium text-sky-700 dark:text-[#FAF8EC] hover:underline underline-offset-4 cursor-pointer"
                 >
                   {isEn ? '+ Add scheduled bill' : '+ เพิ่มบิลหนี้ใหม่'}
                 </button>

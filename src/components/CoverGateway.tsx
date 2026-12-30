@@ -6,9 +6,11 @@ import {
   Eye,
   EyeOff,
   Lock,
+  Moon,
   RotateCcw,
   ShieldAlert,
   ShieldCheck,
+  Sun,
 } from 'lucide-react';
 import { AppLanguage } from '../types/debt';
 import {
@@ -17,14 +19,18 @@ import {
   DEFAULT_PIN,
   verifyPin,
 } from '../utils/pinSecurity';
+import { APP_LOGO_URL, ColorMode } from '../utils/visualTheme';
 
 interface CoverGatewayProps {
   lang: AppLanguage;
+  colorMode: ColorMode;
   config: CoverSecurityConfig;
   coverImageUrl?: string;
   coverImageAlt?: string;
+  isCustomCover?: boolean;
   initialPrivacyMode: boolean;
   onChangeLanguage: (lang: AppLanguage) => void;
+  onChangeColorMode: (mode: ColorMode) => void;
   onUnlock: (enterWithPrivacy: boolean) => void;
   onResetPinToDefault: () => void;
 }
@@ -53,15 +59,19 @@ function getTimeGreeting(lang: AppLanguage): string {
 
 export function CoverGateway({
   lang,
+  colorMode,
   config,
   coverImageUrl,
   coverImageAlt,
+  isCustomCover = false,
   initialPrivacyMode,
   onChangeLanguage,
+  onChangeColorMode,
   onUnlock,
   onResetPinToDefault,
 }: CoverGatewayProps) {
   const isEn = lang === 'en';
+  const isLight = colorMode === 'light';
   const [phase, setPhase] = useState<CoverPhase>('idle');
   const [digits, setDigits] = useState('');
   const [activeKey, setActiveKey] = useState<string | null>(null);
@@ -249,80 +259,153 @@ export function CoverGateway({
 
   return (
     <div
-      className={`relative min-h-screen w-full bg-[#141311] text-white overflow-hidden flex flex-col justify-between ${
-        isUnlocking ? 'animate-cover-unlock-exit' : ''
-      }`}
+      className={`relative min-h-screen w-full overflow-hidden flex flex-col justify-between transition-colors duration-200 ${
+        isLight ? 'bg-[#E5F1FC] text-slate-900' : 'bg-[#09090A] text-white'
+      } ${isUnlocking ? 'animate-cover-unlock-exit' : ''}`}
     >
-      {/* Full-Bleed Atmospheric Cover Photograph + Measured Scrim */}
+      {/* Full-Bleed Atmospheric Cover Backdrop (Dark Photo or Light Crystal Sky Glass) */}
       <div className="fixed inset-0 z-0 pointer-events-none">
-        {!imgFailed ? (
-          <img
-            src={activeCoverUrl}
-            alt={
-              coverImageAlt ||
-              (isEn
-                ? 'Quiet dark high-rise lounge overlooking a modern city skyline with soft warm night lights'
-                : 'วิวเมืองยามค่ำคืนผ่านกระจกห้องรับรองโทนมืดพร้อมแสงไฟโบเก้อุ่นนุ่มนวล')
-            }
-            referrerPolicy="no-referrer"
-            onError={() => setImgFailed(true)}
-            className={`w-full h-full object-cover object-center transition-transform duration-500 ease-out ${
-              isUnlocking
-                ? 'scale-105'
-                : isEjected || isEjecting
-                ? 'scale-[1.03] blur-[6px] opacity-45'
-                : 'scale-[1.01]'
-            }`}
-          />
+        {isLight ? (
+          <>
+            <div className="w-full h-full liquid-light-cover" aria-hidden="true" />
+            {isCustomCover && !imgFailed && (
+              <img
+                src={activeCoverUrl}
+                alt={coverImageAlt || 'Custom cover'}
+                referrerPolicy="no-referrer"
+                onError={() => setImgFailed(true)}
+                className="absolute inset-0 w-full h-full object-cover object-center opacity-22 mix-blend-luminosity scale-[1.01]"
+              />
+            )}
+            {/* Subtle Liquid Glass refractive optical halo */}
+            <div
+              className={`absolute inset-0 transition-opacity duration-300 ${
+                isEjected || isEjecting
+                  ? 'bg-gradient-to-br from-rose-100/75 via-white/55 to-sky-100/70'
+                  : 'bg-gradient-to-br from-white/35 via-sky-50/15 to-sky-200/30'
+              }`}
+              aria-hidden="true"
+            />
+          </>
         ) : (
-          <div
-            className="w-full h-full bg-gradient-to-br from-[#1C1A17] via-[#141311] to-[#0D0C0B]"
-            aria-hidden="true"
-          />
+          <>
+            {!imgFailed ? (
+              <img
+                src={activeCoverUrl}
+                alt={
+                  coverImageAlt ||
+                  (isEn
+                    ? 'Late-night developer desk beside a rainy city window'
+                    : 'โต๊ะทำงานกลางคืนริมหน้าต่างมองเห็นวิวเมืองยามฝนตก')
+                }
+                referrerPolicy="no-referrer"
+                onError={() => setImgFailed(true)}
+                className={`w-full h-full object-cover object-center transition-transform duration-500 ease-out ${
+                  isUnlocking
+                    ? 'scale-105'
+                    : isEjected || isEjecting
+                    ? 'scale-[1.03] blur-[6px] opacity-45'
+                    : 'scale-[1.01]'
+                }`}
+              />
+            ) : (
+              <div
+                className="w-full h-full bg-gradient-to-br from-[#1C1A17] via-[#141311] to-[#0D0C0B]"
+                aria-hidden="true"
+              />
+            )}
+            {/* Measured multi-stop scrim guaranteeing >= 4.5:1 text legibility */}
+            <div
+              className={`absolute inset-0 transition-opacity duration-300 ${
+                isEjected || isEjecting
+                  ? 'bg-gradient-to-br from-[#1F0F12]/92 via-[#141111]/88 to-[#120E0E]/94'
+                  : 'bg-gradient-to-r from-[#0B0C10]/86 via-[#0C0E12]/62 to-[#0B0C10]/78'
+              }`}
+              aria-hidden="true"
+            />
+            <div
+              className="absolute inset-0 bg-gradient-to-t from-[#090A0D]/88 via-transparent to-[#090A0D]/45"
+              aria-hidden="true"
+            />
+          </>
         )}
-        {/* Measured multi-stop scrim guaranteeing >= 4.5:1 text legibility */}
-        <div
-          className={`absolute inset-0 transition-opacity duration-300 ${
-            isEjected || isEjecting
-              ? 'bg-gradient-to-br from-[#1F0F12]/92 via-[#141111]/88 to-[#120E0E]/94'
-              : 'bg-gradient-to-r from-[#11100E]/92 via-[#141311]/72 to-[#11100E]/82'
-          }`}
-          aria-hidden="true"
-        />
-        <div
-          className="absolute inset-0 bg-gradient-to-t from-[#11100E]/90 via-transparent to-[#11100E]/55"
-          aria-hidden="true"
-        />
       </div>
 
-      {/* Minimal Top Bar: Single-element Brand Wordmark + Language Toggle */}
-      <header className="relative z-10 w-full max-w-[1280px] mx-auto px-5 sm:px-8 lg:px-10 pt-6 sm:pt-8 flex items-center justify-between gap-6">
-        <span className="font-display text-xl font-bold tracking-tight text-white whitespace-nowrap shrink-0">
-          Headroom
-        </span>
+      {/* Minimal Top Bar: Brand Emblem + Theme & Language Switchers */}
+      <header className="relative z-10 w-full max-w-[1280px] mx-auto px-5 sm:px-8 lg:px-10 pt-6 sm:pt-8 flex items-center justify-between gap-4">
+        <div className="flex items-center gap-2.5 whitespace-nowrap shrink-0">
+          <span className="w-9 h-9 rounded-xl bg-white p-0.5 flex items-center justify-center shadow-sm ring-1 ring-slate-900/10 dark:ring-white/20 overflow-hidden">
+            <img
+              src={APP_LOGO_URL}
+              alt="Headroom"
+              className="w-full h-full object-contain"
+              referrerPolicy="no-referrer"
+            />
+          </span>
+          <span className="font-display text-xl font-bold tracking-tight text-slate-900 dark:text-white">
+            Headroom
+          </span>
+        </div>
 
-        <div
-          className="inline-flex items-center p-0.5 rounded-full bg-black/35 border border-white/15 backdrop-blur-md"
-          role="group"
-          aria-label="Language switcher"
-        >
-          {(['th', 'en'] as AppLanguage[]).map((code) => {
-            const active = lang === code;
-            return (
-              <button
-                key={code}
-                type="button"
-                onClick={() => onChangeLanguage(code)}
-                className={`px-3 py-1 text-xs font-medium rounded-full transition-colors cursor-pointer whitespace-nowrap ${
-                  active
-                    ? 'bg-[#FAF8EC] text-[#181816]'
-                    : 'text-white/65 hover:text-white'
-                }`}
-              >
-                {code.toUpperCase()}
-              </button>
-            );
-          })}
+        <div className="flex items-center gap-2 shrink-0">
+          {/* Quick Light / Dark Theme Toggle */}
+          <div
+            className="inline-flex items-center p-0.5 rounded-full bg-white/70 dark:bg-black/35 border border-slate-900/10 dark:border-white/15 backdrop-blur-md shadow-xs"
+            role="group"
+            aria-label={isEn ? 'Theme mode switcher' : 'สลับโหมดสว่างหรือมืด'}
+          >
+            <button
+              type="button"
+              onClick={() => onChangeColorMode('dark')}
+              aria-pressed={colorMode === 'dark'}
+              className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-full transition-colors cursor-pointer whitespace-nowrap ${
+                colorMode === 'dark'
+                  ? 'bg-[#FAF8EC] text-[#181816]'
+                  : 'text-slate-600 dark:text-white/65 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              <Moon className="w-3.5 h-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">{isEn ? 'Dark' : 'มืด'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onChangeColorMode('light')}
+              aria-pressed={colorMode === 'light'}
+              className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-full transition-colors cursor-pointer whitespace-nowrap ${
+                colorMode === 'light'
+                  ? 'bg-slate-900 text-white'
+                  : 'text-slate-600 dark:text-white/65 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              <Sun className="w-3.5 h-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">{isEn ? 'Light' : 'สว่าง'}</span>
+            </button>
+          </div>
+
+          {/* Language Switcher */}
+          <div
+            className="inline-flex items-center p-0.5 rounded-full bg-white/70 dark:bg-black/35 border border-slate-900/10 dark:border-white/15 backdrop-blur-md shadow-xs"
+            role="group"
+            aria-label="Language switcher"
+          >
+            {(['th', 'en'] as AppLanguage[]).map((code) => {
+              const active = lang === code;
+              return (
+                <button
+                  key={code}
+                  type="button"
+                  onClick={() => onChangeLanguage(code)}
+                  className={`px-3 py-1 text-xs font-medium rounded-full transition-colors cursor-pointer whitespace-nowrap ${
+                    active
+                      ? 'bg-slate-900 text-white dark:bg-[#FAF8EC] dark:text-[#181816]'
+                      : 'text-slate-600 dark:text-white/65 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  {code.toUpperCase()}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </header>
 
@@ -331,18 +414,18 @@ export function CoverGateway({
         {isEjected ? (
           /* Ejected / Access Denied Screen after wrong PIN */
           <div className="max-w-md mx-auto animate-panel-enter">
-            <section className="glass-window rounded-[30px] p-7 sm:p-8 text-center space-y-6 border-rose-400/25">
+            <section className="glass-window rounded-[30px] p-7 sm:p-8 text-center space-y-6 border-rose-400/35">
               <div className="relative w-16 h-16 mx-auto flex items-center justify-center">
-                <div className="w-16 h-16 rounded-full bg-rose-500/15 border border-rose-400/35 text-rose-300 flex items-center justify-center">
+                <div className="w-16 h-16 rounded-full bg-rose-500/12 dark:bg-rose-500/15 border border-rose-500/30 dark:border-rose-400/35 text-rose-600 dark:text-rose-300 flex items-center justify-center">
                   <ShieldAlert className="w-7 h-7" aria-hidden="true" />
                 </div>
               </div>
 
               <div className="space-y-2">
-                <h1 className="font-display text-2xl font-semibold tracking-tight text-white">
+                <h1 className="font-display text-2xl font-semibold tracking-tight text-slate-900 dark:text-white">
                   {isEn ? 'Incorrect PIN' : 'รหัสผ่านไม่ถูกต้อง'}
                 </h1>
-                <p className="text-sm text-white/65 leading-relaxed">
+                <p className="text-sm text-slate-600 dark:text-white/65 leading-relaxed">
                   {isEn
                     ? 'Access was paused to protect your private financial workspace.'
                     : 'ระบบปิดหน้ากรอกรหัสชั่วคราวเพื่อปกป้องข้อมูลการเงินส่วนตัวของคุณ'}
@@ -354,7 +437,7 @@ export function CoverGateway({
                   type="button"
                   disabled={ejectCountdown > 0}
                   onClick={handleReturnFromEject}
-                  className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold bg-[#FAF8EC] text-[#181816] hover:bg-white disabled:opacity-45 disabled:cursor-not-allowed rounded-full transition-all cursor-pointer active:scale-[0.98]"
+                  className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold bg-slate-900 text-white hover:bg-slate-800 dark:bg-[#FAF8EC] dark:text-[#181816] dark:hover:bg-white disabled:opacity-45 disabled:cursor-not-allowed rounded-full transition-all cursor-pointer active:scale-[0.98]"
                 >
                   {ejectCountdown > 0 ? (
                     <span className="font-mono tabular-nums">
@@ -374,7 +457,7 @@ export function CoverGateway({
                   <button
                     type="button"
                     onClick={() => setShowResetConfirm(true)}
-                    className="text-xs text-white/50 hover:text-[#FAF8EC] transition-colors cursor-pointer"
+                    className="text-xs text-slate-500 hover:text-sky-700 dark:text-white/50 dark:hover:text-[#FAF8EC] transition-colors cursor-pointer"
                   >
                     {isEn ? 'Forgot PIN? Reset to 0000' : 'ลืมรหัส PIN? รีเซ็ตกลับเป็น 0000'}
                   </button>
@@ -382,7 +465,7 @@ export function CoverGateway({
 
                 {showResetConfirm && (
                   <div className="glass-subpanel rounded-2xl p-3.5 text-left space-y-2.5 text-xs animate-panel-enter">
-                    <p className="text-white/75 leading-relaxed">
+                    <p className="text-slate-700 dark:text-white/75 leading-relaxed">
                       {isEn
                         ? 'Reset local PIN back to 0000? Your financial records will remain intact.'
                         : 'ยืนยันรีเซ็ตรหัส PIN ในเครื่องกลับเป็น 0000? ข้อมูลการเงินทั้งหมดของคุณจะไม่ถูกลบ'}
@@ -391,14 +474,14 @@ export function CoverGateway({
                       <button
                         type="button"
                         onClick={() => setShowResetConfirm(false)}
-                        className="px-3 py-1.5 text-white/70 hover:text-white rounded-full cursor-pointer"
+                        className="px-3 py-1.5 text-slate-600 hover:text-slate-900 dark:text-white/70 dark:hover:text-white rounded-full cursor-pointer"
                       >
                         {isEn ? 'Cancel' : 'ยกเลิก'}
                       </button>
                       <button
                         type="button"
                         onClick={handleConfirmResetPin}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 font-medium bg-[#FAF8EC] text-[#181816] hover:bg-white rounded-full cursor-pointer whitespace-nowrap"
+                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 font-medium bg-slate-900 text-white hover:bg-slate-800 dark:bg-[#FAF8EC] dark:text-[#181816] dark:hover:bg-white rounded-full cursor-pointer whitespace-nowrap"
                       >
                         <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
                         {isEn ? 'Reset to 0000' : 'รีเซ็ตเป็น 0000'}
@@ -418,11 +501,11 @@ export function CoverGateway({
               }`}
             >
               {/* Quiet Unboxed Date & Local Privacy Metadata */}
-              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs sm:text-sm text-white/65">
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs sm:text-sm text-slate-600 dark:text-white/65">
                 <span>{timeGreeting}</span>
                 {formattedDate && (
                   <>
-                    <span aria-hidden="true" className="text-white/30">
+                    <span aria-hidden="true" className="text-slate-400 dark:text-white/30">
                       ·
                     </span>
                     <span>{formattedDate}</span>
@@ -432,23 +515,23 @@ export function CoverGateway({
 
               {/* Personalized Welcome Headline */}
               <h1 className="font-display text-[clamp(2.25rem,4.4vw,3.75rem)] font-semibold tracking-tight leading-[1.12] [text-wrap:balance]">
-                <span className="block text-white/90">{welcomePrefix}</span>
-                <span className="block text-[#FAF8EC] mt-1">{welcomeTarget}</span>
+                <span className="block text-slate-800 dark:text-white/90">{welcomePrefix}</span>
+                <span className="block text-sky-700 dark:text-[#FAF8EC] mt-1">{welcomeTarget}</span>
               </h1>
 
-              <p className="text-sm sm:text-base text-white/70 max-w-xl leading-relaxed">
+              <p className="text-sm sm:text-base text-slate-600 dark:text-white/70 max-w-xl leading-relaxed">
                 {isEn
                   ? 'Your private personal finance sanctuary for monthly cashflow, debts, credit cards, daily budgets, and net worth — stored privately on this device.'
                   : 'พื้นที่ดูแลการเงินส่วนตัว — วางแผนกระแสเงินสด ภาระหนี้ บัตรเครดิต รายจ่ายประจำวัน และสินทรัพย์สุทธิได้ครบในที่เดียว เก็บข้อมูลไว้ในเครื่องของคุณอย่างเป็นส่วนตัว'}
               </p>
 
-              {/* Quiet Privacy Assurance Line (No pills, no raw balance leakage) */}
-              <div className="pt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-white/55">
-                <span className="inline-flex items-center gap-1.5 text-white/75">
-                  <ShieldCheck className="w-4 h-4 text-[#FAF8EC]" aria-hidden="true" />
+              {/* Quiet Privacy Assurance Line */}
+              <div className="pt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 dark:text-white/55">
+                <span className="inline-flex items-center gap-1.5 text-slate-700 dark:text-white/75">
+                  <ShieldCheck className="w-4 h-4 text-sky-600 dark:text-[#FAF8EC]" aria-hidden="true" />
                   {isEn ? '100% Private Local Storage' : 'เก็บรักษาข้อมูลในเครื่อง 100%'}
                 </span>
-                <span aria-hidden="true" className="text-white/25">
+                <span aria-hidden="true" className="text-slate-400 dark:text-white/25">
                   ·
                 </span>
                 <span>
@@ -459,7 +542,7 @@ export function CoverGateway({
               </div>
             </div>
 
-            {/* Right Smoked-Glass Gateway Card (PIN Pad or Direct Entry) */}
+            {/* Right Liquid Glass Gateway Card (PIN Pad or Direct Entry) */}
             <div
               className={`lg:col-span-5 ${
                 isUnlocking
@@ -474,14 +557,14 @@ export function CoverGateway({
                   isEjecting
                     ? 'border-rose-400/50'
                     : isUnlocking
-                    ? 'border-emerald-300/45'
+                    ? 'border-emerald-500/45 dark:border-emerald-300/45'
                     : ''
                 }`}
               >
-                {/* Top Hairline Progress Sheen while typing PIN (compositor scaleX) */}
+                {/* Top Hairline Progress Sheen while typing PIN */}
                 {config.pinEnabled && (
                   <div
-                    className="absolute top-0 inset-x-0 h-[2px] bg-white/[0.06] pointer-events-none"
+                    className="absolute top-0 inset-x-0 h-[2px] bg-slate-900/[0.06] dark:bg-white/[0.06] pointer-events-none"
                     aria-hidden="true"
                   >
                     <div
@@ -490,10 +573,10 @@ export function CoverGateway({
                       }}
                       className={`h-full origin-left transition-transform duration-200 ease-out ${
                         isEjecting
-                          ? 'bg-rose-400'
+                          ? 'bg-rose-500 dark:bg-rose-400'
                           : isUnlocking
-                          ? 'bg-emerald-300'
-                          : 'bg-[#FAF8EC]'
+                          ? 'bg-emerald-500 dark:bg-emerald-300'
+                          : 'bg-sky-600 dark:bg-[#FAF8EC]'
                       }`}
                     />
                   </div>
@@ -504,22 +587,22 @@ export function CoverGateway({
                     {/* PIN Header */}
                     <div className="flex items-start justify-between gap-3">
                       <div>
-                        <div className="inline-flex items-center gap-2 text-base font-semibold text-white">
+                        <div className="inline-flex items-center gap-2 text-base font-semibold text-slate-900 dark:text-white">
                           {isUnlocking ? (
                             <span className="relative inline-flex items-center justify-center">
                               <span
-                                className="absolute inset-0 rounded-full bg-emerald-300/50 animate-success-ring"
+                                className="absolute inset-0 rounded-full bg-emerald-500/40 dark:bg-emerald-300/50 animate-success-ring"
                                 aria-hidden="true"
                               />
                               <CheckCircle2
-                                className="w-4 h-4 text-emerald-300 relative"
+                                className="w-4 h-4 text-emerald-600 dark:text-emerald-300 relative"
                                 aria-hidden="true"
                               />
                             </span>
                           ) : isEjecting ? (
-                            <ShieldAlert className="w-4 h-4 text-rose-300" aria-hidden="true" />
+                            <ShieldAlert className="w-4 h-4 text-rose-600 dark:text-rose-300" aria-hidden="true" />
                           ) : (
-                            <Lock className="w-4 h-4 text-[#FAF8EC]" aria-hidden="true" />
+                            <Lock className="w-4 h-4 text-sky-700 dark:text-[#FAF8EC]" aria-hidden="true" />
                           )}
                           <span>
                             {isUnlocking
@@ -535,7 +618,7 @@ export function CoverGateway({
                               : 'กรอกรหัสผ่าน 4 หลัก'}
                           </span>
                         </div>
-                        <p className="text-xs text-white/60 mt-1">
+                        <p className="text-xs text-slate-500 dark:text-white/60 mt-1">
                           {config.isDefaultPin
                             ? isEn
                               ? `Default PIN: ${DEFAULT_PIN} · Change anytime in Settings`
@@ -566,12 +649,12 @@ export function CoverGateway({
                               key={`${idx}-${filled ? 'on' : 'off'}`}
                               className={`w-4 h-4 rounded-full border transition-all duration-150 ${
                                 isEjecting
-                                  ? 'border-rose-400 bg-rose-400/70 shadow-[0_0_16px_rgba(251,113,133,0.75)]'
+                                  ? 'border-rose-500 bg-rose-500/80 dark:border-rose-400 dark:bg-rose-400/70 shadow-[0_0_16px_rgba(251,113,133,0.65)]'
                                   : isUnlocking
-                                  ? 'border-emerald-200 bg-emerald-300 shadow-[0_0_18px_rgba(110,231,183,0.85)] scale-115'
+                                  ? 'border-emerald-500 bg-emerald-500 dark:border-emerald-200 dark:bg-emerald-300 shadow-[0_0_16px_rgba(16,185,129,0.65)] scale-115'
                                   : filled
-                                  ? 'border-[#FAF8EC] bg-[#FAF8EC] shadow-[0_0_14px_rgba(250,248,236,0.65)] animate-pin-dot-pop'
-                                  : 'border-white/30 bg-white/[0.06]'
+                                  ? 'border-sky-600 bg-sky-600 dark:border-[#FAF8EC] dark:bg-[#FAF8EC] shadow-[0_0_14px_rgba(2,132,199,0.45)] dark:shadow-[0_0_14px_rgba(250,248,236,0.65)] animate-pin-dot-pop'
+                                  : 'border-slate-900/20 bg-white/60 dark:border-white/30 dark:bg-white/[0.06]'
                               }`}
                             />
                           );
@@ -579,7 +662,7 @@ export function CoverGateway({
                       </div>
 
                       {resetNotice && (
-                        <p className="text-center text-xs text-emerald-300 font-medium animate-panel-enter">
+                        <p className="text-center text-xs text-emerald-700 dark:text-emerald-300 font-medium animate-panel-enter">
                           {isEn
                             ? `PIN reset to default (${DEFAULT_PIN}).`
                             : `รีเซ็ตรหัสกลับเป็นค่าเริ่มต้น (${DEFAULT_PIN}) แล้ว`}
@@ -587,7 +670,7 @@ export function CoverGateway({
                       )}
                     </div>
 
-                    {/* 3x4 Tactile Numeric Keypad with Active Glow & Ripple */}
+                    {/* 3x4 Tactile Liquid Glass Numeric Keypad */}
                     <div className="grid grid-cols-3 gap-2.5 max-w-[280px] mx-auto">
                       {KEYPAD_ROWS.flat().map((num) => {
                         const isPressed = activeKey === num;
@@ -597,15 +680,15 @@ export function CoverGateway({
                             type="button"
                             disabled={phase !== 'idle'}
                             onClick={() => handleAppendDigit(num)}
-                            className={`relative overflow-hidden h-13 sm:h-14 rounded-2xl border text-lg font-mono tabular-nums font-semibold transition-all duration-150 cursor-pointer select-none focus-visible:outline-2 focus-visible:outline-[#FAF8EC] ${
+                            className={`relative overflow-hidden h-13 sm:h-14 rounded-2xl border text-lg font-mono tabular-nums font-semibold transition-all duration-150 cursor-pointer select-none ${
                               isPressed
-                                ? 'bg-[#FAF8EC]/25 border-[#FAF8EC]/70 text-[#FAF8EC] scale-95 shadow-[0_0_20px_rgba(250,248,236,0.25)]'
-                                : 'bg-white/[0.08] hover:bg-white/[0.15] active:scale-95 border-white/12 text-white'
+                                ? 'bg-sky-500/20 border-sky-500/60 text-sky-900 dark:bg-[#FAF8EC]/25 dark:border-[#FAF8EC]/70 dark:text-[#FAF8EC] scale-95 shadow-[0_0_20px_rgba(2,132,199,0.2)] dark:shadow-[0_0_20px_rgba(250,248,236,0.25)]'
+                                : 'bg-white/70 hover:bg-white/95 border-slate-900/10 text-slate-900 shadow-[inset_0_1px_0_rgba(255,255,255,0.95)] dark:bg-white/[0.08] dark:hover:bg-white/[0.15] dark:border-white/12 dark:text-white dark:shadow-none active:scale-95'
                             }`}
                           >
                             {isPressed && (
                               <span
-                                className="absolute inset-0 rounded-2xl bg-[#FAF8EC]/30 pointer-events-none animate-key-ripple"
+                                className="absolute inset-0 rounded-2xl bg-sky-400/25 dark:bg-[#FAF8EC]/30 pointer-events-none animate-key-ripple"
                                 aria-hidden="true"
                               />
                             )}
@@ -621,8 +704,8 @@ export function CoverGateway({
                         aria-label={isEn ? 'Clear PIN' : 'ล้างตัวเลข'}
                         className={`h-13 sm:h-14 rounded-2xl border text-xs font-medium transition-all duration-150 cursor-pointer select-none ${
                           activeKey === 'clear'
-                            ? 'bg-white/20 border-white/40 text-white scale-95'
-                            : 'bg-white/[0.04] hover:bg-white/[0.11] active:scale-95 border-white/10 text-white/70 hover:text-white'
+                            ? 'bg-sky-500/15 border-sky-500/40 text-slate-900 dark:bg-white/20 dark:border-white/40 dark:text-white scale-95'
+                            : 'bg-white/45 hover:bg-white/80 border-slate-900/10 text-slate-600 hover:text-slate-900 dark:bg-white/[0.04] dark:hover:bg-sky-500/12 dark:bg-white/[0.11] dark:border-white/10 dark:text-white/70 dark:hover:text-white active:scale-95'
                         }`}
                       >
                         {isEn ? 'Clear' : 'ล้าง'}
@@ -632,15 +715,15 @@ export function CoverGateway({
                         type="button"
                         disabled={phase !== 'idle'}
                         onClick={() => handleAppendDigit('0')}
-                        className={`relative overflow-hidden h-13 sm:h-14 rounded-2xl border text-lg font-mono tabular-nums font-semibold transition-all duration-150 cursor-pointer select-none focus-visible:outline-2 focus-visible:outline-[#FAF8EC] ${
+                        className={`relative overflow-hidden h-13 sm:h-14 rounded-2xl border text-lg font-mono tabular-nums font-semibold transition-all duration-150 cursor-pointer select-none ${
                           activeKey === '0'
-                            ? 'bg-[#FAF8EC]/25 border-[#FAF8EC]/70 text-[#FAF8EC] scale-95 shadow-[0_0_20px_rgba(250,248,236,0.25)]'
-                            : 'bg-white/[0.08] hover:bg-white/[0.15] active:scale-95 border-white/12 text-white'
+                            ? 'bg-sky-500/20 border-sky-500/60 text-sky-900 dark:bg-[#FAF8EC]/25 dark:border-[#FAF8EC]/70 dark:text-[#FAF8EC] scale-95 shadow-[0_0_20px_rgba(2,132,199,0.2)] dark:shadow-[0_0_20px_rgba(250,248,236,0.25)]'
+                            : 'bg-white/70 hover:bg-white/95 border-slate-900/10 text-slate-900 shadow-[inset_0_1px_0_rgba(255,255,255,0.95)] dark:bg-white/[0.08] dark:hover:bg-white/[0.15] dark:border-white/12 dark:text-white dark:shadow-none active:scale-95'
                         }`}
                       >
                         {activeKey === '0' && (
                           <span
-                            className="absolute inset-0 rounded-2xl bg-[#FAF8EC]/30 pointer-events-none animate-key-ripple"
+                            className="absolute inset-0 rounded-2xl bg-sky-400/25 dark:bg-[#FAF8EC]/30 pointer-events-none animate-key-ripple"
                             aria-hidden="true"
                           />
                         )}
@@ -654,8 +737,8 @@ export function CoverGateway({
                         aria-label={isEn ? 'Delete last digit' : 'ลบตัวเลขล่าสุด'}
                         className={`h-13 sm:h-14 rounded-2xl border inline-flex items-center justify-center transition-all duration-150 cursor-pointer select-none ${
                           activeKey === 'backspace'
-                            ? 'bg-white/20 border-white/40 text-white scale-95'
-                            : 'bg-white/[0.04] hover:bg-white/[0.11] active:scale-95 border-white/10 text-white/70 hover:text-white'
+                            ? 'bg-sky-500/15 border-sky-500/40 text-slate-900 dark:bg-white/20 dark:border-white/40 dark:text-white scale-95'
+                            : 'bg-white/45 hover:bg-white/80 border-slate-900/10 text-slate-600 hover:text-slate-900 dark:bg-white/[0.04] dark:hover:bg-sky-500/12 dark:bg-white/[0.11] dark:border-white/10 dark:text-white/70 dark:hover:text-white active:scale-95'
                         }`}
                       >
                         <Delete className="w-5 h-5" aria-hidden="true" />
@@ -663,18 +746,18 @@ export function CoverGateway({
                     </div>
 
                     {/* Privacy Mode Entry Toggle + Forgot PIN */}
-                    <div className="pt-4 border-t border-white/10 space-y-3">
+                    <div className="pt-4 border-t border-slate-900/10 dark:border-white/10 space-y-3">
                       <button
                         type="button"
                         onClick={() => setEnterWithPrivacy((v) => !v)}
                         aria-pressed={enterWithPrivacy}
-                        className="w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-2xl bg-white/[0.05] hover:bg-white/[0.09] border border-white/10 text-xs transition-colors cursor-pointer"
+                        className="w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-2xl bg-white/55 hover:bg-white/80 border border-slate-900/10 dark:bg-white/[0.05] dark:hover:bg-white/[0.09] dark:border-white/10 text-xs transition-colors cursor-pointer"
                       >
-                        <span className="inline-flex items-center gap-2 text-white/80">
+                        <span className="inline-flex items-center gap-2 text-slate-700 dark:text-white/80">
                           {enterWithPrivacy ? (
-                            <EyeOff className="w-4 h-4 text-[#FAF8EC]" aria-hidden="true" />
+                            <EyeOff className="w-4 h-4 text-sky-700 dark:text-[#FAF8EC]" aria-hidden="true" />
                           ) : (
-                            <Eye className="w-4 h-4 text-white/55" aria-hidden="true" />
+                            <Eye className="w-4 h-4 text-slate-500 dark:text-white/55" aria-hidden="true" />
                           )}
                           <span>
                             {isEn
@@ -684,7 +767,9 @@ export function CoverGateway({
                         </span>
                         <span
                           className={`text-[11px] font-medium ${
-                            enterWithPrivacy ? 'text-[#FAF8EC]' : 'text-white/45'
+                            enterWithPrivacy
+                              ? 'text-sky-700 dark:text-[#FAF8EC]'
+                              : 'text-slate-400 dark:text-white/45'
                           }`}
                         >
                           {enterWithPrivacy
@@ -702,14 +787,14 @@ export function CoverGateway({
                           <button
                             type="button"
                             onClick={() => setShowResetConfirm(true)}
-                            className="text-xs text-white/50 hover:text-[#FAF8EC] transition-colors cursor-pointer"
+                            className="text-xs text-slate-500 hover:text-sky-700 dark:text-white/50 dark:hover:text-[#FAF8EC] transition-colors cursor-pointer"
                           >
                             {isEn ? 'Forgot PIN? Reset to 0000' : 'ลืมรหัส PIN? รีเซ็ตกลับเป็น 0000'}
                           </button>
                         </div>
                       ) : (
                         <div className="glass-subpanel rounded-2xl p-3.5 space-y-2.5 text-xs animate-panel-enter">
-                          <p className="text-white/75 leading-relaxed">
+                          <p className="text-slate-700 dark:text-white/75 leading-relaxed">
                             {isEn
                               ? 'Reset local PIN back to 0000? Your financial records will remain intact.'
                               : 'ยืนยันรีเซ็ตรหัส PIN ในเครื่องกลับเป็น 0000? ข้อมูลการเงินทั้งหมดของคุณจะไม่ถูกลบ'}
@@ -718,14 +803,14 @@ export function CoverGateway({
                             <button
                               type="button"
                               onClick={() => setShowResetConfirm(false)}
-                              className="px-3 py-1.5 text-white/70 hover:text-white rounded-full cursor-pointer"
+                              className="px-3 py-1.5 text-slate-600 hover:text-slate-900 dark:text-white/70 dark:hover:text-white rounded-full cursor-pointer"
                             >
                               {isEn ? 'Cancel' : 'ยกเลิก'}
                             </button>
                             <button
                               type="button"
                               onClick={handleConfirmResetPin}
-                              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 font-medium bg-[#FAF8EC] text-[#181816] hover:bg-white rounded-full cursor-pointer whitespace-nowrap"
+                              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 font-medium bg-slate-900 text-white hover:bg-slate-800 dark:bg-[#FAF8EC] dark:text-[#181816] dark:hover:bg-white rounded-full cursor-pointer whitespace-nowrap"
                             >
                               <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
                               {isEn ? 'Reset to 0000' : 'รีเซ็ตเป็น 0000'}
@@ -739,7 +824,7 @@ export function CoverGateway({
                   /* Unlocked Direct Entry Mode (when user turned PIN off in Settings) */
                   <div className="space-y-5 py-2">
                     <div className="space-y-1.5">
-                      <h2 className="text-lg font-semibold text-white">
+                      <h2 className="text-lg font-semibold text-slate-900 dark:text-white">
                         {isUnlocking
                           ? isEn
                             ? 'Entering Headroom...'
@@ -748,7 +833,7 @@ export function CoverGateway({
                           ? 'Ready to Enter Workspace'
                           : 'พร้อมเข้าสู่พื้นที่การเงินของคุณ'}
                       </h2>
-                      <p className="text-xs text-white/60 leading-relaxed">
+                      <p className="text-xs text-slate-600 dark:text-white/60 leading-relaxed">
                         {isEn
                           ? 'PIN lock is currently turned off. You can re-enable a 4-digit PIN anytime in the Settings tab.'
                           : 'ขณะนี้ปิดการล็อกด้วยรหัส PIN อยู่ คุณสามารถเปิดใช้งานใหม่ได้ทุกเมื่อในแท็บตั้งค่า'}
@@ -759,13 +844,13 @@ export function CoverGateway({
                       type="button"
                       onClick={() => setEnterWithPrivacy((v) => !v)}
                       aria-pressed={enterWithPrivacy}
-                      className="w-full flex items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-white/[0.06] hover:bg-white/[0.1] border border-white/12 text-xs transition-colors cursor-pointer"
+                      className="w-full flex items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-white/60 hover:bg-white/85 border border-slate-900/10 dark:bg-white/[0.06] dark:hover:bg-white/[0.1] dark:border-white/12 text-xs transition-colors cursor-pointer"
                     >
-                      <span className="inline-flex items-center gap-2 text-white/85">
+                      <span className="inline-flex items-center gap-2 text-slate-700 dark:text-white/85">
                         {enterWithPrivacy ? (
-                          <EyeOff className="w-4 h-4 text-[#FAF8EC]" aria-hidden="true" />
+                          <EyeOff className="w-4 h-4 text-sky-700 dark:text-[#FAF8EC]" aria-hidden="true" />
                         ) : (
-                          <Eye className="w-4 h-4 text-white/55" aria-hidden="true" />
+                          <Eye className="w-4 h-4 text-slate-500 dark:text-white/55" aria-hidden="true" />
                         )}
                         <span>
                           {isEn
@@ -775,7 +860,9 @@ export function CoverGateway({
                       </span>
                       <span
                         className={`text-[11px] font-medium ${
-                          enterWithPrivacy ? 'text-[#FAF8EC]' : 'text-white/45'
+                          enterWithPrivacy
+                            ? 'text-sky-700 dark:text-[#FAF8EC]'
+                            : 'text-slate-400 dark:text-white/45'
                         }`}
                       >
                         {enterWithPrivacy
@@ -792,7 +879,7 @@ export function CoverGateway({
                       type="button"
                       disabled={isUnlocking}
                       onClick={startUnlockTransition}
-                      className="w-full inline-flex items-center justify-center gap-2 px-5 py-3.5 text-sm font-semibold bg-[#FAF8EC] text-[#181816] hover:bg-white rounded-full transition-all cursor-pointer active:scale-[0.98]"
+                      className="w-full inline-flex items-center justify-center gap-2 px-5 py-3.5 text-sm font-semibold bg-slate-900 text-white hover:bg-slate-800 dark:bg-[#FAF8EC] dark:text-[#181816] dark:hover:bg-white rounded-full transition-all cursor-pointer active:scale-[0.98]"
                     >
                       <span>{isEn ? 'Enter Headroom' : 'เข้าสู่แอป Headroom'}</span>
                       <ArrowRight className="w-4 h-4" aria-hidden="true" />
@@ -806,7 +893,7 @@ export function CoverGateway({
       </main>
 
       {/* Quiet Editorial Footer */}
-      <footer className="relative z-10 w-full max-w-[1280px] mx-auto px-5 sm:px-8 lg:px-10 pb-6 flex flex-wrap items-center justify-between gap-3 text-xs text-white/45">
+      <footer className="relative z-10 w-full max-w-[1280px] mx-auto px-5 sm:px-8 lg:px-10 pb-6 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500 dark:text-white/45">
         <span>Headroom Personal Finance</span>
         <span>
           {isEn

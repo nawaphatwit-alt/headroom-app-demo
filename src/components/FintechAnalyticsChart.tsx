@@ -172,56 +172,56 @@ export function FintechAnalyticsChart({
       {/* Header Row: Title · Mode Switcher · Live Inspect Readout */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="min-w-0">
-          <div className="flex items-center gap-2 text-xs text-white/55">
+          <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-white/55">
             {mode === 'cashflow' ? (
-              <BarChart3 className="w-3.5 h-3.5 text-[#FAF8EC]" aria-hidden="true" />
+              <BarChart3 className="w-3.5 h-3.5 text-sky-700 dark:text-[#FAF8EC]" aria-hidden="true" />
             ) : (
-              <TrendingUp className="w-3.5 h-3.5 text-[#FAF8EC]" aria-hidden="true" />
+              <TrendingUp className="w-3.5 h-3.5 text-sky-700 dark:text-[#FAF8EC]" aria-hidden="true" />
             )}
             <span>
               {isEn ? '6-Month Financial Trajectory' : 'วิเคราะห์กระแสเงินสดและภาระหนี้ 6 เดือน'}
             </span>
           </div>
           <div className="mt-1.5 flex flex-wrap items-baseline gap-x-4 gap-y-1">
-            <h2 className="font-display text-lg sm:text-xl font-semibold text-white">
+            <h2 className="font-display text-lg sm:text-xl font-semibold text-slate-900 dark:text-white">
               {formatThaiMonthShort(focused.monthKey, lang)}
             </h2>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-mono tabular-nums">
-              <span className="text-white/75">
+              <span className="text-slate-600 dark:text-white/75">
                 {isEn ? 'Debt' : 'หนี้'}{' '}
                 <AnimatedNumber
                   value={focused.totalDebt}
                   formatter={(v) => formatTHB(Math.round(v))}
-                  className="text-white font-semibold sensitive-value"
+                  className="text-slate-900 dark:text-white font-semibold sensitive-value"
                 />
               </span>
-              <span aria-hidden="true" className="text-white/25">
+              <span aria-hidden="true" className="text-slate-300 dark:text-white/25">
                 ·
               </span>
-              <span className="text-white/75">
+              <span className="text-slate-600 dark:text-white/75">
                 {isEn ? 'Headroom' : 'เหลือใช้'}{' '}
                 <AnimatedNumber
                   value={focused.headroom}
                   formatter={(v) => formatTHB(Math.round(v), true)}
                   className={`sensitive-value ${
                     focused.headroom < 0
-                      ? 'text-rose-300 font-semibold'
-                      : 'text-emerald-300 font-semibold'
+                      ? 'text-rose-700 dark:text-rose-300 font-semibold'
+                      : 'text-emerald-700 dark:text-emerald-300 font-semibold'
                   }`}
                 />
               </span>
-              <span aria-hidden="true" className="text-white/25">
+              <span aria-hidden="true" className="text-slate-300 dark:text-white/25">
                 ·
               </span>
-              <span className="text-white/75">
+              <span className="text-slate-600 dark:text-white/75">
                 DSR{' '}
                 <span
                   className={`font-semibold ${
                     focused.verdict === 'tight'
-                      ? 'text-rose-300'
+                      ? 'text-rose-700 dark:text-rose-300'
                       : focused.verdict === 'caution'
-                      ? 'text-amber-300'
-                      : 'text-[#FAF8EC]'
+                      ? 'text-amber-700 dark:text-amber-300'
+                      : 'text-sky-700 dark:text-[#FAF8EC]'
                   }`}
                 >
                   {focused.totalIncome > 0 ? `${Math.round(focused.dsrPercent)}%` : '—'}
@@ -234,7 +234,7 @@ export function FintechAnalyticsChart({
         {/* Interactive Mode Segmented Control + Full Timeline Link */}
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           <div
-            className="inline-flex items-center gap-1 p-1 rounded-full bg-black/30 border border-white/10"
+            className="inline-flex items-center gap-1 p-1 rounded-full bg-slate-900/[0.06] dark:bg-black/30 border border-slate-900/10 dark:border-white/10"
             role="tablist"
             aria-label={isEn ? 'Analytics chart metric' : 'เลือกรูปแบบกราฟวิเคราะห์'}
           >
@@ -245,8 +245,8 @@ export function FintechAnalyticsChart({
               onClick={() => setMode('cashflow')}
               className={`px-3.5 py-1.5 text-xs font-medium rounded-full transition-colors whitespace-nowrap cursor-pointer ${
                 mode === 'cashflow'
-                  ? 'bg-[#FAF8EC] text-[#181816] shadow-xs'
-                  : 'text-white/65 hover:text-white'
+                  ? 'bg-slate-900 text-white dark:bg-[#FAF8EC] dark:text-[#181816] shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900 dark:text-white/65 dark:hover:text-white'
               }`}
             >
               {isEn ? 'Debt vs Headroom' : 'หนี้ vs เหลือใช้'}
@@ -258,8 +258,8 @@ export function FintechAnalyticsChart({
               onClick={() => setMode('dsr')}
               className={`px-3.5 py-1.5 text-xs font-medium rounded-full transition-colors whitespace-nowrap cursor-pointer ${
                 mode === 'dsr'
-                  ? 'bg-[#FAF8EC] text-[#181816] shadow-xs'
-                  : 'text-white/65 hover:text-white'
+                  ? 'bg-slate-900 text-white dark:bg-[#FAF8EC] dark:text-[#181816] shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900 dark:text-white/65 dark:hover:text-white'
               }`}
             >
               {isEn ? 'DSR Trend %' : 'แนวโน้ม DSR %'}
@@ -269,7 +269,7 @@ export function FintechAnalyticsChart({
           <button
             type="button"
             onClick={onOpenTimeline}
-            className="w-8 h-8 rounded-full bg-white/[0.08] hover:bg-white/[0.16] border border-white/12 text-white/80 hover:text-white inline-flex items-center justify-center transition-colors cursor-pointer"
+            className="w-8 h-8 rounded-full bg-white/70 hover:bg-white border border-slate-900/10 text-slate-700 hover:text-slate-950 dark:bg-white/[0.08] dark:hover:bg-slate-900/12 dark:hover:bg-white/[0.16] dark:border-white/12 dark:text-white/80 dark:hover:text-white inline-flex items-center justify-center transition-colors cursor-pointer"
             title={isEn ? 'Open 12-month timeline' : 'ดูไทม์ไลน์ 12 เดือน'}
             aria-label={isEn ? 'Open 12-month timeline' : 'ดูไทม์ไลน์ 12 เดือน'}
           >
@@ -293,20 +293,20 @@ export function FintechAnalyticsChart({
         >
           <defs>
             <linearGradient id="headroomAreaGrad" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#6EE7B7" stopOpacity="0.28" />
-              <stop offset="100%" stopColor="#6EE7B7" stopOpacity="0.0" />
+              <stop offset="0%" stopColor="var(--chart-emerald)" stopOpacity="0.26" />
+              <stop offset="100%" stopColor="var(--chart-emerald)" stopOpacity="0.0" />
             </linearGradient>
             <linearGradient id="dsrAreaGrad" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#FAF8EC" stopOpacity="0.28" />
-              <stop offset="100%" stopColor="#FAF8EC" stopOpacity="0.0" />
+              <stop offset="0%" stopColor="var(--chart-accent)" stopOpacity="0.26" />
+              <stop offset="100%" stopColor="var(--chart-accent)" stopOpacity="0.0" />
             </linearGradient>
             <linearGradient id="debtBarActive" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#FAF8EC" stopOpacity="0.96" />
-              <stop offset="100%" stopColor="#FAF8EC" stopOpacity="0.58" />
+              <stop offset="0%" stopColor="var(--chart-bar-active)" stopOpacity="0.94" />
+              <stop offset="100%" stopColor="var(--chart-bar-active)" stopOpacity="0.56" />
             </linearGradient>
             <linearGradient id="debtBarIdle" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.28" />
-              <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0.10" />
+              <stop offset="0%" stopColor="var(--chart-bar-idle)" stopOpacity="0.30" />
+              <stop offset="100%" stopColor="var(--chart-bar-idle)" stopOpacity="0.12" />
             </linearGradient>
           </defs>
 
@@ -318,14 +318,14 @@ export function FintechAnalyticsChart({
                 x2={viewW - padR}
                 y1={tick.y}
                 y2={tick.y}
-                stroke="rgba(255,255,255,0.08)"
+                stroke="var(--chart-grid)"
                 strokeDasharray={idx === 0 ? undefined : '3 4'}
               />
               <text
                 x={padL - 10}
                 y={tick.y + 3.5}
                 textAnchor="end"
-                className="fill-white/45 font-mono text-[10px]"
+                className="fill-slate-500 dark:fill-white/45 font-mono text-[10px]"
               >
                 {tick.label}
               </text>
@@ -338,7 +338,7 @@ export function FintechAnalyticsChart({
             x2={padL + slotW * (focusedIdx + 0.5)}
             y1={padT - 4}
             y2={padT + plotH}
-            stroke="rgba(250, 248, 236, 0.25)"
+            stroke="var(--chart-crosshair)"
             strokeWidth="1"
             strokeDasharray="2 3"
           />
@@ -385,7 +385,7 @@ export function FintechAnalyticsChart({
                   key={`cash-line-${summaries[0]?.monthKey}`}
                   d={headroomPath}
                   fill="none"
-                  stroke="#6EE7B7"
+                  stroke="var(--chart-emerald)"
                   strokeWidth="2.25"
                   strokeLinecap="round"
                   className="animate-chart-line"
@@ -402,15 +402,16 @@ export function FintechAnalyticsChart({
                         cx={pt.x}
                         cy={pt.y}
                         r={9}
-                        fill="rgba(110, 231, 183, 0.2)"
+                        fill="var(--chart-emerald)"
+                        fillOpacity="0.2"
                       />
                     )}
                     <circle
                       cx={pt.x}
                       cy={pt.y}
                       r={isFocused ? 4.5 : 3}
-                      fill={isFocused ? '#6EE7B7' : '#181816'}
-                      stroke="#6EE7B7"
+                      fill={isFocused ? 'var(--chart-emerald)' : 'var(--chart-node-bg)'}
+                      stroke="var(--chart-emerald)"
                       strokeWidth="2"
                       className="transition-all duration-150"
                     />
@@ -426,7 +427,8 @@ export function FintechAnalyticsChart({
                 x2={viewW - padR}
                 y1={safeLineY}
                 y2={safeLineY}
-                stroke="rgba(110, 231, 183, 0.45)"
+                stroke="var(--chart-emerald)"
+                strokeOpacity="0.55"
                 strokeWidth="1.25"
                 strokeDasharray="4 4"
               />
@@ -434,7 +436,7 @@ export function FintechAnalyticsChart({
                 x={viewW - padR}
                 y={safeLineY - 6}
                 textAnchor="end"
-                className="fill-emerald-300/85 font-mono text-[10px]"
+                className="fill-emerald-700 dark:fill-emerald-300/85 font-mono text-[10px]"
               >
                 {isEn ? `Safe ≤ ${safeDsrLimit}%` : `เกณฑ์ปลอดภัย ≤ ${safeDsrLimit}%`}
               </text>
@@ -446,7 +448,7 @@ export function FintechAnalyticsChart({
                   key={`dsr-line-${summaries[0]?.monthKey}`}
                   d={dsrPath}
                   fill="none"
-                  stroke="#FAF8EC"
+                  stroke="var(--chart-accent)"
                   strokeWidth="2.5"
                   strokeLinecap="round"
                   className="animate-chart-line"
@@ -459,20 +461,20 @@ export function FintechAnalyticsChart({
                 const isFocused = idx === focusedIdx;
                 const dotColor =
                   m.verdict === 'tight'
-                    ? '#FDA4AF'
+                    ? '#E11D48'
                     : m.verdict === 'caution'
-                    ? '#FCD34D'
-                    : '#FAF8EC';
+                    ? '#D97706'
+                    : 'var(--chart-accent)';
                 return (
                   <g key={m.monthKey}>
                     {isFocused && (
-                      <circle cx={pt.x} cy={pt.y} r={10} fill="rgba(250,248,236,0.16)" />
+                      <circle cx={pt.x} cy={pt.y} r={10} fill="var(--chart-accent)" fillOpacity="0.16" />
                     )}
                     <circle
                       cx={pt.x}
                       cy={pt.y}
                       r={isFocused ? 5 : 3.5}
-                      fill={isFocused ? dotColor : '#181816'}
+                      fill={isFocused ? dotColor : 'var(--chart-node-bg)'}
                       stroke={dotColor}
                       strokeWidth="2"
                     />
@@ -481,7 +483,9 @@ export function FintechAnalyticsChart({
                       y={pt.y - 10}
                       textAnchor="middle"
                       className={`font-mono text-[10px] ${
-                        isFocused ? 'fill-white font-semibold' : 'fill-white/55'
+                        isFocused
+                          ? 'fill-slate-900 dark:fill-white font-semibold'
+                          : 'fill-slate-500 dark:fill-white/55'
                       }`}
                     >
                       {m.totalIncome > 0 ? `${Math.round(m.dsrPercent)}%` : '—'}
@@ -519,7 +523,7 @@ export function FintechAnalyticsChart({
                     width={48}
                     height={20}
                     rx={10}
-                    fill="#FAF8EC"
+                    fill="var(--chart-bar-active)"
                   />
                 )}
                 <text
@@ -528,10 +532,10 @@ export function FintechAnalyticsChart({
                   textAnchor="middle"
                   className={`text-[11px] font-medium ${
                     isActive
-                      ? 'fill-[#181816]'
+                      ? 'fill-white dark:fill-[#181816]'
                       : isFocused
-                      ? 'fill-white'
-                      : 'fill-white/55'
+                      ? 'fill-slate-900 dark:fill-white'
+                      : 'fill-slate-500 dark:fill-white/55'
                   }`}
                 >
                   {formatThaiMonthShort(m.monthKey, lang)}
@@ -543,22 +547,22 @@ export function FintechAnalyticsChart({
       </div>
 
       {/* Footer Strip: Legend + 6-Month Summary Insight */}
-      <div className="pt-3 border-t border-white/10 flex flex-wrap items-center justify-between gap-3 text-xs text-white/60">
+      <div className="pt-3 border-t border-slate-900/10 dark:border-white/10 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600 dark:text-white/60">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
           {mode === 'cashflow' ? (
             <>
               <span className="inline-flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-xs bg-[#FAF8EC]" aria-hidden="true" />
+                <span className="w-2.5 h-2.5 rounded-xs bg-sky-600 dark:bg-[#FAF8EC]" aria-hidden="true" />
                 <span>{isEn ? 'Monthly Debt' : 'ยอดหนี้รายเดือน'}</span>
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <span className="w-2.5 h-0.5 rounded-full bg-emerald-300" aria-hidden="true" />
+                <span className="w-2.5 h-0.5 rounded-full bg-emerald-600 dark:bg-emerald-300" aria-hidden="true" />
                 <span>{isEn ? 'Headroom Trend' : 'แนวโน้มเงินเหลือใช้'}</span>
               </span>
             </>
           ) : (
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-2.5 h-0.5 rounded-full bg-[#FAF8EC]" aria-hidden="true" />
+              <span className="w-2.5 h-0.5 rounded-full bg-sky-600 dark:bg-[#FAF8EC]" aria-hidden="true" />
               <span>
                 {isEn
                   ? `Peak DSR ${Math.round(stats.peakDsr)}% over next 6 months`
@@ -568,12 +572,14 @@ export function FintechAnalyticsChart({
           )}
         </div>
 
-        <div className="font-mono tabular-nums text-white/70 sensitive-value">
+        <div className="font-mono tabular-nums text-slate-700 dark:text-white/70 sensitive-value">
           {isEn ? 'Avg/mo' : 'เฉลี่ย/ด.'} {formatTHB(stats.avgDebt)}
           {stats.debtDelta !== 0 && (
             <span
               className={`ml-2 ${
-                stats.debtDelta < 0 ? 'text-emerald-300' : 'text-amber-300'
+                stats.debtDelta < 0
+                  ? 'text-emerald-700 dark:text-emerald-300'
+                  : 'text-amber-700 dark:text-amber-300'
               }`}
             >
               ({stats.debtDelta < 0 ? '↓ ' : '↑ '}

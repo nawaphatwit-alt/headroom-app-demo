@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowDownToLine,
   ArrowRight,
   Banknote,
   BellRing,
@@ -9,7 +10,9 @@ import {
   CheckCircle2,
   CircleHelp,
   CreditCard,
+  HandCoins,
   HardDrive,
+  Landmark,
   Layers,
   OctagonAlert,
   Pencil,
@@ -17,11 +20,13 @@ import {
   Receipt,
   ReceiptText,
   SlidersHorizontal,
+  Wallet,
   X,
 } from 'lucide-react';
 import {
   ActiveDebtEntry,
   AppLanguage,
+  AssetItem,
   CardPaymentRecord,
   CreditCardItem,
   DailyExpenseItem,
@@ -51,9 +56,13 @@ import {
   getCategoryLabel,
   getExpenseCategoryLabel,
   getVerdictCopy,
+  isIncomeActiveInMonth,
   parseCurrencyInput,
   parseMonthKey,
+  ReceivablesSummary,
+  roundCurrency,
   sanitizeDecimalInput,
+  WealthAnalytics,
 } from '../utils/debtMath';
 import { t } from '../utils/i18n';
 
@@ -76,6 +85,10 @@ interface OverviewTabProps {
   creditCards: CreditCardItem[];
   cardPayments?: CardPaymentRecord[];
   receivables?: ReceivableItem[];
+  assets: AssetItem[];
+  defaultCashAssetId?: string;
+  wealth: WealthAnalytics;
+  receivablesSummary: ReceivablesSummary;
   categoryBudgets?: Partial<Record<ExpenseCategory, number>>;
   goals: GoalItem[];
   expenses: DailyExpenseItem[];
@@ -94,6 +107,7 @@ interface OverviewTabProps {
   onOpenQuickExpense: () => void;
   onOpenBillCalendar: () => void;
   onTogglePaid: (itemId: string) => void;
+  onToggleIncomeDeposit: (incomeId: string, monthKey: string, overrideAssetId?: string) => void;
   onEditItem: (item: DebtItem) => void;
   onOpenAdd: (defaultCategory?: DebtCategory) => void;
   onQuickAddSavings: (goalId: string, amount: number) => void;
@@ -106,29 +120,29 @@ const VERDICT_META: Record<
   { colorClass: string; strokeColor: string; Icon: typeof CheckCircle2 }
 > = {
   safe: {
-    colorClass: 'text-emerald-400',
-    strokeColor: '#FAF8EC',
+    colorClass: 'text-emerald-600 dark:text-emerald-400',
+    strokeColor: 'var(--chart-accent)',
     Icon: CheckCircle2,
   },
   caution: {
-    colorClass: 'text-amber-300',
+    colorClass: 'text-amber-700 dark:text-amber-300',
     strokeColor: '#FBBF24',
     Icon: AlertTriangle,
   },
   tight: {
-    colorClass: 'text-rose-400',
+    colorClass: 'text-rose-600 dark:text-rose-400',
     strokeColor: '#FB7185',
     Icon: OctagonAlert,
   },
   unconfigured: {
-    colorClass: 'text-white/55',
-    strokeColor: '#FAF8EC',
+    colorClass: 'text-slate-500 dark:text-white/55',
+    strokeColor: 'var(--chart-accent)',
     Icon: CircleHelp,
   },
 };
 
 const EXPENSE_DONUT_COLORS: Record<ExpenseCategory, string> = {
-  food: '#FAF8EC',
+  food: 'var(--chart-accent)',
   transport: '#34D399',
   shopping: '#FBBF24',
   health: '#60A5FA',
@@ -150,6 +164,10 @@ export function OverviewTab({
   creditCards,
   cardPayments = [],
   receivables = [],
+  assets,
+  defaultCashAssetId,
+  wealth,
+  receivablesSummary,
   categoryBudgets = {},
   goals,
   expenses,
@@ -168,6 +186,7 @@ export function OverviewTab({
   onOpenQuickExpense,
   onOpenBillCalendar,
   onTogglePaid,
+  onToggleIncomeDeposit,
   onEditItem,
   onOpenAdd,
   onQuickAddSavings,
@@ -207,6 +226,40 @@ export function OverviewTab({
     () => buildMonthlyExpenseAnalytics(expenses, summary.monthKey, livingExpense),
     [expenses, summary.monthKey, livingExpense]
   );
+
+  // Real Balance Sheet metrics (strictly excludes hidden Emergency Vault accounts)
+  const regularCashAssets = useMemo(
+    () =>
+      assets.filter(
+        (a) => !a.isEmergencyFund && (a.category === 'cash' || a.category === 'deposit')
+      ),
+    [assets]
+  );
+  const cashAssetNameMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const a of regularCashAssets) map.set(a.id, a.name);
+    return map;
+  }, [regularCashAssets]);
+  const hasCashAccounts = regularCashAssets.length > 0;
+  const liquidCash = wealth.regularLiquidTotal;
+  const cashAfterUnpaidBills = roundCurrency(liquidCash - summary.unpaidTotal);
+
+  const activeMonthIncomes = useMemo(
+    () => incomes.filter((inc) => inc.amount > 0 && isIncomeActiveInMonth(inc, summary.monthKey)),
+    [incomes, summary.monthKey]
+  );
+  const pendingDepositIncomes = useMemo(
+    () => activeMonthIncomes.filter((inc) => !inc.receivedMonths?.[summary.monthKey]),
+    [activeMonthIncomes, summary.monthKey]
+  );
+  const depositedIncomeCount = activeMonthIncomes.length - pendingDepositIncomes.length;
+  const pendingDepositTotal = useMemo(
+    () => roundCurrency(pendingDepositIncomes.reduce((s, inc) => s + inc.amount, 0)),
+    [pendingDepositIncomes]
+  );
+  const defaultCashTargetName =
+    (defaultCashAssetId ? cashAssetNameMap.get(defaultCashAssetId) : undefined) ??
+    regularCashAssets[0]?.name;
 
   const filterOptions: { value: 'all' | DebtCategory; label: string }[] = [
     { value: 'all', label: t(lang, 'all') },
@@ -405,6 +458,242 @@ export function OverviewTab({
 
   return (
     <div className="space-y-5 animate-panel-enter">
+      {/* Row 0: Real Financial Position Strip (Stock — Real Bank Balances, Public Net Worth, Lent Money) */}
+      <section
+        aria-label={isEn ? 'Real financial position today' : 'สถานะยอดเงินจริงวันนี้'}
+        className="glass-panel rounded-2xl overflow-hidden"
+      >
+        <div className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-slate-900/[0.08] dark:divide-white/[0.08]">
+          {/* Pillar 1: Liquid Cash on Hand & After Unpaid Bills */}
+          <button
+            type="button"
+            onClick={() => onNavigateTab('wealth')}
+            className="p-5 text-left group cursor-pointer hover:bg-white/70 dark:hover:bg-white/[0.02] transition-colors flex flex-col justify-between gap-2.5"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-slate-500 dark:text-white/55 inline-flex items-center gap-1.5 group-hover:text-slate-950 dark:group-hover:text-white transition-colors">
+                <Wallet className="w-3.5 h-3.5 text-[#FAF8EC]/75 shrink-0" aria-hidden="true" />
+                <span>{isEn ? 'Liquid Cash Available' : 'เงินสดพร้อมใช้จริง'}</span>
+              </span>
+              <span className="text-[11px] text-slate-500 dark:text-white/45 inline-flex items-center gap-1 whitespace-nowrap">
+                <span>
+                  {hasCashAccounts
+                    ? isEn
+                      ? `${regularCashAssets.length} accounts`
+                      : `${regularCashAssets.length} บัญชี`
+                    : isEn
+                    ? 'Add account'
+                    : 'เพิ่มบัญชี'}
+                </span>
+                <ArrowRight className="w-3 h-3 opacity-60 group-hover:opacity-100" aria-hidden="true" />
+              </span>
+            </div>
+
+            {hasCashAccounts ? (
+              <>
+                <div className="font-mono tabular-nums text-[1.65rem] font-semibold tracking-tight leading-none text-sky-700 dark:text-[#FAF8EC] sensitive-value">
+                  <AnimatedNumber value={liquidCash} />
+                  <sup className="text-xs font-normal text-slate-500 dark:text-white/55 ml-0.5">฿</sup>
+                </div>
+
+                <div className="text-[11px] tabular-nums truncate sensitive-value">
+                  {summary.unpaidTotal > 0 ? (
+                    cashAfterUnpaidBills >= 0 ? (
+                      <span className="text-emerald-600 dark:text-emerald-400">
+                        {isEn
+                          ? `After unpaid bills ${formatTHB(cashAfterUnpaidBills)} · Covered`
+                          : `หลังหักบิลค้าง ${formatTHB(cashAfterUnpaidBills)} · เพียงพอจ่าย`}
+                      </span>
+                    ) : (
+                      <span className="text-rose-600 dark:text-rose-400">
+                        {isEn
+                          ? `After unpaid bills -${formatTHB(Math.abs(cashAfterUnpaidBills))} · Shortfall`
+                          : `หลังหักบิลค้าง -${formatTHB(Math.abs(cashAfterUnpaidBills))} · ขาดเงินจ่ายบิล`}
+                      </span>
+                    )
+                  ) : (
+                    <span className="text-emerald-600 dark:text-emerald-400">
+                      {isEn
+                        ? 'No unpaid bills this month · Ready to use'
+                        : 'ไม่มีบิลค้างจ่ายเดือนนี้ · พร้อมใช้เต็มจำนวน'}
+                    </span>
+                  )}
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="text-base font-medium text-sky-700 dark:text-[#FAF8EC] leading-snug">
+                  {isEn ? 'No bank/cash account linked' : 'ยังไม่ผูกบัญชีเงินสด / ธนาคาร'}
+                </div>
+                <div className="text-[11px] text-slate-500 dark:text-white/50 truncate">
+                  {isEn
+                    ? 'Add cash accounts in Wealth to track real balance'
+                    : 'เพิ่มยอดเงินในแท็บสินทรัพย์เพื่อให้หน้าภาพรวมตรงกับเงินจริง'}
+                </div>
+              </>
+            )}
+          </button>
+
+          {/* Pillar 2: Public Net Worth (Excludes Hidden Emergency Vault) */}
+          <button
+            type="button"
+            onClick={() => onNavigateTab('wealth')}
+            className="p-5 text-left group cursor-pointer hover:bg-white/70 dark:hover:bg-white/[0.02] transition-colors flex flex-col justify-between gap-2.5"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-slate-500 dark:text-white/55 inline-flex items-center gap-1.5 group-hover:text-slate-950 dark:group-hover:text-white transition-colors">
+                <Landmark className="w-3.5 h-3.5 text-slate-600 dark:text-white/65 shrink-0" aria-hidden="true" />
+                <span>{isEn ? 'Net Worth' : 'สินทรัพย์สุทธิ'}</span>
+              </span>
+              <span className="text-[11px] text-slate-400 dark:text-white/40 whitespace-nowrap">
+                {isEn ? 'Excl. Secret Vault' : 'ไม่รวมตู้เซฟลับ'}
+              </span>
+            </div>
+
+            <div
+              className={`font-mono tabular-nums text-[1.65rem] font-semibold tracking-tight leading-none sensitive-value ${
+                wealth.netWorth < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-900 dark:text-white'
+              }`}
+            >
+              {wealth.netWorth < 0 ? '-' : ''}
+              <AnimatedNumber value={Math.abs(wealth.netWorth)} />
+              <sup className="text-xs font-normal text-slate-500 dark:text-white/55 ml-0.5">฿</sup>
+            </div>
+
+            <div className="text-[11px] text-slate-500 dark:text-white/50 tabular-nums truncate sensitive-value">
+              {isEn
+                ? `Assets ${formatTHB(wealth.totalAssets)} · Debt ${formatTHB(wealth.totalLiabilities)}`
+                : `สินทรัพย์รวม ${formatTHB(wealth.totalAssets)} · หนี้คงเหลือ ${formatTHB(wealth.totalLiabilities)}`}
+            </div>
+          </button>
+
+          {/* Pillar 3: Lent Money Outstanding */}
+          <button
+            type="button"
+            onClick={() => onNavigateTab('receivables')}
+            className="p-5 text-left group cursor-pointer hover:bg-white/70 dark:hover:bg-white/[0.02] transition-colors flex flex-col justify-between gap-2.5"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-slate-500 dark:text-white/55 inline-flex items-center gap-1.5 group-hover:text-slate-950 dark:group-hover:text-white transition-colors">
+                <HandCoins className="w-3.5 h-3.5 text-slate-600 dark:text-white/65 shrink-0" aria-hidden="true" />
+                <span>{isEn ? 'Lent Money Owed' : 'เงินให้ยืมรอคืน'}</span>
+              </span>
+              <span className="text-[11px] text-slate-500 dark:text-white/45 inline-flex items-center gap-1 whitespace-nowrap">
+                <span>
+                  {receivablesSummary.activeCount > 0
+                    ? isEn
+                      ? `${receivablesSummary.activeCount} active`
+                      : `${receivablesSummary.activeCount} รายการ`
+                    : isEn
+                    ? 'Open'
+                    : 'จัดการ'}
+                </span>
+                <ArrowRight className="w-3 h-3 opacity-60 group-hover:opacity-100" aria-hidden="true" />
+              </span>
+            </div>
+
+            <div className="font-mono tabular-nums text-[1.65rem] font-semibold tracking-tight leading-none text-slate-900 dark:text-white sensitive-value">
+              <AnimatedNumber value={receivablesSummary.totalOutstanding} />
+              <sup className="text-xs font-normal text-slate-500 dark:text-white/55 ml-0.5">฿</sup>
+            </div>
+
+            <div className="text-[11px] text-slate-500 dark:text-white/50 tabular-nums truncate sensitive-value">
+              {receivablesSummary.totalOutstanding > 0 ? (
+                isEn ? (
+                  `Cash ${formatTHB(receivablesSummary.cashLentOutstanding)} · Card ${formatTHB(receivablesSummary.cardLentOutstanding)}`
+                ) : (
+                  `จากเงินสด ${formatTHB(receivablesSummary.cashLentOutstanding)} · รูดบัตรให้ ${formatTHB(receivablesSummary.cardLentOutstanding)}`
+                )
+              ) : (
+                <span>
+                  {isEn
+                    ? 'No unpaid lent money right now'
+                    : 'ไม่มีรายการเงินให้ยืมค้างรับคืน'}
+                </span>
+              )}
+            </div>
+          </button>
+        </div>
+
+        {/* Pending Monthly Income Deposit Action Strip (1-Click Sync to Real Cash Account) */}
+        {hasCashAccounts && pendingDepositIncomes.length > 0 && (
+          <div className="px-5 py-3 border-t border-slate-900/[0.08] dark:border-white/[0.08] bg-white/45 dark:bg-white/[0.015] flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2 text-xs min-w-0">
+              <ArrowDownToLine className="w-3.5 h-3.5 text-amber-700 dark:text-amber-300 shrink-0" aria-hidden="true" />
+              <span className="text-slate-700 dark:text-white/75 truncate">
+                {isEn
+                  ? `${pendingDepositIncomes.length} income(s) not yet deposited for ${formatThaiMonthShort(summary.monthKey, lang)}`
+                  : `รายรับเดือน ${formatThaiMonthShort(summary.monthKey, lang)} ยังไม่ได้กดรับเข้าบัญชี ${pendingDepositIncomes.length} รายการ`}
+              </span>
+              <span aria-hidden="true" className="text-slate-400 dark:text-white/25">
+                ·
+              </span>
+              <span className="font-mono tabular-nums text-amber-700 dark:text-amber-300 font-medium shrink-0 sensitive-value">
+                +{formatTHB(pendingDepositTotal)}
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {pendingDepositIncomes.slice(0, 2).map((inc) => {
+                const targetName =
+                  (inc.depositAssetId ? cashAssetNameMap.get(inc.depositAssetId) : undefined) ??
+                  defaultCashTargetName;
+                return (
+                  <button
+                    key={inc.id}
+                    type="button"
+                    onClick={() => onToggleIncomeDeposit(inc.id, summary.monthKey)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#141413] hover:bg-slate-800 dark:hover:bg-white rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+                    title={
+                      targetName
+                        ? isEn
+                          ? `Deposit into ${targetName}`
+                          : `รับเข้าบัญชี ${targetName}`
+                        : undefined
+                    }
+                  >
+                    <ArrowDownToLine className="w-3 h-3 shrink-0" aria-hidden="true" />
+                    <span className="max-w-[140px] truncate">{inc.name}</span>
+                    <span className="font-mono tabular-nums sensitive-value">
+                      +{formatNumber(inc.amount, 0)}฿
+                    </span>
+                  </button>
+                );
+              })}
+              {pendingDepositIncomes.length > 2 && (
+                <button
+                  type="button"
+                  onClick={onOpenIncomeManager}
+                  className="text-xs font-medium text-sky-700 dark:text-[#FAF8EC] hover:underline underline-offset-4 cursor-pointer whitespace-nowrap px-1"
+                >
+                  {isEn ? 'View all' : 'ดูทั้งหมด'}
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* Subtle Context Divider: Monthly Cashflow (Flow) */}
+      <div className="flex items-center justify-between px-0.5 pt-0.5">
+        <h2 className="text-xs font-medium text-slate-500 dark:text-white/50">
+          {isEn
+            ? `Monthly Cash Flow · ${formatThaiMonthShort(summary.monthKey, lang)}`
+            : `กระแสเงินสดประจำเดือน · ${formatThaiMonthShort(summary.monthKey, lang)}`}
+        </h2>
+        {hasCashAccounts && activeMonthIncomes.length > 0 && (
+          <button
+            type="button"
+            onClick={onOpenIncomeManager}
+            className="text-[11px] text-slate-500 dark:text-white/45 hover:text-sky-700 dark:hover:text-[#FAF8EC] transition-colors cursor-pointer tabular-nums"
+          >
+            {isEn
+              ? `Income deposited ${depositedIncomeCount}/${activeMonthIncomes.length}`
+              : `รับรายรับเข้าบัญชีแล้ว ${depositedIncomeCount}/${activeMonthIncomes.length} รายการ`}
+          </button>
+        )}
+      </div>
+
       {/* Row 1: 4-Column Executive KPI Bento Strip */}
       <section
         aria-label={isEn ? 'Key monthly metrics' : 'สรุปตัวเลขการเงินหลักประจำเดือน'}
@@ -416,7 +705,7 @@ export function OverviewTab({
           className="rounded-2xl p-5 flex flex-col justify-between gap-3.5"
         >
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-medium text-white/55 truncate">
+            <span className="text-xs font-medium text-slate-500 dark:text-white/55 truncate">
               {t(lang, 'headroomLabel')}
             </span>
             <span className={`inline-flex items-center gap-1 text-[11px] font-medium ${verdictMeta.colorClass}`}>
@@ -429,18 +718,18 @@ export function OverviewTab({
             <div
               className={`font-mono tabular-nums text-[1.7rem] xl:text-[1.85rem] font-semibold tracking-tight leading-none sensitive-value ${
                 summary.verdict === 'tight' || summary.headroom < 0
-                  ? 'text-rose-400'
-                  : 'text-[#FAF8EC]'
+                  ? 'text-rose-600 dark:text-rose-400'
+                  : 'text-sky-700 dark:text-[#FAF8EC]'
               }`}
             >
               {activeIncome > 0 ? (
                 <>
                   {summary.headroom < 0 ? '-' : ''}
                   <AnimatedNumber value={Math.abs(summary.headroom)} />
-                  <sup className="text-xs font-normal text-white/55 ml-0.5">฿</sup>
+                  <sup className="text-xs font-normal text-slate-500 dark:text-white/55 ml-0.5">฿</sup>
                 </>
               ) : (
-                <span className="text-white/40 text-xl">—</span>
+                <span className="text-slate-400 dark:text-white/40 text-xl">—</span>
               )}
             </div>
             {activeIncome > 0 && (
@@ -453,7 +742,7 @@ export function OverviewTab({
             )}
           </div>
 
-          <div className="text-[11px] text-white/50 tabular-nums truncate sensitive-value">
+          <div className="text-[11px] text-slate-500 dark:text-white/50 tabular-nums truncate sensitive-value">
             {activeIncome > 0 ? (
               summary.safeExtraMonthly > 0 ? (
                 <span>
@@ -462,7 +751,7 @@ export function OverviewTab({
                     : `ผ่อนเพิ่มปลอดภัย +${formatTHB(summary.safeExtraMonthly)}/ด.`}
                 </span>
               ) : headroomMoMDelta !== 0 ? (
-                <span className={headroomMoMDelta > 0 ? 'text-emerald-400' : 'text-amber-300'}>
+                <span className={headroomMoMDelta > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-300'}>
                   {headroomMoMDelta > 0 ? '↑ +' : '↓ -'}
                   {formatNumber(Math.abs(headroomMoMDelta))}฿{' '}
                   {isEn ? 'vs prev mo' : 'เทียบเดือนก่อน'}
@@ -496,11 +785,11 @@ export function OverviewTab({
           }
         >
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-medium text-white/55 inline-flex items-center gap-1.5 group-hover:text-white transition-colors">
+            <span className="text-xs font-medium text-slate-500 dark:text-white/55 inline-flex items-center gap-1.5 group-hover:text-slate-950 dark:group-hover:text-white transition-colors">
               <span>{t(lang, 'incomeLabel')}</span>
               <Pencil className="w-3 h-3 opacity-55 group-hover:opacity-100" aria-hidden="true" />
             </span>
-            <span className="text-[11px] font-medium text-[#FAF8EC]/80 group-hover:text-[#FAF8EC] transition-colors">
+            <span className="text-[11px] font-medium text-sky-700 dark:text-[#FAF8EC]/80 group-hover:text-[#FAF8EC] transition-colors">
               {showBudgetEditor
                 ? isEn
                   ? 'Close'
@@ -511,20 +800,20 @@ export function OverviewTab({
             </span>
           </div>
 
-          <div className="font-mono tabular-nums text-[1.7rem] xl:text-[1.85rem] font-semibold tracking-tight leading-none text-white sensitive-value">
+          <div className="font-mono tabular-nums text-[1.7rem] xl:text-[1.85rem] font-semibold tracking-tight leading-none text-slate-900 dark:text-white sensitive-value">
             {activeIncome > 0 ? (
               <>
                 <AnimatedNumber value={activeIncome} />
-                <sup className="text-xs font-normal text-white/55 ml-0.5">฿</sup>
+                <sup className="text-xs font-normal text-slate-500 dark:text-white/55 ml-0.5">฿</sup>
               </>
             ) : (
-              <span className="text-[#FAF8EC] text-lg font-sans font-medium">
+              <span className="text-sky-700 dark:text-[#FAF8EC] text-lg font-sans font-medium">
                 {isEn ? 'Set up income' : 'ระบุรายได้เดือนนี้'}
               </span>
             )}
           </div>
 
-          <div className="text-[11px] text-white/50 tabular-nums truncate sensitive-value">
+          <div className="text-[11px] text-slate-500 dark:text-white/50 tabular-nums truncate sensitive-value">
             {incomes.length > 1
               ? isEn
                 ? `${incomes.length} sources · Living ${formatTHB(livingExpense)}`
@@ -538,23 +827,23 @@ export function OverviewTab({
         {/* KPI 3: Monthly Debt & Obligations */}
         <div className="glass-panel rounded-2xl p-5 flex flex-col justify-between gap-3.5">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-medium text-white/55 truncate">
+            <span className="text-xs font-medium text-slate-500 dark:text-white/55 truncate">
               {t(lang, 'debtLabel')}
             </span>
             <MiniSparkline
               values={debtSpark}
-              strokeColor="#FAF8EC"
+              strokeColor="var(--chart-accent)"
               width={54}
               height={18}
             />
           </div>
 
-          <div className="font-mono tabular-nums text-[1.7rem] xl:text-[1.85rem] font-semibold tracking-tight leading-none text-white sensitive-value">
+          <div className="font-mono tabular-nums text-[1.7rem] xl:text-[1.85rem] font-semibold tracking-tight leading-none text-slate-900 dark:text-white sensitive-value">
             <AnimatedNumber value={summary.totalDebt} />
-            <sup className="text-xs font-normal text-white/55 ml-0.5">฿</sup>
+            <sup className="text-xs font-normal text-slate-500 dark:text-white/55 ml-0.5">฿</sup>
           </div>
 
-          <div className="text-[11px] text-white/50 tabular-nums truncate sensitive-value">
+          <div className="text-[11px] text-slate-500 dark:text-white/50 tabular-nums truncate sensitive-value">
             {headroomMode === 'live' && summary.cardSwipeDue > 0 ? (
               <span>
                 {isEn
@@ -562,7 +851,7 @@ export function OverviewTab({
                   : `รูดบัตรรอบนี้ ${formatTHB(summary.cardSwipeDue)} · ค้าง ${formatTHB(summary.unpaidTotal)}`}
               </span>
             ) : debtMoMDelta !== 0 ? (
-              <span className={debtMoMDelta < 0 ? 'text-emerald-400' : 'text-amber-300'}>
+              <span className={debtMoMDelta < 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-300'}>
                 {debtMoMDelta < 0 ? '↓ -' : '↑ +'}
                 {formatNumber(Math.abs(debtMoMDelta))}฿ · {t(lang, 'waitingPay')}{' '}
                 {formatTHB(summary.unpaidTotal)}
@@ -580,22 +869,22 @@ export function OverviewTab({
           className="glass-panel rounded-2xl p-5 text-left group cursor-pointer flex flex-col justify-between gap-3"
         >
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-medium text-white/55 group-hover:text-white transition-colors inline-flex items-center gap-1 truncate">
+            <span className="text-xs font-medium text-slate-500 dark:text-white/55 group-hover:text-slate-950 dark:group-hover:text-white transition-colors inline-flex items-center gap-1 truncate">
               <span>{isEn ? 'DSR & Daily Spend' : 'DSR & รายจ่ายรายวัน'}</span>
               <ArrowRight className="w-3 h-3 shrink-0 opacity-60 group-hover:opacity-100" aria-hidden="true" />
             </span>
-            <span className="font-mono tabular-nums text-[11px] text-white/45">
+            <span className="font-mono tabular-nums text-[11px] text-slate-500 dark:text-white/45">
               {isEn ? `Cap ≤${safeDsrLimit}%` : `เพดาน ≤${safeDsrLimit}%`}
             </span>
           </div>
 
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">
-              <div className="font-mono tabular-nums text-[1.45rem] font-semibold tracking-tight leading-none text-white sensitive-value">
+              <div className="font-mono tabular-nums text-[1.45rem] font-semibold tracking-tight leading-none text-slate-900 dark:text-white sensitive-value">
                 <AnimatedNumber value={expenseAnalytics.totalSpent} />
-                <sup className="text-[11px] font-normal text-white/55 ml-0.5">฿</sup>
+                <sup className="text-[11px] font-normal text-slate-500 dark:text-white/55 ml-0.5">฿</sup>
               </div>
-              <div className="mt-1 text-[11px] font-mono tabular-nums text-white/45 sensitive-value truncate">
+              <div className="mt-1 text-[11px] font-mono tabular-nums text-slate-500 dark:text-white/45 sensitive-value truncate">
                 / {formatTHB(livingExpense)}
               </div>
             </div>
@@ -617,7 +906,7 @@ export function OverviewTab({
                   cy="25"
                   r={dsrRadius}
                   fill="none"
-                  stroke="rgba(255,255,255,0.1)"
+                  stroke="var(--chart-grid)"
                   strokeWidth="4.5"
                 />
                 <circle
@@ -633,15 +922,15 @@ export function OverviewTab({
                   className="transition-all duration-300"
                 />
               </svg>
-              <span className="absolute font-mono tabular-nums text-[11px] font-semibold text-white">
+              <span className="absolute font-mono tabular-nums text-[11px] font-semibold text-slate-900 dark:text-white">
                 {activeIncome > 0 ? `${Math.round(summary.dsrPercent)}%` : '—'}
               </span>
             </div>
           </div>
 
-          <div className="text-[11px] text-white/50 tabular-nums truncate sensitive-value">
+          <div className="text-[11px] text-slate-500 dark:text-white/50 tabular-nums truncate sensitive-value">
             {expenseAnalytics.overBudgetAmount > 0 ? (
-              <span className="text-rose-400">
+              <span className="text-rose-600 dark:text-rose-400">
                 {isEn
                   ? `Over living cap +${formatTHB(expenseAnalytics.overBudgetAmount)}`
                   : `เกินงบกินอยู่ +${formatTHB(expenseAnalytics.overBudgetAmount)}`}
@@ -671,11 +960,11 @@ export function OverviewTab({
         >
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 items-end">
             <label className="block">
-              <span className="block text-xs text-white/60 mb-1.5">
+              <span className="block text-xs text-slate-600 dark:text-white/60 mb-1.5">
                 {isEn ? 'Primary Monthly Income (THB)' : 'รายได้หลักต่อเดือน (บาท)'}
               </span>
               <div className="relative">
-                <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-mono text-white/45 pointer-events-none">
+                <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-mono text-slate-500 dark:text-white/45 pointer-events-none">
                   ฿
                 </span>
                 <input
@@ -684,17 +973,17 @@ export function OverviewTab({
                   value={incomeInput}
                   onChange={(e) => handleIncomeInput(e.target.value)}
                   placeholder={isEn ? 'e.g. 45000.00' : 'เช่น 45000.00'}
-                  className="w-full pl-8 pr-3.5 py-2 text-sm font-mono tabular-nums text-white placeholder:text-white/30 bg-[#09090A] border border-white/12 rounded-xl focus:outline-none focus:border-[#FAF8EC]/60 transition-colors"
+                  className="w-full pl-8 pr-3.5 py-2 text-sm font-mono tabular-nums text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-white/30 bg-white/85 dark:bg-[#09090A] border border-slate-900/12 dark:border-white/12 rounded-xl focus:outline-none focus:border-sky-500/70 dark:focus:border-[#FAF8EC]/60 transition-colors"
                 />
               </div>
             </label>
 
             <label className="block">
-              <span className="block text-xs text-white/60 mb-1.5">
+              <span className="block text-xs text-slate-600 dark:text-white/60 mb-1.5">
                 {isEn ? 'Essential Living Budget (THB)' : 'งบกินอยู่จำเป็น (บาท)'}
               </span>
               <div className="relative">
-                <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-mono text-white/45 pointer-events-none">
+                <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-mono text-slate-500 dark:text-white/45 pointer-events-none">
                   ฿
                 </span>
                 <input
@@ -703,7 +992,7 @@ export function OverviewTab({
                   value={livingInput}
                   onChange={(e) => handleLivingInput(e.target.value)}
                   placeholder={isEn ? 'e.g. 12000.00' : 'เช่น 12000.00'}
-                  className="w-full pl-8 pr-3.5 py-2 text-sm font-mono tabular-nums text-white placeholder:text-white/30 bg-[#09090A] border border-white/12 rounded-xl focus:outline-none focus:border-[#FAF8EC]/60 transition-colors"
+                  className="w-full pl-8 pr-3.5 py-2 text-sm font-mono tabular-nums text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-white/30 bg-white/85 dark:bg-[#09090A] border border-slate-900/12 dark:border-white/12 rounded-xl focus:outline-none focus:border-sky-500/70 dark:focus:border-[#FAF8EC]/60 transition-colors"
                 />
               </div>
             </label>
@@ -711,8 +1000,8 @@ export function OverviewTab({
             {/* Safe DSR Ceiling Slider */}
             <div className="block">
               <div className="flex items-center justify-between text-xs mb-1.5">
-                <span className="text-white/60">{t(lang, 'safeCeiling')}</span>
-                <span className="font-mono tabular-nums font-semibold text-emerald-400">
+                <span className="text-slate-600 dark:text-white/60">{t(lang, 'safeCeiling')}</span>
+                <span className="font-mono tabular-nums font-semibold text-emerald-600 dark:text-emerald-400">
                   ≤ {safeDsrLimit}%
                 </span>
               </div>
@@ -723,7 +1012,7 @@ export function OverviewTab({
                 step={1}
                 value={safeDsrLimit}
                 onChange={(e) => handleSafeSlider(Number(e.target.value))}
-                className="w-full accent-[#FAF8EC] cursor-pointer"
+                className="w-full accent-sky-600 dark:accent-[#FAF8EC] cursor-pointer"
                 aria-label={t(lang, 'safeCeiling')}
               />
             </div>
@@ -731,8 +1020,8 @@ export function OverviewTab({
             {/* Caution/Max DSR Ceiling Slider */}
             <div className="block">
               <div className="flex items-center justify-between text-xs mb-1.5">
-                <span className="text-white/60">{t(lang, 'cautionCeiling')}</span>
-                <span className="font-mono tabular-nums font-semibold text-amber-300">
+                <span className="text-slate-600 dark:text-white/60">{t(lang, 'cautionCeiling')}</span>
+                <span className="font-mono tabular-nums font-semibold text-amber-700 dark:text-amber-300">
                   ≤ {cautionDsrLimit}%
                 </span>
               </div>
@@ -749,11 +1038,11 @@ export function OverviewTab({
             </div>
           </div>
 
-          <div className="pt-3 border-t border-white/[0.08] flex flex-wrap items-center justify-between gap-3">
+          <div className="pt-3 border-t border-slate-900/[0.08] dark:border-white/[0.08] flex flex-wrap items-center justify-between gap-3">
             <button
               type="button"
               onClick={onOpenIncomeManager}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-[#FAF8EC] hover:underline underline-offset-4 cursor-pointer"
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-sky-700 dark:text-[#FAF8EC] hover:underline underline-offset-4 cursor-pointer"
             >
               <Banknote className="w-3.5 h-3.5" aria-hidden="true" />
               <span>
@@ -767,7 +1056,7 @@ export function OverviewTab({
               <button
                 type="button"
                 onClick={() => setShowBudgetEditor(false)}
-                className="px-4 py-1.5 text-xs font-medium bg-[#FAF8EC] text-[#141413] rounded-xl hover:bg-white transition-colors cursor-pointer whitespace-nowrap"
+                className="px-4 py-1.5 text-xs font-medium bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#141413] rounded-xl hover:bg-slate-800 dark:hover:bg-white transition-colors cursor-pointer whitespace-nowrap"
               >
                 {t(lang, 'done')}
               </button>
@@ -798,25 +1087,25 @@ export function OverviewTab({
           <div className="space-y-4">
             <div className="flex items-center justify-between gap-2">
               <div>
-                <h2 className="text-sm font-semibold text-white">
+                <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
                   {isEn ? 'Spending Breakdown' : 'สัดส่วนการใช้จ่ายเดือนนี้'}
                 </h2>
-                <p className="text-[11px] text-white/45 mt-0.5">
+                <p className="text-[11px] text-slate-500 dark:text-white/45 mt-0.5">
                   {formatThaiMonthShort(summary.monthKey, lang)}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={onOpenExpenseManager}
-                className="text-xs font-medium text-[#FAF8EC] hover:underline underline-offset-4 cursor-pointer whitespace-nowrap"
+                className="text-xs font-medium text-sky-700 dark:text-[#FAF8EC] hover:underline underline-offset-4 cursor-pointer whitespace-nowrap"
               >
                 {isEn ? 'View Log' : 'ดูรายจ่าย'}
               </button>
             </div>
 
             {activeExpenseCats.length === 0 ? (
-              <div className="py-8 text-center space-y-3 border-y border-white/[0.06]">
-                <p className="text-xs text-white/50">
+              <div className="py-8 text-center space-y-3 border-y border-slate-900/[0.07] dark:border-white/[0.06]">
+                <p className="text-xs text-slate-500 dark:text-white/50">
                   {isEn
                     ? 'No daily expenses logged in this month yet.'
                     : 'ยังไม่มีรายจ่ายรายวันบันทึกในเดือนนี้'}
@@ -824,7 +1113,7 @@ export function OverviewTab({
                 <button
                   type="button"
                   onClick={onOpenQuickExpense}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium bg-[#FAF8EC] text-[#141413] hover:bg-white rounded-xl transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#141413] hover:bg-slate-800 dark:hover:bg-white rounded-xl transition-colors cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>{t(lang, 'quickLogExpense')}</span>
@@ -841,7 +1130,7 @@ export function OverviewTab({
                         cy="50"
                         r={donutGeometry.r}
                         fill="none"
-                        stroke="rgba(255,255,255,0.07)"
+                        stroke="var(--chart-grid)"
                         strokeWidth="10"
                       />
                       {donutGeometry.slices.map((slice) => (
@@ -860,12 +1149,12 @@ export function OverviewTab({
                       ))}
                     </svg>
                     <div className="absolute inset-0 flex flex-col items-center justify-center text-center px-2">
-                      <span className="font-mono tabular-nums text-xs font-semibold text-white sensitive-value">
+                      <span className="font-mono tabular-nums text-xs font-semibold text-slate-900 dark:text-white sensitive-value">
                         {expenseAnalytics.totalSpent >= 10000
                           ? `${(expenseAnalytics.totalSpent / 1000).toFixed(1)}k`
                           : formatNumber(expenseAnalytics.totalSpent)}
                       </span>
-                      <span className="text-[10px] text-white/45">THB</span>
+                      <span className="text-[10px] text-slate-500 dark:text-white/45">THB</span>
                     </div>
                   </div>
 
@@ -888,19 +1177,19 @@ export function OverviewTab({
                                 style={{ backgroundColor: EXPENSE_DONUT_COLORS[row.category] }}
                                 aria-hidden="true"
                               />
-                              <span className="text-white/75 group-hover:text-white truncate">
+                              <span className="text-slate-700 dark:text-white/75 group-hover:text-slate-950 dark:group-hover:text-white truncate">
                                 {getExpenseCategoryLabel(row.category, lang)}
                               </span>
                             </span>
                             <span
                               className={`font-mono tabular-nums shrink-0 sensitive-value ${
-                                isOver ? 'text-rose-400 font-semibold' : 'text-white/85'
+                                isOver ? 'text-rose-600 dark:text-rose-400 font-semibold' : 'text-slate-800 dark:text-white/85'
                               }`}
                             >
                               {formatTHB(row.amount)}
                             </span>
                           </div>
-                          <div className="mt-1 h-1 w-full rounded-full bg-white/[0.06] overflow-hidden">
+                          <div className="mt-1 h-1 w-full rounded-full bg-slate-900/[0.05] dark:bg-white/[0.06] overflow-hidden">
                             <div
                               style={{
                                 width: `${Math.min(100, Math.max(4, row.sharePercent))}%`,
@@ -921,10 +1210,10 @@ export function OverviewTab({
           </div>
 
           {/* Bottom Deterministic Local Highlights + Simulator Shortcut */}
-          <div className="pt-3.5 border-t border-white/[0.07] space-y-2.5">
-            <div className="space-y-1.5 text-xs text-white/60">
+          <div className="pt-3.5 border-t border-slate-900/[0.08] dark:border-white/[0.07] space-y-2.5">
+            <div className="space-y-1.5 text-xs text-slate-600 dark:text-white/60">
               {overBudgetCat && (
-                <div className="flex items-center justify-between gap-2 text-rose-300">
+                <div className="flex items-center justify-between gap-2 text-rose-700 dark:text-rose-300">
                   <span className="truncate">
                     {isEn
                       ? `${getExpenseCategoryLabel(overBudgetCat.category, lang)} over cap`
@@ -937,7 +1226,7 @@ export function OverviewTab({
               )}
 
               {summary.endingItems.length > 0 && (
-                <div className="flex items-center justify-between gap-2 text-emerald-300">
+                <div className="flex items-center justify-between gap-2 text-emerald-700 dark:text-emerald-300">
                   <span className="truncate">
                     {isEn
                       ? `${summary.endingItems.length} installment(s) ending this month`
@@ -953,13 +1242,13 @@ export function OverviewTab({
               )}
 
               <div className="flex items-center justify-between gap-2">
-                <span className="text-white/50">
+                <span className="text-slate-500 dark:text-white/50">
                   {isEn ? 'Credit cards tracked' : 'บัตรเครดิตที่ผูกไว้'}
                 </span>
                 <button
                   type="button"
                   onClick={onOpenCardManager}
-                  className="font-mono tabular-nums text-white/85 hover:text-[#FAF8EC] cursor-pointer"
+                  className="font-mono tabular-nums text-slate-800 dark:text-white/85 hover:text-sky-700 dark:hover:text-[#FAF8EC] cursor-pointer"
                 >
                   {creditCards.length} {isEn ? 'cards' : 'ใบ'}
                 </button>
@@ -969,7 +1258,7 @@ export function OverviewTab({
             <button
               type="button"
               onClick={() => onNavigateTab('simulator')}
-              className="w-full py-2 px-3 rounded-xl bg-white/[0.05] hover:bg-white/[0.09] border border-white/[0.08] text-xs font-medium text-[#FAF8EC] flex items-center justify-between transition-colors cursor-pointer"
+              className="w-full py-2 px-3 rounded-xl bg-white/60 dark:bg-white/[0.05] hover:bg-slate-900/[0.09] dark:hover:bg-white/[0.09] border border-slate-900/[0.08] dark:border-white/[0.08] text-xs font-medium text-sky-700 dark:text-[#FAF8EC] flex items-center justify-between transition-colors cursor-pointer"
             >
               <span className="inline-flex items-center gap-1.5">
                 <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
@@ -992,10 +1281,10 @@ export function OverviewTab({
             {/* Table Header & Filter Strip */}
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="text-sm font-semibold text-white">
+                <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
                   {isEn ? 'Monthly Bills & Obligations' : 'รายการบิลและหนี้ประจำเดือน'}
                 </h2>
-                <p className="text-[11px] text-white/45 mt-0.5 tabular-nums">
+                <p className="text-[11px] text-slate-500 dark:text-white/45 mt-0.5 tabular-nums">
                   {summary.entries.filter((e) => e.isPaid).length}/{summary.entries.length}{' '}
                   {isEn ? 'paid' : 'รายการชำระแล้ว'}
                 </p>
@@ -1003,7 +1292,7 @@ export function OverviewTab({
 
               <div className="flex flex-wrap items-center gap-1.5">
                 <div
-                  className="inline-flex items-center p-0.5 rounded-xl bg-[#09090A] border border-white/[0.08]"
+                  className="inline-flex items-center p-0.5 rounded-xl bg-white/85 dark:bg-[#09090A] border border-slate-900/[0.08] dark:border-white/[0.08]"
                   role="tablist"
                   aria-label={isEn ? 'Filter debts' : 'กรองหมวดหนี้'}
                 >
@@ -1018,8 +1307,8 @@ export function OverviewTab({
                         onClick={() => setCategoryFilter(f.value)}
                         className={`px-2.5 py-1 text-[11px] font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
                           active
-                            ? 'bg-[#FAF8EC] text-[#141413]'
-                            : 'text-white/55 hover:text-white'
+                            ? 'bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#141413]'
+                            : 'text-slate-500 dark:text-white/55 hover:text-slate-950 dark:hover:text-white'
                         }`}
                       >
                         {f.label}
@@ -1033,7 +1322,7 @@ export function OverviewTab({
                   onClick={() => onOpenAdd(categoryFilter === 'all' ? 'fixed' : categoryFilter)}
                   aria-label={t(lang, 'addItem')}
                   title={t(lang, 'addItem')}
-                  className="w-8 h-8 rounded-xl bg-[#FAF8EC] text-[#141413] hover:bg-white inline-flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                  className="w-8 h-8 rounded-xl bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#141413] hover:bg-slate-800 dark:hover:bg-white inline-flex items-center justify-center transition-colors cursor-pointer shrink-0"
                 >
                   <Plus className="w-4 h-4" aria-hidden="true" />
                 </button>
@@ -1042,18 +1331,18 @@ export function OverviewTab({
 
             {/* Table Rows / Empty State */}
             {summary.entries.length === 0 ? (
-              <div className="py-10 text-center space-y-3 border-t border-white/[0.06]">
-                <p className="text-sm font-medium text-white">
+              <div className="py-10 text-center space-y-3 border-t border-slate-900/[0.07] dark:border-white/[0.06]">
+                <p className="text-sm font-medium text-slate-900 dark:text-white">
                   {t(lang, 'emptyMonthTitle')} ({formatThaiMonthShort(summary.monthKey, lang)})
                 </p>
-                <p className="text-xs text-white/50 max-w-md mx-auto leading-relaxed">
+                <p className="text-xs text-slate-500 dark:text-white/50 max-w-md mx-auto leading-relaxed">
                   {t(lang, 'emptyMonthDesc')}
                 </p>
                 <div className="pt-2 flex flex-wrap items-center justify-center gap-2">
                   <button
                     type="button"
                     onClick={() => onOpenAdd('installment')}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-[#FAF8EC] text-[#141413] rounded-xl hover:bg-white transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#141413] rounded-xl hover:bg-slate-800 dark:hover:bg-white transition-colors cursor-pointer"
                   >
                     <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                     {t(lang, 'addFirstDebt')}
@@ -1061,7 +1350,7 @@ export function OverviewTab({
                   <button
                     type="button"
                     onClick={onOpenQuickExpense}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-white/[0.06] hover:bg-white/[0.11] border border-white/10 rounded-xl transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-slate-900 dark:text-white bg-slate-900/[0.05] dark:bg-white/[0.06] hover:bg-slate-900/10 dark:hover:bg-sky-500/12 dark:bg-white/[0.11] border border-slate-900/10 dark:border-white/10 rounded-xl transition-colors cursor-pointer"
                   >
                     <ReceiptText className="w-3.5 h-3.5" aria-hidden="true" />
                     {t(lang, 'quickLogExpense')}
@@ -1069,7 +1358,7 @@ export function OverviewTab({
                   <button
                     type="button"
                     onClick={() => onNavigateTab('backup')}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white/75 hover:text-white bg-white/[0.04] hover:bg-white/[0.09] border border-white/10 rounded-xl transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-slate-700 dark:text-white/75 hover:text-slate-950 dark:hover:text-white bg-white/55 dark:bg-white/[0.04] hover:bg-slate-900/[0.09] dark:hover:bg-white/[0.09] border border-slate-900/10 dark:border-white/10 rounded-xl transition-colors cursor-pointer"
                   >
                     <HardDrive className="w-3.5 h-3.5" aria-hidden="true" />
                     {t(lang, 'backupAndExport')}
@@ -1077,11 +1366,11 @@ export function OverviewTab({
                 </div>
               </div>
             ) : filteredEntries.length === 0 ? (
-              <div className="py-8 text-center border-t border-white/[0.06] text-xs text-white/50">
+              <div className="py-8 text-center border-t border-slate-900/[0.07] dark:border-white/[0.06] text-xs text-slate-500 dark:text-white/50">
                 {isEn ? 'No bills in this category for this month.' : 'ไม่มีรายการในหมวดนี้สำหรับเดือนที่เลือก'}
               </div>
             ) : (
-              <div className="divide-y divide-white/[0.06] border-t border-white/[0.07]">
+              <div className="divide-y divide-slate-900/[0.07] dark:divide-white/[0.06] border-t border-slate-900/[0.08] dark:border-white/[0.07]">
                 {filteredEntries.slice(0, 8).map((entry) => {
                   const Icon = getCategoryIcon(entry.item.category);
                   const linkedCardName = entry.item.cardId
@@ -1091,7 +1380,7 @@ export function OverviewTab({
                   return (
                     <div
                       key={entry.item.id}
-                      className="py-3 flex items-center justify-between gap-3 hover:bg-white/[0.025] -mx-2 px-2 rounded-xl transition-colors"
+                      className="py-3 flex items-center justify-between gap-3 hover:bg-white/75 dark:hover:bg-white/[0.025] -mx-2 px-2 rounded-xl transition-colors"
                     >
                       <div className="flex items-center gap-3 min-w-0">
                         {/* Paid Toggle Button */}
@@ -1106,8 +1395,8 @@ export function OverviewTab({
                           }
                           className={`w-6 h-6 rounded-lg border flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
                             entry.isPaid
-                              ? 'bg-emerald-400/20 border-emerald-400/60 text-emerald-300'
-                              : 'bg-transparent border-white/20 text-transparent hover:border-[#FAF8EC]/70'
+                              ? 'bg-emerald-400/20 border-emerald-600/50 dark:border-emerald-400/60 text-emerald-700 dark:text-emerald-300'
+                              : 'bg-transparent border-slate-900/15 dark:border-white/20 text-transparent hover:border-[#FAF8EC]/70'
                           }`}
                         >
                           <Check className="w-3.5 h-3.5" aria-hidden="true" />
@@ -1123,7 +1412,7 @@ export function OverviewTab({
                                 title: entry.item.name,
                               })
                             }
-                            className="w-8 h-8 rounded-lg overflow-hidden border border-white/15 shrink-0 cursor-pointer"
+                            className="w-8 h-8 rounded-lg overflow-hidden border border-slate-900/15 dark:border-white/15 shrink-0 cursor-pointer"
                             title={isEn ? 'View attached image' : 'ดูรูปแนบ'}
                           >
                             <img
@@ -1133,7 +1422,7 @@ export function OverviewTab({
                             />
                           </button>
                         ) : (
-                          <div className="w-8 h-8 rounded-lg bg-white/[0.05] border border-white/[0.07] text-white/65 flex items-center justify-center shrink-0">
+                          <div className="w-8 h-8 rounded-lg bg-white/60 dark:bg-white/[0.05] border border-slate-900/[0.08] dark:border-white/[0.07] text-slate-600 dark:text-white/65 flex items-center justify-center shrink-0">
                             <Icon className="w-4 h-4" aria-hidden="true" />
                           </div>
                         )}
@@ -1143,18 +1432,18 @@ export function OverviewTab({
                           <div className="flex items-center gap-2">
                             <span
                               className={`text-sm font-medium truncate ${
-                                entry.isPaid ? 'line-through text-white/45' : 'text-white'
+                                entry.isPaid ? 'line-through text-slate-500 dark:text-white/45' : 'text-slate-900 dark:text-white'
                               }`}
                             >
                               {entry.item.name}
                             </span>
                             {entry.isFinalMonth && !entry.isPaid && (
-                              <span className="text-[10px] font-medium text-emerald-400 whitespace-nowrap">
+                              <span className="text-[10px] font-medium text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
                                 · {isEn ? 'Final' : 'งวดสุดท้าย'}
                               </span>
                             )}
                           </div>
-                          <div className="text-[11px] text-white/45 flex items-center gap-1.5 flex-wrap tabular-nums">
+                          <div className="text-[11px] text-slate-500 dark:text-white/45 flex items-center gap-1.5 flex-wrap tabular-nums">
                             <span>{getCategoryLabel(entry.item.category, lang)}</span>
                             {entry.currentInstallment && entry.totalInstallments && (
                               <span>
@@ -1180,12 +1469,12 @@ export function OverviewTab({
                         <div className="text-right">
                           <div
                             className={`font-mono tabular-nums text-sm font-semibold sensitive-value ${
-                              entry.isPaid ? 'text-white/45' : 'text-white'
+                              entry.isPaid ? 'text-slate-500 dark:text-white/45' : 'text-slate-900 dark:text-white'
                             }`}
                           >
                             {formatTHB(entry.item.amount)}
                           </div>
-                          <div className="text-[10px] text-white/40">
+                          <div className="text-[10px] text-slate-400 dark:text-white/40">
                             {entry.isPaid ? t(lang, 'paid') : t(lang, 'waitingPay')}
                           </div>
                         </div>
@@ -1194,7 +1483,7 @@ export function OverviewTab({
                           type="button"
                           onClick={() => onEditItem(entry.item)}
                           aria-label={`${isEn ? 'Edit' : 'แก้ไข'} ${entry.item.name}`}
-                          className="w-8 h-8 rounded-lg bg-white/[0.04] hover:bg-white/[0.1] border border-white/[0.07] text-white/60 hover:text-white inline-flex items-center justify-center transition-colors cursor-pointer"
+                          className="w-8 h-8 rounded-lg bg-white/55 dark:bg-white/[0.04] hover:bg-slate-900/10 dark:hover:bg-white/[0.1] border border-slate-900/[0.08] dark:border-white/[0.07] text-slate-600 dark:text-white/60 hover:text-slate-950 dark:hover:text-white inline-flex items-center justify-center transition-colors cursor-pointer"
                         >
                           <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
                         </button>
@@ -1208,8 +1497,8 @@ export function OverviewTab({
 
           {/* Footer Link to Full Ledger */}
           {summary.entries.length > 0 && (
-            <div className="pt-3 border-t border-white/[0.07] flex items-center justify-between gap-3 text-xs">
-              <span className="text-white/45 tabular-nums">
+            <div className="pt-3 border-t border-slate-900/[0.08] dark:border-white/[0.07] flex items-center justify-between gap-3 text-xs">
+              <span className="text-slate-500 dark:text-white/45 tabular-nums">
                 {filteredEntries.length > 8
                   ? isEn
                     ? `Showing 8 of ${filteredEntries.length} items`
@@ -1221,7 +1510,7 @@ export function OverviewTab({
               <button
                 type="button"
                 onClick={() => onNavigateTab('debts', categoryFilter)}
-                className="inline-flex items-center gap-1 font-medium text-[#FAF8EC] hover:underline underline-offset-4 cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1 font-medium text-sky-700 dark:text-[#FAF8EC] hover:underline underline-offset-4 cursor-pointer whitespace-nowrap"
               >
                 <span>{t(lang, 'viewAllItems')}</span>
                 <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
@@ -1241,23 +1530,23 @@ export function OverviewTab({
               <div className="flex items-center gap-2">
                 <BellRing
                   className={`w-4 h-4 shrink-0 ${
-                    upcomingAlerts.length > 0 ? 'text-amber-300' : 'text-emerald-400'
+                    upcomingAlerts.length > 0 ? 'text-amber-700 dark:text-amber-300' : 'text-emerald-600 dark:text-emerald-400'
                   }`}
                   aria-hidden="true"
                 />
-                <h2 className="text-sm font-semibold text-white">
+                <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
                   {isEn ? 'Upcoming Bills (7 Days)' : 'บิลครบกำหนดภายใน 7 วัน'}
                 </h2>
               </div>
               {upcomingAlerts.length > 0 && (
-                <span className="font-mono tabular-nums text-xs text-amber-300">
+                <span className="font-mono tabular-nums text-xs text-amber-700 dark:text-amber-300">
                   {upcomingAlerts.length}
                 </span>
               )}
             </div>
 
             {upcomingAlerts.length === 0 ? (
-              <div className="glass-subpanel rounded-xl px-3.5 py-3 text-xs text-emerald-300/90 flex items-center gap-2">
+              <div className="glass-subpanel rounded-xl px-3.5 py-3 text-xs text-emerald-700 dark:text-emerald-300/90 flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>
                   {isEn
@@ -1266,14 +1555,14 @@ export function OverviewTab({
                 </span>
               </div>
             ) : (
-              <div className="divide-y divide-white/[0.06] border-t border-white/[0.07]">
+              <div className="divide-y divide-slate-900/[0.07] dark:divide-white/[0.06] border-t border-slate-900/[0.08] dark:border-white/[0.07]">
                 {upcomingAlerts.slice(0, 4).map((alert) => {
                   const statusTone =
                     alert.urgency === 'overdue'
-                      ? 'text-rose-400'
+                      ? 'text-rose-600 dark:text-rose-400'
                       : alert.urgency === 'today'
-                      ? 'text-amber-300'
-                      : 'text-white/60';
+                      ? 'text-amber-700 dark:text-amber-300'
+                      : 'text-slate-600 dark:text-white/60';
 
                   const dueLabel =
                     alert.urgency === 'overdue'
@@ -1295,27 +1584,27 @@ export function OverviewTab({
                     >
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5">
-                          <span className="text-xs font-medium text-white truncate">
+                          <span className="text-xs font-medium text-slate-900 dark:text-white truncate">
                             {alert.name}
                           </span>
                           <span className={`text-[11px] font-medium whitespace-nowrap ${statusTone}`}>
                             · {dueLabel}
                           </span>
                         </div>
-                        <p className="text-[11px] text-white/45 tabular-nums truncate">
+                        <p className="text-[11px] text-slate-500 dark:text-white/45 tabular-nums truncate">
                           {alert.subtitle} · {alert.dueDate}
                         </p>
                       </div>
 
                       <div className="flex items-center gap-2 shrink-0">
-                        <span className="font-mono tabular-nums text-xs font-semibold text-white sensitive-value">
+                        <span className="font-mono tabular-nums text-xs font-semibold text-slate-900 dark:text-white sensitive-value">
                           {formatTHB(alert.amount)}
                         </span>
                         {alert.kind === 'debt' ? (
                           <button
                             type="button"
                             onClick={() => onTogglePaid(alert.sourceId)}
-                            className="px-2.5 py-1 text-[11px] font-semibold rounded-lg bg-[#FAF8EC] text-[#141413] hover:bg-white transition-colors whitespace-nowrap cursor-pointer"
+                            className="px-2.5 py-1 text-[11px] font-semibold rounded-lg bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#141413] hover:bg-slate-800 dark:hover:bg-white transition-colors whitespace-nowrap cursor-pointer"
                           >
                             {isEn ? 'Paid' : 'จ่ายแล้ว'}
                           </button>
@@ -1323,7 +1612,7 @@ export function OverviewTab({
                           <button
                             type="button"
                             onClick={onOpenCardManager}
-                            className="px-2.5 py-1 text-[11px] font-medium rounded-lg bg-white/[0.08] hover:bg-white/[0.15] text-[#FAF8EC] border border-white/12 transition-colors whitespace-nowrap cursor-pointer"
+                            className="px-2.5 py-1 text-[11px] font-medium rounded-lg bg-slate-900/[0.06] dark:bg-white/[0.08] hover:bg-slate-900/12 dark:hover:bg-white/[0.15] text-sky-700 dark:text-[#FAF8EC] border border-slate-900/12 dark:border-white/12 transition-colors whitespace-nowrap cursor-pointer"
                           >
                             {isEn ? 'Pay' : 'ชำระบิล'}
                           </button>
@@ -1337,10 +1626,10 @@ export function OverviewTab({
           </div>
 
           {/* Bottom Half: Compact Mini Due-Date Calendar */}
-          <div className="pt-4 border-t border-white/[0.07] space-y-3">
+          <div className="pt-4 border-t border-slate-900/[0.08] dark:border-white/[0.07] space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-medium text-white/70 inline-flex items-center gap-1.5">
-                <CalendarDays className="w-3.5 h-3.5 text-[#FAF8EC]" aria-hidden="true" />
+              <span className="text-xs font-medium text-slate-700 dark:text-white/70 inline-flex items-center gap-1.5">
+                <CalendarDays className="w-3.5 h-3.5 text-sky-700 dark:text-[#FAF8EC]" aria-hidden="true" />
                 <span>
                   {t(lang, 'dueCalendar')} · {formatThaiMonthShort(summary.monthKey, lang)}
                 </span>
@@ -1348,7 +1637,7 @@ export function OverviewTab({
               <button
                 type="button"
                 onClick={onOpenBillCalendar}
-                className="text-[11px] font-medium text-[#FAF8EC] hover:underline underline-offset-4 cursor-pointer whitespace-nowrap"
+                className="text-[11px] font-medium text-sky-700 dark:text-[#FAF8EC] hover:underline underline-offset-4 cursor-pointer whitespace-nowrap"
               >
                 {isEn ? 'Full Calendar' : 'ปฏิทินเต็ม'}
               </button>
@@ -1369,12 +1658,12 @@ export function OverviewTab({
                     onClick={() => setSelectedDueDay(isSelected ? null : day)}
                     className={`h-7 rounded-lg flex items-center justify-center transition-colors ${
                       isSelected
-                        ? 'bg-[#FAF8EC] text-[#141413] font-semibold cursor-pointer'
+                        ? 'bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#141413] font-semibold cursor-pointer'
                         : hasUnpaid
-                        ? 'bg-white/[0.12] text-white hover:bg-white/[0.2] cursor-pointer font-medium'
+                        ? 'bg-sky-500/12 dark:bg-white/[0.12] text-slate-900 dark:text-white hover:bg-slate-900/15 dark:hover:bg-white/[0.2] cursor-pointer font-medium'
                         : hasDue
-                        ? 'bg-emerald-400/15 text-emerald-300 hover:bg-emerald-400/25 cursor-pointer'
-                        : 'text-white/35 cursor-default'
+                        ? 'bg-emerald-400/15 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-400/25 cursor-pointer'
+                        : 'text-slate-400 dark:text-white/35 cursor-default'
                     }`}
                   >
                     {day}
@@ -1385,7 +1674,7 @@ export function OverviewTab({
 
             {selectedDueDay !== null && selectedDayEntries.length > 0 && (
               <div className="glass-subpanel rounded-xl p-3 space-y-1.5 text-xs animate-panel-enter">
-                <div className="flex items-center justify-between text-white/55">
+                <div className="flex items-center justify-between text-slate-500 dark:text-white/55">
                   <span>
                     {isEn
                       ? `Due on day ${selectedDueDay}`
@@ -1394,7 +1683,7 @@ export function OverviewTab({
                   <button
                     type="button"
                     onClick={() => setSelectedDueDay(null)}
-                    className="text-white/45 hover:text-white cursor-pointer"
+                    className="text-slate-500 dark:text-white/45 hover:text-slate-950 dark:hover:text-white cursor-pointer"
                     aria-label={isEn ? 'Close day details' : 'ปิด'}
                   >
                     <X className="w-3.5 h-3.5" />
@@ -1403,7 +1692,7 @@ export function OverviewTab({
                 {selectedDayEntries.map((entry) => (
                   <div
                     key={entry.item.id}
-                    className="flex items-center justify-between gap-2 text-white"
+                    className="flex items-center justify-between gap-2 text-slate-900 dark:text-white"
                   >
                     <span className="truncate">{entry.item.name}</span>
                     <span className="font-mono tabular-nums sensitive-value shrink-0">
@@ -1439,22 +1728,22 @@ export function OverviewTab({
       {previewImage && (
         <ModalPortal onClose={() => setPreviewImage(null)}>
           <div
-            className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4"
+            className="fixed inset-0 z-50 bg-slate-900/45 dark:bg-black/85 backdrop-blur-md flex items-center justify-center p-4"
             onClick={() => setPreviewImage(null)}
           >
             <div
               className="relative max-w-lg w-full glass-window rounded-2xl overflow-hidden animate-panel-enter"
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="px-4 py-3 border-b border-white/10 flex items-center justify-between gap-3">
-                <span className="text-sm font-medium text-white truncate">
+              <div className="px-4 py-3 border-b border-slate-900/10 dark:border-white/10 flex items-center justify-between gap-3">
+                <span className="text-sm font-medium text-slate-900 dark:text-white truncate">
                   {previewImage.title}
                 </span>
                 <button
                   type="button"
                   onClick={() => setPreviewImage(null)}
                   aria-label={isEn ? 'Close' : 'ปิด'}
-                  className="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 text-white inline-flex items-center justify-center cursor-pointer"
+                  className="w-8 h-8 rounded-lg bg-slate-900/[0.07] dark:bg-white/10 hover:bg-slate-900/15 dark:hover:bg-white/20 text-slate-900 dark:text-white inline-flex items-center justify-center cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -1462,7 +1751,7 @@ export function OverviewTab({
               <img
                 src={previewImage.url}
                 alt={previewImage.title}
-                className="w-full max-h-[75vh] object-contain bg-black/50"
+                className="w-full max-h-[75vh] object-contain bg-slate-900/30 dark:bg-black/50"
               />
             </div>
           </div>

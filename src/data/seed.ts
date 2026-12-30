@@ -15,6 +15,7 @@ import {
   ExpensePreset,
   FinanceState,
   GoalItem,
+  IncomeDepositRecord,
   IncomeItem,
   InterestType,
   ReceivableItem,
@@ -217,6 +218,30 @@ export function normalizeFinanceState(
       recurring: entry.recurring !== false,
       startMonth: normalizeMonthKey(entry.startMonth, currentMonth),
       receiveDate: normalizeOptionalDateKey(entry.receiveDate),
+      depositAssetId:
+        typeof entry.depositAssetId === 'string' && entry.depositAssetId.trim()
+          ? entry.depositAssetId.trim()
+          : undefined,
+      receivedMonths: (() => {
+        if (!entry.receivedMonths || typeof entry.receivedMonths !== 'object' || Array.isArray(entry.receivedMonths)) {
+          return undefined;
+        }
+        const cleaned: Record<string, IncomeDepositRecord> = {};
+        for (const [mKey, rawRec] of Object.entries(entry.receivedMonths as Record<string, unknown>)) {
+          const normKey = normalizeMonthKey(mKey, '__INVALID__');
+          if (normKey === '__INVALID__' || !rawRec || typeof rawRec !== 'object') continue;
+          const recObj = rawRec as Record<string, unknown>;
+          const recAssetId = typeof recObj.assetId === 'string' ? recObj.assetId.trim() : '';
+          const recAmount = toNonNegativeCurrency(recObj.amount, 0);
+          if (!recAssetId || recAmount <= 0) continue;
+          cleaned[normKey] = {
+            assetId: recAssetId,
+            amount: recAmount,
+            receivedAt: normalizeDateKey(recObj.receivedAt, today),
+          };
+        }
+        return Object.keys(cleaned).length > 0 ? cleaned : undefined;
+      })(),
       note: typeof entry.note === 'string' && entry.note.trim() ? entry.note.trim() : undefined,
     }));
 
@@ -344,6 +369,33 @@ export function normalizeFinanceState(
       };
     });
   const assetIdSet = new Set(assets.map((a) => a.id));
+  const regularCashAssetIdSet = new Set(
+    assets
+      .filter((a) => !a.isEmergencyFund && (a.category === 'cash' || a.category === 'deposit'))
+      .map((a) => a.id)
+  );
+  // Sanitize income deposit account references so hidden Emergency Vault accounts can never be linked
+  incomes = incomes.map((inc) => {
+    const safeDepositAssetId =
+      inc.depositAssetId && regularCashAssetIdSet.has(inc.depositAssetId)
+        ? inc.depositAssetId
+        : undefined;
+    let safeReceivedMonths = inc.receivedMonths;
+    if (safeReceivedMonths) {
+      const nextRecs: Record<string, IncomeDepositRecord> = {};
+      for (const [mKey, rec] of Object.entries(safeReceivedMonths)) {
+        if (regularCashAssetIdSet.has(rec.assetId)) {
+          nextRecs[mKey] = rec;
+        }
+      }
+      safeReceivedMonths = Object.keys(nextRecs).length > 0 ? nextRecs : undefined;
+    }
+    return {
+      ...inc,
+      depositAssetId: safeDepositAssetId,
+      receivedMonths: safeReceivedMonths,
+    };
+  });
 
   // 4. Debt items (supports legacy backups missing paidMonths/interestType/startMonth)
   const rawItems = Array.isArray(src.items)

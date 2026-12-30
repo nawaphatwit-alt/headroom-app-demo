@@ -46,7 +46,7 @@ export function BackupTab({
         {/* Left: 100% Local-First Status Card (7 cols) */}
         <section className="lg:col-span-7 glass-panel rounded-2xl p-6 sm:p-7 flex flex-col justify-between">
           <div>
-            <div className="inline-flex items-center gap-2 text-xs font-medium text-emerald-300">
+            <div className="inline-flex items-center gap-2 text-xs font-medium text-emerald-700 dark:text-emerald-300">
               <HardDrive className="w-4 h-4" aria-hidden="true" />
               <span>
                 {isEn
@@ -55,66 +55,66 @@ export function BackupTab({
               </span>
             </div>
 
-            <h1 className="mt-3 text-2xl font-semibold text-white">
+            <h1 className="mt-3 text-2xl font-semibold text-slate-900 dark:text-white">
               {isEn
                 ? 'Your data stays privately on this device'
                 : 'ข้อมูลการเงินของคุณถูกเก็บไว้ในเครื่องนี้เท่านั้น'}
             </h1>
-            <p className="mt-2.5 text-sm text-white/65 leading-relaxed max-w-xl">
+            <p className="mt-2.5 text-sm text-slate-600 dark:text-white/65 leading-relaxed max-w-xl">
               {isEn
                 ? 'Every edit is saved automatically in your browser with no external API connections or cloud account prompts. Download a JSON snapshot anytime to move across devices.'
                 : 'ทุกการบันทึกถูกจัดเก็บอัตโนมัติในเบราว์เซอร์ของคุณโดยไม่มีการเชื่อมต่อ API หรือขอเข้าสู่ระบบภายนอก และสามารถดาวน์โหลดไฟล์สำรอง JSON เพื่อเก็บไว้หรือย้ายเครื่องได้ทุกเมื่อ'}
             </p>
 
-            <div className="mt-6 pt-5 border-t border-white/10 grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-4 text-xs">
+            <div className="mt-6 pt-5 border-t border-slate-900/10 dark:border-white/10 grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-4 text-xs">
               <div>
-                <div className="text-white/50">{isEn ? 'Debts' : 'หนี้สิน'}</div>
-                <div className="mt-1 font-mono tabular-nums text-base font-semibold text-white">
+                <div className="text-slate-500 dark:text-white/50">{isEn ? 'Debts' : 'หนี้สิน'}</div>
+                <div className="mt-1 font-mono tabular-nums text-base font-semibold text-slate-900 dark:text-white">
                   {state.items.length}
                 </div>
               </div>
               <div>
-                <div className="text-white/50">{isEn ? 'Cards' : 'บัตรเครดิต'}</div>
-                <div className="mt-1 font-mono tabular-nums text-base font-semibold text-white">
+                <div className="text-slate-500 dark:text-white/50">{isEn ? 'Cards' : 'บัตรเครดิต'}</div>
+                <div className="mt-1 font-mono tabular-nums text-base font-semibold text-slate-900 dark:text-white">
                   {state.creditCards.length}
                 </div>
               </div>
               <div>
-                <div className="text-white/50">{isEn ? 'Expenses' : 'รายจ่ายวัน'}</div>
-                <div className="mt-1 font-mono tabular-nums text-base font-semibold text-white">
+                <div className="text-slate-500 dark:text-white/50">{isEn ? 'Expenses' : 'รายจ่ายวัน'}</div>
+                <div className="mt-1 font-mono tabular-nums text-base font-semibold text-slate-900 dark:text-white">
                   {state.expenses.length}
                 </div>
               </div>
               <div>
-                <div className="text-white/50">{isEn ? 'Assets' : 'สินทรัพย์'}</div>
-                <div className="mt-1 font-mono tabular-nums text-base font-semibold text-white">
+                <div className="text-slate-500 dark:text-white/50">{isEn ? 'Assets' : 'สินทรัพย์'}</div>
+                <div className="mt-1 font-mono tabular-nums text-base font-semibold text-slate-900 dark:text-white">
                   {state.assets.length}
                 </div>
               </div>
               <div>
-                <div className="text-white/50">{isEn ? 'Goals' : 'เป้าหมาย'}</div>
-                <div className="mt-1 font-mono tabular-nums text-base font-semibold text-white">
+                <div className="text-slate-500 dark:text-white/50">{isEn ? 'Goals' : 'เป้าหมาย'}</div>
+                <div className="mt-1 font-mono tabular-nums text-base font-semibold text-slate-900 dark:text-white">
                   {state.goals.length}
                 </div>
               </div>
               <div>
-                <div className="text-white/50">{isEn ? 'Incomes' : 'แหล่งรายได้'}</div>
-                <div className="mt-1 font-mono tabular-nums text-base font-semibold text-white">
+                <div className="text-slate-500 dark:text-white/50">{isEn ? 'Incomes' : 'แหล่งรายได้'}</div>
+                <div className="mt-1 font-mono tabular-nums text-base font-semibold text-slate-900 dark:text-white">
                   {state.incomes.length}
                 </div>
               </div>
               <div>
-                <div className="text-white/50">{isEn ? 'Lent Money' : 'เงินให้ยืม'}</div>
-                <div className="mt-1 font-mono tabular-nums text-base font-semibold text-white">
+                <div className="text-slate-500 dark:text-white/50">{isEn ? 'Lent Money' : 'เงินให้ยืม'}</div>
+                <div className="mt-1 font-mono tabular-nums text-base font-semibold text-slate-900 dark:text-white">
                   {receivablesCount}
                 </div>
               </div>
             </div>
           </div>
 
-          <div className="mt-7 pt-5 border-t border-white/10 grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs text-white/60">
+          <div className="mt-7 pt-5 border-t border-slate-900/10 dark:border-white/10 grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs text-slate-600 dark:text-white/60">
             <div className="flex items-start gap-2.5">
-              <ShieldCheck className="w-4 h-4 text-[#FAF8EC] shrink-0 mt-0.5" aria-hidden="true" />
+              <ShieldCheck className="w-4 h-4 text-sky-700 dark:text-[#FAF8EC] shrink-0 mt-0.5" aria-hidden="true" />
               <span>
                 {isEn
                   ? 'No API keys, tracking, or external servers — works even offline.'
@@ -122,7 +122,7 @@ export function BackupTab({
               </span>
             </div>
             <div className="flex items-start gap-2.5">
-              <HardDrive className="w-4 h-4 text-[#FAF8EC] shrink-0 mt-0.5" aria-hidden="true" />
+              <HardDrive className="w-4 h-4 text-sky-700 dark:text-[#FAF8EC] shrink-0 mt-0.5" aria-hidden="true" />
               <span>
                 {isEn
                   ? 'Slip photos and cover PIN security remain strictly inside this browser.'
@@ -190,7 +190,7 @@ export function BackupTab({
                         onResetWorkspace();
                         setConfirmResetOpen(false);
                       }}
-                      className="px-4 py-1.5 text-xs font-medium bg-rose-700 text-white hover:bg-rose-800 rounded-full cursor-pointer whitespace-nowrap"
+                      className="px-4 py-1.5 text-xs font-medium bg-rose-700 text-slate-900 dark:text-white hover:bg-rose-800 rounded-full cursor-pointer whitespace-nowrap"
                     >
                       {isEn ? 'Confirm Clear' : 'ยืนยันล้างข้อมูล'}
                     </button>

@@ -10,8 +10,10 @@ import {
   KeyRound,
   Lock,
   LockOpen,
+  Moon,
   RotateCcw,
   ShieldCheck,
+  Sun,
   Upload,
   UserRound,
 } from 'lucide-react';
@@ -24,6 +26,8 @@ import {
   verifyPin,
 } from '../utils/pinSecurity';
 import {
+  ColorMode,
+  DEFAULT_COLOR_MODE,
   DEFAULT_VISUAL_THEME_ID,
   ResolvedVisualTheme,
   ThemeSaveResult,
@@ -38,6 +42,7 @@ interface SettingsTabProps {
   config: CoverSecurityConfig;
   visualTheme: VisualThemeConfig;
   resolvedTheme: ResolvedVisualTheme;
+  onChangeColorMode: (mode: ColorMode) => void;
   onSelectThemePreset: (presetId: VisualThemePresetId) => void;
   onSetCustomCover: (dataUrl: string | null) => ThemeSaveResult;
   onSetCustomBackdrop: (dataUrl: string | null) => ThemeSaveResult;
@@ -54,6 +59,7 @@ export function SettingsTab({
   config,
   visualTheme,
   resolvedTheme,
+  onChangeColorMode,
   onSelectThemePreset,
   onSetCustomCover,
   onSetCustomBackdrop,
@@ -318,32 +324,34 @@ export function SettingsTab({
   const hasCustomOverrides =
     resolvedTheme.isCustomCover || resolvedTheme.isCustomBackdrop;
   const canResetTheme =
-    visualTheme.presetId !== DEFAULT_VISUAL_THEME_ID || hasCustomOverrides;
+    visualTheme.colorMode !== DEFAULT_COLOR_MODE ||
+    visualTheme.presetId !== DEFAULT_VISUAL_THEME_ID ||
+    hasCustomOverrides;
 
   return (
     <div className="space-y-6 animate-panel-enter">
       {/* Row 1: Settings Hero Header & Quick Lock Action */}
       <SpotlightPanel className="rounded-[28px] p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="space-y-1">
-          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-white/55">
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-500 dark:text-white/55">
             <span>{isEn ? 'Cover, Theme & Device Security' : 'หน้าปก ธีมภาพ และความปลอดภัยในเครื่อง'}</span>
             <span aria-hidden="true">·</span>
             <span
               className={
                 !config.pinEnabled
-                  ? 'text-white/65'
+                  ? 'text-slate-600 dark:text-white/65'
                   : config.isDefaultPin
-                  ? 'text-amber-300'
-                  : 'text-emerald-300'
+                  ? 'text-amber-700 dark:text-amber-300'
+                  : 'text-emerald-700 dark:text-emerald-300'
               }
             >
               {statusText}
             </span>
           </div>
-          <h1 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-white">
+          <h1 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-slate-900 dark:text-white">
             {isEn ? 'Theme, Cover & PIN Settings' : 'ตั้งค่าธีมภาพ หน้าปก และรหัสผ่าน'}
           </h1>
-          <p className="text-xs sm:text-sm text-white/60 max-w-2xl">
+          <p className="text-xs sm:text-sm text-slate-600 dark:text-white/60 max-w-2xl">
             {isEn
               ? 'Switch between curated nocturnal themes, upload your own cover and workspace backdrop photos, and manage your 4-digit offline PIN lock.'
               : 'สลับชุดธีมภาพโทนมืด อัปโหลดรูปหน้าปกและพื้นหลังส่วนตัวจากเครื่อง ปรับชื่อทักทาย และจัดการรหัสผ่าน 4 หลักแบบออฟไลน์ในเครื่อง'}
@@ -353,7 +361,7 @@ export function SettingsTab({
         <button
           type="button"
           onClick={onLockNow}
-          className="inline-flex items-center justify-center gap-2 px-5 py-2.5 text-xs sm:text-sm font-medium bg-[#FAF8EC] text-[#181816] hover:bg-white rounded-full transition-colors cursor-pointer whitespace-nowrap shrink-0 active:scale-[0.98]"
+          className="inline-flex items-center justify-center gap-2 px-5 py-2.5 text-xs sm:text-sm font-medium bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#181816] hover:bg-slate-800 dark:hover:bg-white rounded-full transition-colors cursor-pointer whitespace-nowrap shrink-0 active:scale-[0.98]"
         >
           <Lock className="w-4 h-4" aria-hidden="true" />
           <span>{isEn ? 'Lock & View Cover' : 'ล็อกและดูหน้าปกทันที'}</span>
@@ -364,21 +372,21 @@ export function SettingsTab({
       <section className="glass-panel rounded-[28px] p-5 sm:p-6 space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-start gap-2.5">
-            <div className="w-9 h-9 rounded-full bg-white/[0.08] text-[#FAF8EC] flex items-center justify-center shrink-0 mt-0.5">
+            <div className="w-9 h-9 rounded-full bg-slate-900/[0.06] dark:bg-white/[0.08] text-sky-700 dark:text-[#FAF8EC] flex items-center justify-center shrink-0 mt-0.5">
               <ImageIcon className="w-4 h-4" aria-hidden="true" />
             </div>
             <div className="space-y-0.5">
-              <h2 className="text-base font-semibold text-white">
+              <h2 className="text-base font-semibold text-slate-900 dark:text-white">
                 {isEn ? 'Cover & Backdrop Theme' : 'ธีมภาพหน้าปกและพื้นหลังในแอป'}
               </h2>
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-white/55">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500 dark:text-white/55">
                 <span>
                   {isEn ? resolvedTheme.preset.nameEn : resolvedTheme.preset.nameTh}
                 </span>
                 {hasCustomOverrides && (
                   <>
                     <span aria-hidden="true">·</span>
-                    <span className="text-[#FAF8EC]">
+                    <span className="text-sky-700 dark:text-[#FAF8EC]">
                       {resolvedTheme.isCustomCover && resolvedTheme.isCustomBackdrop
                         ? isEn
                           ? 'Custom cover & backdrop active'
@@ -404,11 +412,11 @@ export function SettingsTab({
                 onResetVisualTheme();
                 showThemeFeedback(
                   isEn
-                    ? 'Restored default Executive Lounge theme.'
-                    : 'คืนค่ากลับเป็นธีมเริ่มต้น (ห้องวางแผนการเงินยามค่ำคืน) แล้ว'
+                    ? 'Restored default Dark Midnight Desk theme.'
+                    : 'คืนค่ากลับเป็นธีมเริ่มต้น (โหมดมืด · โต๊ะทำงานยามดึก) แล้ว'
                 );
               }}
-              className="inline-flex items-center gap-1.5 text-xs text-white/60 hover:text-[#FAF8EC] transition-colors cursor-pointer whitespace-nowrap self-start sm:self-center"
+              className="inline-flex items-center gap-1.5 text-xs text-slate-600 dark:text-white/60 hover:text-sky-700 dark:hover:text-[#FAF8EC] transition-colors cursor-pointer whitespace-nowrap self-start sm:self-center"
             >
               <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
               <span>{isEn ? 'Reset to Default Theme' : 'คืนค่าธีมเริ่มต้น'}</span>
@@ -416,8 +424,101 @@ export function SettingsTab({
           )}
         </div>
 
+        {/* Light Crystal Liquid Glass / Dark Obsidian Mode Cards */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <button
+            type="button"
+            onClick={() => {
+              onChangeColorMode('dark');
+              showThemeFeedback(
+                isEn
+                  ? 'Switched to Dark Obsidian Liquid Glass mode.'
+                  : 'เปลี่ยนเป็นโหมดมืด Liquid Glass แล้ว'
+              );
+            }}
+            aria-pressed={visualTheme.colorMode === 'dark'}
+            className={`text-left rounded-2xl p-4 border transition-all cursor-pointer flex items-center justify-between gap-3 ${
+              visualTheme.colorMode === 'dark'
+                ? 'border-sky-600/60 dark:border-[#FAF8EC]/75 bg-slate-900 text-white dark:bg-white/[0.08] shadow-sm'
+                : 'border-slate-900/10 dark:border-white/12 bg-white/55 hover:bg-white/80 dark:bg-white/[0.03] dark:hover:bg-white/[0.06] text-slate-900 dark:text-white'
+            }`}
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <span className="w-10 h-10 rounded-xl bg-[#0F1116] text-[#FAF8EC] border border-white/15 inline-flex items-center justify-center shrink-0">
+                <Moon className="w-4 h-4" aria-hidden="true" />
+              </span>
+              <div className="min-w-0">
+                <div className="text-sm font-semibold truncate">
+                  {isEn ? 'Dark Obsidian Glass' : 'โหมดมืด Liquid Glass (ค่าเริ่มต้น)'}
+                </div>
+                <p
+                  className={`text-xs truncate mt-0.5 ${
+                    visualTheme.colorMode === 'dark'
+                      ? 'text-white/70'
+                      : 'text-slate-500 dark:text-white/55'
+                  }`}
+                >
+                  {isEn
+                    ? 'Smoked glass over midnight desk backdrop'
+                    : 'กระจกรมควันบนภาพพื้นหลังโต๊ะทำงานยามดึก'}
+                </p>
+              </div>
+            </div>
+            {visualTheme.colorMode === 'dark' && (
+              <span className="w-6 h-6 rounded-full bg-[#FAF8EC] text-[#141413] inline-flex items-center justify-center shrink-0">
+                <Check className="w-3.5 h-3.5 stroke-[2.5]" aria-hidden="true" />
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              onChangeColorMode('light');
+              showThemeFeedback(
+                isEn
+                  ? 'Switched to Light Crystal Liquid Glass mode.'
+                  : 'เปลี่ยนเป็นโหมดสว่าง Crystal Liquid Glass แล้ว'
+              );
+            }}
+            aria-pressed={visualTheme.colorMode === 'light'}
+            className={`text-left rounded-2xl p-4 border transition-all cursor-pointer flex items-center justify-between gap-3 ${
+              visualTheme.colorMode === 'light'
+                ? 'border-sky-500/65 bg-gradient-to-br from-white/95 to-sky-100/85 text-slate-900 shadow-sm'
+                : 'border-slate-900/10 dark:border-white/12 bg-white/55 hover:bg-white/80 dark:bg-white/[0.03] dark:hover:bg-white/[0.06] text-slate-900 dark:text-white'
+            }`}
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <span className="w-10 h-10 rounded-xl bg-gradient-to-br from-white to-sky-200 text-sky-700 border border-sky-300/70 inline-flex items-center justify-center shrink-0 shadow-xs">
+                <Sun className="w-4 h-4" aria-hidden="true" />
+              </span>
+              <div className="min-w-0">
+                <div className="text-sm font-semibold truncate">
+                  {isEn ? 'Light Crystal Liquid Glass' : 'โหมดสว่าง Crystal Liquid Glass'}
+                </div>
+                <p
+                  className={`text-xs truncate mt-0.5 ${
+                    visualTheme.colorMode === 'light'
+                      ? 'text-slate-600'
+                      : 'text-slate-500 dark:text-white/55'
+                  }`}
+                >
+                  {isEn
+                    ? 'Frosted crystal white & sky-blue refraction'
+                    : 'กระจกใสขาวคริสตัล-ฟ้าอ่อน โปร่งตาทั้งหน้าปกและแอป'}
+                </p>
+              </div>
+            </div>
+            {visualTheme.colorMode === 'light' && (
+              <span className="w-6 h-6 rounded-full bg-sky-600 text-white inline-flex items-center justify-center shrink-0">
+                <Check className="w-3.5 h-3.5 stroke-[2.5]" aria-hidden="true" />
+              </span>
+            )}
+          </button>
+        </div>
+
         {/* Curated Bundled Theme Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
           {VISUAL_THEME_PRESETS.map((preset) => {
             const isBaseActive = visualTheme.presetId === preset.id;
             const isExactPresetActive = isBaseActive && !hasCustomOverrides;
@@ -432,10 +533,10 @@ export function SettingsTab({
                 aria-pressed={isExactPresetActive}
                 className={`group text-left rounded-2xl overflow-hidden border transition-all duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#FAF8EC] ${
                   isExactPresetActive
-                    ? 'border-[#FAF8EC]/75 bg-white/[0.08] shadow-[0_0_24px_rgba(250,248,236,0.12)]'
+                    ? 'border-sky-500/65 dark:border-[#FAF8EC]/75 bg-slate-900/[0.06] dark:bg-white/[0.08] shadow-[0_0_24px_rgba(250,248,236,0.12)]'
                     : isBaseActive
-                    ? 'border-white/30 bg-white/[0.05] hover:border-white/45'
-                    : 'border-white/12 bg-black/25 hover:border-white/30 hover:bg-white/[0.05]'
+                    ? 'border-slate-900/25 dark:border-white/30 bg-white/60 dark:bg-white/[0.05] hover:border-slate-900/35 dark:hover:border-white/45'
+                    : 'border-slate-900/12 dark:border-white/12 bg-white/65 dark:bg-black/25 hover:border-slate-900/25 dark:hover:border-white/30 hover:bg-white/80 dark:hover:bg-white/[0.05]'
                 }`}
               >
                 {/* Cover + Backdrop Dual Thumbnail */}
@@ -478,16 +579,16 @@ export function SettingsTab({
                 {/* Clean Text Label */}
                 <div className="p-3.5 space-y-0.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-semibold text-white truncate">
+                    <span className="text-sm font-semibold text-slate-900 dark:text-white truncate">
                       {label}
                     </span>
                     {isExactPresetActive && (
-                      <span className="text-[11px] font-medium text-[#FAF8EC] shrink-0">
+                      <span className="text-[11px] font-medium text-sky-700 dark:text-[#FAF8EC] shrink-0">
                         {isEn ? 'Active' : 'ใช้งานอยู่'}
                       </span>
                     )}
                   </div>
-                  <p className="text-xs text-white/55 truncate">{subtitle}</p>
+                  <p className="text-xs text-slate-500 dark:text-white/55 truncate">{subtitle}</p>
                 </div>
               </button>
             );
@@ -495,13 +596,13 @@ export function SettingsTab({
         </div>
 
         {/* Custom Upload Controls (Independent Lock Cover & App Backdrop) */}
-        <div className="pt-5 border-t border-white/10 space-y-4">
+        <div className="pt-5 border-t border-slate-900/10 dark:border-white/10 space-y-4">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <div>
-              <h3 className="text-sm font-semibold text-white">
+              <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
                 {isEn ? 'Upload Your Own Photos' : 'อัปโหลดรูปส่วนตัวจากเครื่อง'}
               </h3>
-              <p className="text-xs text-white/55 mt-0.5">
+              <p className="text-xs text-slate-500 dark:text-white/55 mt-0.5">
                 {isEn
                   ? 'JPG, PNG, or WebP (up to 10MB). Automatically resized & compressed locally for fast offline loading.'
                   : 'รองรับ JPG, PNG หรือ WebP (ไม่เกิน 10MB) ระบบย่อและบีบอัดให้อัตโนมัติในเครื่อง ใช้งานออฟไลน์ได้ทันที'}
@@ -513,7 +614,7 @@ export function SettingsTab({
             {/* Slot 1: Lock Screen Cover Photo */}
             <div className="glass-subpanel rounded-2xl p-4 flex flex-col justify-between gap-4">
               <div className="flex items-start gap-3.5">
-                <div className="relative w-28 sm:w-32 aspect-[16/10] rounded-xl overflow-hidden border border-white/15 bg-[#141311] shrink-0">
+                <div className="relative w-28 sm:w-32 aspect-[16/10] rounded-xl overflow-hidden border border-slate-900/15 dark:border-white/15 bg-white/80 dark:bg-[#141311] shrink-0">
                   {!coverPreviewFailed ? (
                     <img
                       src={resolvedTheme.coverUrl}
@@ -535,10 +636,10 @@ export function SettingsTab({
                 </div>
 
                 <div className="min-w-0 space-y-1">
-                  <div className="text-sm font-semibold text-white">
+                  <div className="text-sm font-semibold text-slate-900 dark:text-white">
                     {isEn ? 'Lock Screen Cover' : 'ภาพหน้าปกล็อกรหัส'}
                   </div>
-                  <p className="text-xs text-white/55 leading-relaxed">
+                  <p className="text-xs text-slate-500 dark:text-white/55 leading-relaxed">
                     {resolvedTheme.isCustomCover
                       ? isEn
                         ? 'Using your custom uploaded photo with automatic dark text contrast scrim.'
@@ -562,7 +663,7 @@ export function SettingsTab({
                   type="button"
                   disabled={uploadingSlot !== null}
                   onClick={() => coverInputRef.current?.click()}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium bg-[#FAF8EC] text-[#181816] hover:bg-white disabled:opacity-50 rounded-full transition-colors cursor-pointer whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#181816] hover:bg-slate-800 dark:hover:bg-white disabled:opacity-50 rounded-full transition-colors cursor-pointer whitespace-nowrap"
                 >
                   <Upload className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>
@@ -588,7 +689,7 @@ export function SettingsTab({
                           : 'กลับไปใช้ภาพหน้าปกของธีมที่เลือกแล้ว'
                       );
                     }}
-                    className="inline-flex items-center gap-1 px-3 py-2 text-xs text-white/65 hover:text-white transition-colors cursor-pointer whitespace-nowrap"
+                    className="inline-flex items-center gap-1 px-3 py-2 text-xs text-slate-600 dark:text-white/65 hover:text-slate-950 dark:hover:text-white transition-colors cursor-pointer whitespace-nowrap"
                   >
                     <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>{isEn ? 'Use Theme Image' : 'ใช้ภาพของธีม'}</span>
@@ -600,7 +701,7 @@ export function SettingsTab({
             {/* Slot 2: App Workspace Backdrop Photo */}
             <div className="glass-subpanel rounded-2xl p-4 flex flex-col justify-between gap-4">
               <div className="flex items-start gap-3.5">
-                <div className="relative w-28 sm:w-32 aspect-[16/10] rounded-xl overflow-hidden border border-white/15 bg-[#141311] shrink-0">
+                <div className="relative w-28 sm:w-32 aspect-[16/10] rounded-xl overflow-hidden border border-slate-900/15 dark:border-white/15 bg-white/80 dark:bg-[#141311] shrink-0">
                   {!backdropPreviewFailed ? (
                     <img
                       src={resolvedTheme.backdropUrl}
@@ -617,16 +718,16 @@ export function SettingsTab({
                   )}
                   {/* Mini smoked-glass window indicator showing how backdrop frames the app */}
                   <div
-                    className="absolute inset-2 rounded-md bg-[#181715]/60 border border-white/20 backdrop-blur-[2px] pointer-events-none"
+                    className="absolute inset-2 rounded-md bg-[#181715]/60 border border-slate-900/15 dark:border-white/20 backdrop-blur-[2px] pointer-events-none"
                     aria-hidden="true"
                   />
                 </div>
 
                 <div className="min-w-0 space-y-1">
-                  <div className="text-sm font-semibold text-white">
+                  <div className="text-sm font-semibold text-slate-900 dark:text-white">
                     {isEn ? 'App Workspace Backdrop' : 'ภาพพื้นหลังในแอป'}
                   </div>
-                  <p className="text-xs text-white/55 leading-relaxed">
+                  <p className="text-xs text-slate-500 dark:text-white/55 leading-relaxed">
                     {resolvedTheme.isCustomBackdrop
                       ? isEn
                         ? 'Using your custom backdrop softly blurred behind the smoked-glass workspace.'
@@ -650,7 +751,7 @@ export function SettingsTab({
                   type="button"
                   disabled={uploadingSlot !== null}
                   onClick={() => backdropInputRef.current?.click()}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium bg-[#FAF8EC] text-[#181816] hover:bg-white disabled:opacity-50 rounded-full transition-colors cursor-pointer whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#181816] hover:bg-slate-800 dark:hover:bg-white disabled:opacity-50 rounded-full transition-colors cursor-pointer whitespace-nowrap"
                 >
                   <Upload className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>
@@ -670,7 +771,7 @@ export function SettingsTab({
                       type="button"
                       disabled={uploadingSlot !== null}
                       onClick={handleMirrorCoverToBackdrop}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-white/80 hover:text-white bg-white/[0.08] hover:bg-white/[0.14] border border-white/12 rounded-full transition-colors cursor-pointer whitespace-nowrap"
+                      className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 dark:text-white/80 hover:text-slate-950 dark:hover:text-white bg-slate-900/[0.06] dark:bg-white/[0.08] hover:bg-slate-900/12 dark:hover:bg-white/[0.14] border border-slate-900/12 dark:border-white/12 rounded-full transition-colors cursor-pointer whitespace-nowrap"
                     >
                       <Copy className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>{isEn ? 'Same as Cover' : 'ใช้รูปเดียวกับหน้าปก'}</span>
@@ -689,7 +790,7 @@ export function SettingsTab({
                           : 'กลับไปใช้ภาพพื้นหลังของธีมที่เลือกแล้ว'
                       );
                     }}
-                    className="inline-flex items-center gap-1 px-3 py-2 text-xs text-white/65 hover:text-white transition-colors cursor-pointer whitespace-nowrap"
+                    className="inline-flex items-center gap-1 px-3 py-2 text-xs text-slate-600 dark:text-white/65 hover:text-slate-950 dark:hover:text-white transition-colors cursor-pointer whitespace-nowrap"
                   >
                     <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>{isEn ? 'Use Theme Image' : 'ใช้ภาพของธีม'}</span>
@@ -700,14 +801,14 @@ export function SettingsTab({
           </div>
 
           {themeError && (
-            <div className="inline-flex items-center gap-2 text-xs font-medium text-rose-200 bg-rose-500/15 border border-rose-300/30 rounded-xl px-3.5 py-2">
+            <div className="inline-flex items-center gap-2 text-xs font-medium text-rose-800 dark:text-rose-200 bg-rose-500/15 border border-rose-500/30 dark:border-rose-300/30 rounded-xl px-3.5 py-2">
               <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>{themeError}</span>
             </div>
           )}
 
           {themeNotice && (
-            <div className="inline-flex items-center gap-2 text-xs font-medium text-emerald-200 bg-emerald-500/15 border border-emerald-400/25 rounded-xl px-3.5 py-2">
+            <div className="inline-flex items-center gap-2 text-xs font-medium text-emerald-800 dark:text-emerald-200 bg-emerald-500/15 border border-emerald-600/25 dark:border-emerald-400/25 rounded-xl px-3.5 py-2">
               <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>{themeNotice}</span>
             </div>
@@ -720,14 +821,14 @@ export function SettingsTab({
         {/* Left: Welcome Name & Live Architectural Cover Preview */}
         <section className="lg:col-span-6 glass-panel rounded-[28px] p-5 sm:p-6 space-y-5">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-full bg-white/[0.08] text-[#FAF8EC] flex items-center justify-center shrink-0">
+            <div className="w-9 h-9 rounded-full bg-slate-900/[0.06] dark:bg-white/[0.08] text-sky-700 dark:text-[#FAF8EC] flex items-center justify-center shrink-0">
               <UserRound className="w-4 h-4" aria-hidden="true" />
             </div>
             <div>
-              <h2 className="text-base font-semibold text-white">
+              <h2 className="text-base font-semibold text-slate-900 dark:text-white">
                 {isEn ? 'Welcome Name on Cover' : 'คำทักทายและชื่อบนหน้าปก'}
               </h2>
-              <p className="text-xs text-white/55">
+              <p className="text-xs text-slate-500 dark:text-white/55">
                 {isEn
                   ? 'Displayed every time you open or lock Headroom.'
                   : 'แสดงคำทักทายพร้อมชื่อของคุณทุกครั้งที่เปิดใช้งาน'}
@@ -735,33 +836,80 @@ export function SettingsTab({
             </div>
           </div>
 
-          {/* Live Mini Cover Preview (synced with selected theme or custom upload) */}
-          <div className="relative rounded-2xl overflow-hidden border border-white/15 h-40 sm:h-44 flex flex-col justify-between p-5 bg-[#141311]">
-            {!coverPreviewFailed ? (
-              <img
-                src={resolvedTheme.coverUrl}
-                alt=""
-                referrerPolicy="no-referrer"
-                onError={() => setCoverPreviewFailed(true)}
-                className="absolute inset-0 w-full h-full object-cover object-center opacity-75 pointer-events-none transition-opacity duration-200"
-              />
+          {/* Live Mini Cover Preview (synced with Light Crystal or Dark photo theme) */}
+          <div
+            className={`relative rounded-2xl overflow-hidden border h-40 sm:h-44 flex flex-col justify-between p-5 ${
+              visualTheme.colorMode === 'light'
+                ? 'liquid-light-cover border-sky-300/50'
+                : 'border-white/15 bg-[#141311]'
+            }`}
+          >
+            {visualTheme.colorMode === 'dark' ? (
+              <>
+                {!coverPreviewFailed ? (
+                  <img
+                    src={resolvedTheme.coverUrl}
+                    alt=""
+                    referrerPolicy="no-referrer"
+                    onError={() => setCoverPreviewFailed(true)}
+                    className="absolute inset-0 w-full h-full object-cover object-center opacity-75 pointer-events-none transition-opacity duration-200"
+                  />
+                ) : (
+                  <div
+                    className="absolute inset-0 bg-gradient-to-br from-[#211E1A] via-[#141311] to-[#0D0C0B] pointer-events-none"
+                    aria-hidden="true"
+                  />
+                )}
+                <div
+                  className="absolute inset-0 bg-gradient-to-r from-[#11100E]/92 via-[#141311]/72 to-[#11100E]/45 pointer-events-none"
+                  aria-hidden="true"
+                />
+              </>
             ) : (
-              <div
-                className="absolute inset-0 bg-gradient-to-br from-[#211E1A] via-[#141311] to-[#0D0C0B] pointer-events-none"
-                aria-hidden="true"
-              />
+              resolvedTheme.isCustomCover &&
+              !coverPreviewFailed && (
+                <>
+                  <img
+                    src={resolvedTheme.coverUrl}
+                    alt=""
+                    referrerPolicy="no-referrer"
+                    onError={() => setCoverPreviewFailed(true)}
+                    className="absolute inset-0 w-full h-full object-cover object-center opacity-30 pointer-events-none"
+                  />
+                  <div
+                    className="absolute inset-0 bg-gradient-to-r from-white/85 via-sky-50/75 to-white/55 pointer-events-none"
+                    aria-hidden="true"
+                  />
+                </>
+              )
             )}
             <div
-              className="absolute inset-0 bg-gradient-to-r from-[#11100E]/92 via-[#141311]/72 to-[#11100E]/45 pointer-events-none"
-              aria-hidden="true"
-            />
-            <div className="relative z-10 flex items-center justify-between text-[11px] text-white/60">
-              <span className="font-display font-semibold text-white">Headroom</span>
+              className={`relative z-10 flex items-center justify-between text-[11px] ${
+                visualTheme.colorMode === 'light' ? 'text-slate-600' : 'text-white/60'
+              }`}
+            >
+              <span
+                className={`font-display font-semibold ${
+                  visualTheme.colorMode === 'light' ? 'text-slate-900' : 'text-white'
+                }`}
+              >
+                Headroom
+              </span>
               <span>{isEn ? 'Live Cover Preview' : 'ตัวอย่างหน้าปก'}</span>
             </div>
             <div className="relative z-10">
-              <div className="text-xs text-white/75">{previewGreeting}</div>
-              <div className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-[#FAF8EC] truncate">
+              <div
+                className={`text-xs ${
+                  visualTheme.colorMode === 'light' ? 'text-slate-600' : 'text-white/75'
+                }`}
+              >
+                {previewGreeting}
+              </div>
+              <div
+                className={`font-display text-2xl sm:text-3xl font-semibold tracking-tight truncate ${
+                  visualTheme.colorMode === 'light' ? 'text-slate-900' : 'text-[#FAF8EC]'
+                }`}
+              >
                 {previewTarget}
               </div>
             </div>
@@ -769,7 +917,7 @@ export function SettingsTab({
 
           <form onSubmit={handleProfileSubmit} className="space-y-4">
             <label className="block">
-              <span className="block text-xs text-white/70 mb-1.5">
+              <span className="block text-xs text-slate-700 dark:text-white/70 mb-1.5">
                 {isEn ? 'Display Name (Welcome Name)' : 'ชื่อต้อนรับ (เช่น คุณณภัทร, คุณเอ)'}
               </span>
               <input
@@ -778,12 +926,12 @@ export function SettingsTab({
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
                 placeholder={isEn ? 'e.g. Alex, Khun Naphat' : 'เช่น คุณณภัทร, พี่เอ'}
-                className="w-full px-4 py-2.5 text-sm text-white placeholder:text-white/35 bg-black/30 border border-white/15 rounded-2xl focus:outline-none focus:border-[#FAF8EC]/60"
+                className="w-full px-4 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-white/35 bg-white/80 dark:bg-black/30 border border-slate-900/15 dark:border-white/15 rounded-2xl focus:outline-none focus:border-sky-500/70 dark:focus:border-[#FAF8EC]/60"
               />
             </label>
 
             <label className="block">
-              <span className="block text-xs text-white/70 mb-1.5">
+              <span className="block text-xs text-slate-700 dark:text-white/70 mb-1.5">
                 {isEn ? 'Custom Greeting Line (Optional)' : 'ข้อความต้อนรับด้านบน (ไม่บังคับ)'}
               </span>
               <input
@@ -792,14 +940,14 @@ export function SettingsTab({
                 value={greetingText}
                 onChange={(e) => setGreetingText(e.target.value)}
                 placeholder={isEn ? 'Welcome back,' : 'ยินดีต้อนรับกลับมา'}
-                className="w-full px-4 py-2.5 text-sm text-white placeholder:text-white/35 bg-black/30 border border-white/15 rounded-2xl focus:outline-none focus:border-[#FAF8EC]/60"
+                className="w-full px-4 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-white/35 bg-white/80 dark:bg-black/30 border border-slate-900/15 dark:border-white/15 rounded-2xl focus:outline-none focus:border-sky-500/70 dark:focus:border-[#FAF8EC]/60"
               />
             </label>
 
             <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
               <button
                 type="submit"
-                className="px-5 py-2.5 text-xs sm:text-sm font-medium bg-[#FAF8EC] text-[#181816] hover:bg-white rounded-full transition-colors cursor-pointer whitespace-nowrap"
+                className="px-5 py-2.5 text-xs sm:text-sm font-medium bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#181816] hover:bg-slate-800 dark:hover:bg-white rounded-full transition-colors cursor-pointer whitespace-nowrap"
               >
                 {isEn ? 'Save Greeting' : 'บันทึกชื่อต้อนรับ'}
               </button>
@@ -816,7 +964,7 @@ export function SettingsTab({
                     );
                     window.setTimeout(() => setProfileNotice(null), 3500);
                   }}
-                  className="text-xs text-white/55 hover:text-white transition-colors cursor-pointer"
+                  className="text-xs text-slate-500 dark:text-white/55 hover:text-slate-950 dark:hover:text-white transition-colors cursor-pointer"
                 >
                   {isEn ? 'Reset to default' : 'ใช้ค่าเริ่มต้น'}
                 </button>
@@ -824,7 +972,7 @@ export function SettingsTab({
             </div>
 
             {profileNotice && (
-              <div className="inline-flex items-center gap-2 text-xs font-medium text-emerald-200 bg-emerald-500/15 border border-emerald-400/25 rounded-xl px-3.5 py-2">
+              <div className="inline-flex items-center gap-2 text-xs font-medium text-emerald-800 dark:text-emerald-200 bg-emerald-500/15 border border-emerald-600/25 dark:border-emerald-400/25 rounded-xl px-3.5 py-2">
                 <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>{profileNotice}</span>
               </div>
@@ -836,14 +984,14 @@ export function SettingsTab({
         <section className="lg:col-span-6 glass-panel rounded-[28px] p-5 sm:p-6 space-y-5">
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-full bg-white/[0.08] text-[#FAF8EC] flex items-center justify-center shrink-0">
+              <div className="w-9 h-9 rounded-full bg-slate-900/[0.06] dark:bg-white/[0.08] text-sky-700 dark:text-[#FAF8EC] flex items-center justify-center shrink-0">
                 <KeyRound className="w-4 h-4" aria-hidden="true" />
               </div>
               <div>
-                <h2 className="text-base font-semibold text-white">
+                <h2 className="text-base font-semibold text-slate-900 dark:text-white">
                   {isEn ? '4-Digit PIN Lock' : 'จัดการรหัส PIN 4 หลัก'}
                 </h2>
-                <p className="text-xs text-white/55">
+                <p className="text-xs text-slate-500 dark:text-white/55">
                   {isEn
                     ? 'Hashed locally with SHA-256 · Stored only on this device'
                     : 'เข้ารหัสในเครื่องด้วย SHA-256 · เก็บเฉพาะในเครื่องนี้'}
@@ -860,7 +1008,7 @@ export function SettingsTab({
                   setDisableError(null);
                   setDisableVerifyPin('');
                 }}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-white/75 hover:text-white bg-white/[0.08] hover:bg-white/[0.14] border border-white/12 rounded-full transition-colors cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-slate-700 dark:text-white/75 hover:text-slate-950 dark:hover:text-white bg-slate-900/[0.06] dark:bg-white/[0.08] hover:bg-slate-900/12 dark:hover:bg-white/[0.14] border border-slate-900/12 dark:border-white/12 rounded-full transition-colors cursor-pointer whitespace-nowrap"
               >
                 <LockOpen className="w-3.5 h-3.5" aria-hidden="true" />
                 {isEn ? 'Turn Off' : 'ปิดล็อกรหัส'}
@@ -875,7 +1023,7 @@ export function SettingsTab({
                   );
                   window.setTimeout(() => setPinNotice(null), 3500);
                 }}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium bg-[#FAF8EC] text-[#181816] hover:bg-white rounded-full transition-colors cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#181816] hover:bg-slate-800 dark:hover:bg-white rounded-full transition-colors cursor-pointer whitespace-nowrap"
               >
                 <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
                 {isEn ? 'Enable Lock' : 'เปิดล็อกรหัส'}
@@ -889,7 +1037,7 @@ export function SettingsTab({
               onSubmit={handleConfirmDisablePin}
               className="glass-subpanel rounded-2xl p-4 space-y-3 animate-panel-enter"
             >
-              <div className="text-xs text-white/80 font-medium">
+              <div className="text-xs text-slate-700 dark:text-white/80 font-medium">
                 {isEn
                   ? 'Enter your current 4-digit PIN to turn off lock'
                   : 'กรอกรหัส PIN ปัจจุบัน 4 หลักเพื่อยืนยันการปิดล็อก'}
@@ -905,24 +1053,24 @@ export function SettingsTab({
                     if (disableError) setDisableError(null);
                   }}
                   placeholder={config.isDefaultPin ? DEFAULT_PIN : '••••'}
-                  className="w-32 px-3.5 py-2 text-center text-sm font-mono tracking-[0.35em] text-white bg-black/35 border border-white/15 rounded-xl focus:outline-none focus:border-[#FAF8EC]/60"
+                  className="w-32 px-3.5 py-2 text-center text-sm font-mono tracking-[0.35em] text-slate-900 dark:text-white bg-white/80 dark:bg-black/35 border border-slate-900/15 dark:border-white/15 rounded-xl focus:outline-none focus:border-sky-500/70 dark:focus:border-[#FAF8EC]/60"
                 />
                 <button
                   type="submit"
-                  className="px-4 py-2 text-xs font-medium bg-rose-400/20 hover:bg-rose-400/30 text-rose-200 border border-rose-300/30 rounded-full cursor-pointer whitespace-nowrap"
+                  className="px-4 py-2 text-xs font-medium bg-rose-400/20 hover:bg-rose-400/30 text-rose-800 dark:text-rose-200 border border-rose-500/30 dark:border-rose-300/30 rounded-full cursor-pointer whitespace-nowrap"
                 >
                   {isEn ? 'Confirm Turn Off' : 'ยืนยันปิดล็อก'}
                 </button>
                 <button
                   type="button"
                   onClick={() => setDisableStepOpen(false)}
-                  className="px-3 py-2 text-xs text-white/60 hover:text-white cursor-pointer"
+                  className="px-3 py-2 text-xs text-slate-600 dark:text-white/60 hover:text-slate-950 dark:hover:text-white cursor-pointer"
                 >
                   {isEn ? 'Cancel' : 'ยกเลิก'}
                 </button>
               </div>
               {disableError && (
-                <p className="text-xs text-rose-300 font-medium">{disableError}</p>
+                <p className="text-xs text-rose-700 dark:text-rose-300 font-medium">{disableError}</p>
               )}
             </form>
           )}
@@ -930,13 +1078,13 @@ export function SettingsTab({
           {/* Change 4-Digit PIN Form */}
           <form onSubmit={handlePinSubmit} className="space-y-4">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-medium text-white/80">
+              <span className="text-xs font-medium text-slate-700 dark:text-white/80">
                 {isEn ? 'Change 4-Digit PIN' : 'เปลี่ยนรหัส PIN 4 หลัก'}
               </span>
               <button
                 type="button"
                 onClick={() => setShowPinDigits((v) => !v)}
-                className="inline-flex items-center gap-1 text-xs text-white/55 hover:text-white transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1 text-xs text-slate-500 dark:text-white/55 hover:text-slate-950 dark:hover:text-white transition-colors cursor-pointer"
               >
                 {showPinDigits ? (
                   <EyeOff className="w-3.5 h-3.5" aria-hidden="true" />
@@ -949,10 +1097,10 @@ export function SettingsTab({
 
             {config.pinEnabled && (
               <label className="block">
-                <span className="block text-xs text-white/65 mb-1.5">
+                <span className="block text-xs text-slate-600 dark:text-white/65 mb-1.5">
                   {isEn ? 'Current PIN' : 'รหัส PIN ปัจจุบัน'}
                   {config.isDefaultPin && (
-                    <span className="text-amber-300/90 ml-1.5">
+                    <span className="text-amber-700 dark:text-amber-300/90 ml-1.5">
                       ({isEn ? `Default: ${DEFAULT_PIN}` : `ค่าเริ่มต้นคือ ${DEFAULT_PIN}`})
                     </span>
                   )}
@@ -968,14 +1116,14 @@ export function SettingsTab({
                     if (pinError) setPinError(null);
                   }}
                   placeholder={config.isDefaultPin ? DEFAULT_PIN : '••••'}
-                  className="w-full px-4 py-2.5 text-sm font-mono tabular-nums tracking-[0.35em] text-white placeholder:text-white/35 bg-black/30 border border-white/15 rounded-2xl focus:outline-none focus:border-[#FAF8EC]/60"
+                  className="w-full px-4 py-2.5 text-sm font-mono tabular-nums tracking-[0.35em] text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-white/35 bg-white/80 dark:bg-black/30 border border-slate-900/15 dark:border-white/15 rounded-2xl focus:outline-none focus:border-sky-500/70 dark:focus:border-[#FAF8EC]/60"
                 />
               </label>
             )}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <label className="block">
-                <span className="block text-xs text-white/65 mb-1.5">
+                <span className="block text-xs text-slate-600 dark:text-white/65 mb-1.5">
                   {isEn ? 'New 4-Digit PIN' : 'รหัส PIN ใหม่ (4 หลัก)'}
                 </span>
                 <input
@@ -989,12 +1137,12 @@ export function SettingsTab({
                     if (pinError) setPinError(null);
                   }}
                   placeholder="••••"
-                  className="w-full px-4 py-2.5 text-sm font-mono tabular-nums tracking-[0.35em] text-white placeholder:text-white/35 bg-black/30 border border-white/15 rounded-2xl focus:outline-none focus:border-[#FAF8EC]/60"
+                  className="w-full px-4 py-2.5 text-sm font-mono tabular-nums tracking-[0.35em] text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-white/35 bg-white/80 dark:bg-black/30 border border-slate-900/15 dark:border-white/15 rounded-2xl focus:outline-none focus:border-sky-500/70 dark:focus:border-[#FAF8EC]/60"
                 />
               </label>
 
               <label className="block">
-                <span className="block text-xs text-white/65 mb-1.5">
+                <span className="block text-xs text-slate-600 dark:text-white/65 mb-1.5">
                   {isEn ? 'Confirm New PIN' : 'ยืนยันรหัส PIN ใหม่'}
                 </span>
                 <input
@@ -1008,20 +1156,20 @@ export function SettingsTab({
                     if (pinError) setPinError(null);
                   }}
                   placeholder="••••"
-                  className="w-full px-4 py-2.5 text-sm font-mono tabular-nums tracking-[0.35em] text-white placeholder:text-white/35 bg-black/30 border border-white/15 rounded-2xl focus:outline-none focus:border-[#FAF8EC]/60"
+                  className="w-full px-4 py-2.5 text-sm font-mono tabular-nums tracking-[0.35em] text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-white/35 bg-white/80 dark:bg-black/30 border border-slate-900/15 dark:border-white/15 rounded-2xl focus:outline-none focus:border-sky-500/70 dark:focus:border-[#FAF8EC]/60"
                 />
               </label>
             </div>
 
             {pinError && (
-              <div className="inline-flex items-center gap-2 text-xs font-medium text-rose-200 bg-rose-500/15 border border-rose-300/30 rounded-xl px-3.5 py-2">
+              <div className="inline-flex items-center gap-2 text-xs font-medium text-rose-800 dark:text-rose-200 bg-rose-500/15 border border-rose-500/30 dark:border-rose-300/30 rounded-xl px-3.5 py-2">
                 <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>{pinError}</span>
               </div>
             )}
 
             {pinNotice && (
-              <div className="inline-flex items-center gap-2 text-xs font-medium text-emerald-200 bg-emerald-500/15 border border-emerald-400/25 rounded-xl px-3.5 py-2">
+              <div className="inline-flex items-center gap-2 text-xs font-medium text-emerald-800 dark:text-emerald-200 bg-emerald-500/15 border border-emerald-600/25 dark:border-emerald-400/25 rounded-xl px-3.5 py-2">
                 <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>{pinNotice}</span>
               </div>
@@ -1030,7 +1178,7 @@ export function SettingsTab({
             <div className="pt-1 flex flex-wrap items-center justify-between gap-3">
               <button
                 type="submit"
-                className="px-5 py-2.5 text-xs sm:text-sm font-medium bg-[#FAF8EC] text-[#181816] hover:bg-white rounded-full transition-colors cursor-pointer whitespace-nowrap"
+                className="px-5 py-2.5 text-xs sm:text-sm font-medium bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#181816] hover:bg-slate-800 dark:hover:bg-white rounded-full transition-colors cursor-pointer whitespace-nowrap"
               >
                 {isEn ? 'Save New PIN' : 'บันทึกรหัส PIN ใหม่'}
               </button>
@@ -1039,7 +1187,7 @@ export function SettingsTab({
                 <button
                   type="button"
                   onClick={() => setResetConfirmOpen(true)}
-                  className="inline-flex items-center gap-1.5 text-xs text-white/55 hover:text-[#FAF8EC] transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 text-xs text-slate-500 dark:text-white/55 hover:text-sky-700 dark:hover:text-[#FAF8EC] transition-colors cursor-pointer"
                 >
                   <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
                   {isEn ? `Reset to ${DEFAULT_PIN}` : `รีเซ็ตกลับเป็น ${DEFAULT_PIN}`}
@@ -1051,7 +1199,7 @@ export function SettingsTab({
           {/* Inline Reset to 0000 Confirmation */}
           {resetConfirmOpen && (
             <div className="glass-subpanel rounded-2xl p-4 space-y-2.5 text-xs animate-panel-enter">
-              <p className="text-white/75 leading-relaxed">
+              <p className="text-slate-700 dark:text-white/75 leading-relaxed">
                 {isEn
                   ? `Reset your PIN lock back to ${DEFAULT_PIN}? None of your financial records will be affected.`
                   : `ยืนยันรีเซ็ตรหัส PIN กลับเป็นค่าเริ่มต้น ${DEFAULT_PIN}? ข้อมูลการเงินของคุณจะยังคงอยู่ครบถ้วน`}
@@ -1060,14 +1208,14 @@ export function SettingsTab({
                 <button
                   type="button"
                   onClick={() => setResetConfirmOpen(false)}
-                  className="px-3 py-1.5 text-white/65 hover:text-white cursor-pointer"
+                  className="px-3 py-1.5 text-slate-600 dark:text-white/65 hover:text-slate-950 dark:hover:text-white cursor-pointer"
                 >
                   {isEn ? 'Cancel' : 'ยกเลิก'}
                 </button>
                 <button
                   type="button"
                   onClick={handleConfirmResetDefault}
-                  className="px-3.5 py-1.5 font-medium bg-[#FAF8EC] text-[#181816] hover:bg-white rounded-full cursor-pointer whitespace-nowrap"
+                  className="px-3.5 py-1.5 font-medium bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#181816] hover:bg-slate-800 dark:hover:bg-white rounded-full cursor-pointer whitespace-nowrap"
                 >
                   {isEn ? `Confirm Reset (${DEFAULT_PIN})` : `ยืนยันรีเซ็ต (${DEFAULT_PIN})`}
                 </button>

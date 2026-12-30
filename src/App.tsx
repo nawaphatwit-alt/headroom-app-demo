@@ -11,12 +11,14 @@ import {
   Landmark,
   LayoutGrid,
   Lock,
+  Moon,
   Plus,
   Printer,
   ReceiptText,
   RotateCcw,
   Settings,
   SlidersHorizontal,
+  Sun,
   Target,
   Wallet,
   X,
@@ -69,6 +71,8 @@ import {
 import {
   addMonths,
   buildMonthSummary,
+  buildReceivablesSummary,
+  buildWealthAnalytics,
   formatTHB,
   formatThaiMonthFull,
   getCurrentMonthKey,
@@ -87,6 +91,9 @@ import {
 } from './utils/pinSecurity';
 
 import {
+  APP_LOGO_URL,
+  applyColorModeToDocument,
+  ColorMode,
   createDefaultVisualThemeConfig,
   loadVisualThemeConfig,
   resolveVisualTheme,
@@ -207,6 +214,11 @@ export default function App() {
     [visualTheme]
   );
 
+  // Sync Light / Dark Liquid Glass mode to <html> & browser theme-color
+  useEffect(() => {
+    applyColorModeToDocument(visualTheme.colorMode);
+  }, [visualTheme.colorMode]);
+
   const cardPayments = state.cardPayments ?? [];
 
   const activeSummary = useMemo(
@@ -237,6 +249,16 @@ export default function App() {
       headroomMode,
       cardPayments,
     ]
+  );
+
+  const overviewWealth = useMemo(
+    () => buildWealthAnalytics(state, activeSummary, lang),
+    [state, activeSummary, lang]
+  );
+
+  const overviewReceivablesSummary = useMemo(
+    () => buildReceivablesSummary(state.receivables ?? [], activeMonth),
+    [state.receivables, activeMonth]
   );
 
   const timelineSummaries = useMemo(
@@ -313,10 +335,16 @@ export default function App() {
 
   const handleSaveIncome = (saved: IncomeItem) => {
     mutateState((prev) => {
-      const exists = prev.incomes.some((i) => i.id === saved.id);
-      const nextIncomes = exists
-        ? prev.incomes.map((i) => (i.id === saved.id ? saved : i))
-        : [saved, ...prev.incomes];
+      const existing = prev.incomes.find((i) => i.id === saved.id);
+      const merged: IncomeItem = existing
+        ? {
+            ...saved,
+            receivedMonths: saved.receivedMonths ?? existing.receivedMonths,
+          }
+        : saved;
+      const nextIncomes = existing
+        ? prev.incomes.map((i) => (i.id === saved.id ? merged : i))
+        : [merged, ...prev.incomes];
       const primaryRecurring = nextIncomes.find(
         (i) => i.recurring && !i.id.startsWith('inc-yield-')
       );
@@ -327,6 +355,129 @@ export default function App() {
         isSampleData: false,
       };
     });
+  };
+
+  const handleToggleIncomeDeposit = (
+    incomeId: string,
+    monthKey: string,
+    overrideAssetId?: string
+  ) => {
+    const today = getTodayDateKey();
+    const income = state.incomes.find((i) => i.id === incomeId);
+    if (!income || income.amount <= 0) return;
+
+    const existingRecord = income.receivedMonths?.[monthKey];
+    const regularCashAssets = state.assets.filter(
+      (a) => !a.isEmergencyFund && (a.category === 'cash' || a.category === 'deposit')
+    );
+
+    if (existingRecord) {
+      // Exact reversible undo using the recorded assetId and amount
+      const targetAsset = state.assets.find(
+        (a) => a.id === existingRecord.assetId && !a.isEmergencyFund
+      );
+      mutateState((prev) => {
+        const nextAssets = targetAsset
+          ? prev.assets.map((a) =>
+              a.id === targetAsset.id
+                ? {
+                    ...a,
+                    amount: roundCurrency(Math.max(0, a.amount - existingRecord.amount)),
+                    updatedAt: today,
+                  }
+                : a
+            )
+          : prev.assets;
+
+        const nextIncomes = prev.incomes.map((inc) => {
+          if (inc.id !== incomeId) return inc;
+          const rest = { ...(inc.receivedMonths ?? {}) };
+          delete rest[monthKey];
+          return {
+            ...inc,
+            receivedMonths: Object.keys(rest).length > 0 ? rest : undefined,
+          };
+        });
+
+        return {
+          ...prev,
+          assets: nextAssets,
+          incomes: nextIncomes,
+          isSampleData: false,
+        };
+      });
+
+      setStatusToast(
+        isEn
+          ? targetAsset
+            ? `Undid deposit of ${formatTHB(existingRecord.amount)} from "${targetAsset.name}".`
+            : `Marked "${income.name}" as not yet deposited for this month.`
+          : targetAsset
+          ? `ยกเลิกการรับเงิน ${formatTHB(existingRecord.amount)} ออกจาก "${targetAsset.name}" แล้ว`
+          : `ยกเลิกสถานะรับเงินเข้าบัญชีของ "${income.name}" แล้ว`
+      );
+      return;
+    }
+
+    // Deposit branch: credit a regular (non-emergency) cash/deposit asset
+    const preferredId =
+      overrideAssetId ||
+      income.depositAssetId ||
+      state.defaultCashAssetId ||
+      regularCashAssets[0]?.id;
+    const targetAsset = regularCashAssets.find((a) => a.id === preferredId);
+
+    if (!targetAsset) {
+      setStatusToast(
+        isEn
+          ? 'Add a cash or bank account in Wealth first to deposit income.'
+          : 'กรุณาเพิ่มบัญชีเงินสดหรือบัญชีธนาคารในแท็บสินทรัพย์ก่อนรับเงินเข้าบัญชี'
+      );
+      return;
+    }
+
+    const depositAmount = roundCurrency(income.amount);
+
+    mutateState((prev) => {
+      const nextAssets = prev.assets.map((a) =>
+        a.id === targetAsset.id
+          ? {
+              ...a,
+              amount: roundCurrency(a.amount + depositAmount),
+              updatedAt: today,
+            }
+          : a
+      );
+
+      const nextIncomes = prev.incomes.map((inc) => {
+        if (inc.id !== incomeId) return inc;
+        return {
+          ...inc,
+          depositAssetId: inc.depositAssetId ?? targetAsset.id,
+          receivedMonths: {
+            ...(inc.receivedMonths ?? {}),
+            [monthKey]: {
+              assetId: targetAsset.id,
+              amount: depositAmount,
+              receivedAt: today,
+            },
+          },
+        };
+      });
+
+      return {
+        ...prev,
+        assets: nextAssets,
+        incomes: nextIncomes,
+        isSampleData: false,
+      };
+    });
+
+    setStatusToast(
+      isEn
+        ? `Deposited +${formatTHB(depositAmount)} into "${targetAsset.name}".`
+        : `รับเงินเข้าบัญชี "${targetAsset.name}" แล้ว (+${formatTHB(depositAmount)})`
+    );
   };
 
   const handleDeleteIncome = (incomeId: string) => {
@@ -598,10 +749,18 @@ export default function App() {
         ? prev.assets.map((a) => (a.id === saved.id ? finalAsset : a))
         : [finalAsset, ...prev.assets];
 
+      const finalIncomes = finalAsset.isEmergencyFund
+        ? nextIncomes.map((inc) =>
+            inc.depositAssetId === finalAsset.id
+              ? { ...inc, depositAssetId: undefined }
+              : inc
+          )
+        : nextIncomes;
+
       return {
         ...prev,
         assets: nextAssets,
-        incomes: nextIncomes,
+        incomes: finalIncomes,
         defaultCashAssetId:
           finalAsset.isEmergencyFund && prev.defaultCashAssetId === finalAsset.id
             ? undefined
@@ -622,9 +781,13 @@ export default function App() {
   const handleDeleteAsset = (assetId: string) => {
     mutateState((prev) => {
       const target = prev.assets.find((a) => a.id === assetId);
-      const nextIncomes = target?.linkedIncomeId
-        ? prev.incomes.filter((inc) => inc.id !== target.linkedIncomeId)
-        : prev.incomes;
+      const nextIncomes = (
+        target?.linkedIncomeId
+          ? prev.incomes.filter((inc) => inc.id !== target.linkedIncomeId)
+          : prev.incomes
+      ).map((inc) =>
+        inc.depositAssetId === assetId ? { ...inc, depositAssetId: undefined } : inc
+      );
       return {
         ...prev,
         assets: prev.assets.filter((a) => a.id !== assetId),
@@ -1071,6 +1234,11 @@ export default function App() {
             ? { ...a, isEmergencyFund: nextIsEmergency, updatedAt: today }
             : a
         ),
+        incomes: nextIsEmergency
+          ? prev.incomes.map((inc) =>
+              inc.depositAssetId === assetId ? { ...inc, depositAssetId: undefined } : inc
+            )
+          : prev.incomes,
         defaultCashAssetId:
           nextIsEmergency && prev.defaultCashAssetId === assetId
             ? undefined
@@ -1247,8 +1415,19 @@ export default function App() {
     setCoverConfig((prev) => resetPinToDefault(prev));
   };
 
+  const handleChangeColorMode = (colorMode: ColorMode) => {
+    const next: VisualThemeConfig = {
+      ...visualTheme,
+      colorMode,
+      updatedAt: new Date().toISOString(),
+    };
+    saveVisualThemeConfig(next);
+    setVisualTheme(next);
+  };
+
   const handleSelectThemePreset = (presetId: VisualThemePresetId) => {
     const next: VisualThemeConfig = {
+      ...visualTheme,
       presetId,
       customCoverImage: null,
       customBackdropImage: null,
@@ -1309,9 +1488,11 @@ export default function App() {
     return (
       <CoverGateway
         lang={lang}
+        colorMode={visualTheme.colorMode}
         config={coverConfig}
         coverImageUrl={resolvedTheme.coverUrl}
         coverImageAlt={isEn ? resolvedTheme.coverAltEn : resolvedTheme.coverAltTh}
+        isCustomCover={resolvedTheme.isCustomCover}
         initialPrivacyMode={privacyMode}
         onChangeLanguage={(code) =>
           mutateState((prev) => ({
@@ -1319,12 +1500,14 @@ export default function App() {
             language: code,
           }))
         }
+        onChangeColorMode={handleChangeColorMode}
         onUnlock={handleUnlockCover}
         onResetPinToDefault={handleResetPinToDefault}
       />
     );
   }
 
+  const isLightMode = visualTheme.colorMode === 'light';
   const unpaidBillCount = activeSummary.entries.filter((e) => !e.isPaid).length;
   const activeReceivableCount = (state.receivables ?? []).filter(
     (r) => !getReceivableMetrics(r).isSettled
@@ -1332,14 +1515,42 @@ export default function App() {
 
   return (
     <div
-      className={`relative min-h-screen bg-[#09090A] text-[#F4F4F6] flex overflow-x-clip ${
+      className={`relative min-h-screen text-slate-900 dark:text-[#F4F4F6] flex overflow-x-clip ${
         privacyMode ? 'privacy-active' : ''
       }`}
     >
+      {/* Full-Bleed Ambient Workspace Backdrop (Dark Late-Night Desk or Light Crystal Sky) */}
+      <div className="no-print fixed inset-0 z-0 pointer-events-none" aria-hidden="true">
+        {isLightMode ? (
+          <>
+            <div className="w-full h-full liquid-light-canvas" />
+            {resolvedTheme.isCustomBackdrop && (
+              <img
+                src={resolvedTheme.backdropUrl}
+                alt=""
+                referrerPolicy="no-referrer"
+                className="absolute inset-0 w-full h-full object-cover object-center opacity-16 mix-blend-luminosity"
+              />
+            )}
+          </>
+        ) : (
+          <>
+            <img
+              src={resolvedTheme.backdropUrl}
+              alt=""
+              referrerPolicy="no-referrer"
+              className="w-full h-full object-cover object-center scale-[1.01] opacity-55"
+            />
+            <div className="absolute inset-0 bg-gradient-to-br from-[#09090A]/80 via-[#0A0C10]/74 to-[#09090A]/86" />
+          </>
+        )}
+      </div>
+
       {/* Desktop Left Sidebar (240px) */}
       <AppSidebar
         activeTab={activeTab}
         lang={lang}
+        colorMode={visualTheme.colorMode}
         displayName={coverConfig.displayName}
         unpaidCount={unpaidBillCount}
         activeReceivableCount={activeReceivableCount}
@@ -1352,12 +1563,13 @@ export default function App() {
             language: code,
           }))
         }
+        onChangeColorMode={handleChangeColorMode}
       />
 
       {/* Right Main Content Column */}
-      <div className="no-print flex-1 min-w-0 flex flex-col pb-24 lg:pb-10">
+      <div className="no-print relative z-10 flex-1 min-w-0 flex flex-col pb-24 lg:pb-10">
         {/* Lean Single-Row Top Workspace Header */}
-        <header className="sticky top-0 z-20 h-16 bg-[#09090A]/88 backdrop-blur-xl border-b border-white/[0.075]">
+        <header className="sticky top-0 z-20 h-16 glass-header border-b">
           <div className="max-w-[1440px] mx-auto h-full px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3">
             {/* Left: Mobile Brand Wordmark / Desktop Active Page Title */}
             <div className="flex items-center gap-3 min-w-0">
@@ -1366,20 +1578,25 @@ export default function App() {
                 onClick={() => navigateToTab('overview')}
                 className="lg:hidden flex items-center gap-2 shrink-0 cursor-pointer"
               >
-                <span className="w-7 h-7 rounded-lg bg-[#FAF8EC] text-[#141413] flex items-center justify-center font-display font-bold text-xs">
-                  H
+                <span className="w-8 h-8 rounded-xl bg-white p-0.5 flex items-center justify-center shadow-xs ring-1 ring-slate-900/10 dark:ring-white/15 overflow-hidden">
+                  <img
+                    src={APP_LOGO_URL}
+                    alt="Headroom"
+                    className="w-full h-full object-contain"
+                    referrerPolicy="no-referrer"
+                  />
                 </span>
-                <span className="font-display text-base font-semibold tracking-tight text-white">
+                <span className="font-display text-base font-semibold tracking-tight text-slate-900 dark:text-white">
                   Headroom
                 </span>
               </button>
 
               <div className="hidden lg:flex items-center gap-2.5 min-w-0">
-                <h1 className="font-display text-[17px] font-semibold tracking-tight text-white truncate">
+                <h1 className="font-display text-[17px] font-semibold tracking-tight text-slate-900 dark:text-white truncate">
                   {t(lang, TAB_TITLE_KEY[activeTab])}
                 </h1>
                 {activeTab === 'overview' && coverConfig.displayName.trim() && (
-                  <span className="text-xs text-white/40 truncate">
+                  <span className="text-xs text-slate-500 dark:text-white/40 truncate">
                     · {isEn ? `Welcome, ${coverConfig.displayName.trim()}` : `สวัสดี ${coverConfig.displayName.trim()}`}
                   </span>
                 )}
@@ -1389,23 +1606,23 @@ export default function App() {
             {/* Right: Month Switcher · Live/Planned · Privacy · Log Spend · + Add */}
             <div className="flex items-center gap-2 shrink-0">
               {/* Desktop Month Switcher */}
-              <div className="hidden lg:inline-flex items-center bg-[#121315] border border-white/[0.08] rounded-xl p-0.5">
+              <div className="hidden lg:inline-flex items-center bg-white/65 dark:bg-white/[0.06] border border-slate-900/10 dark:border-white/[0.09] backdrop-blur-md rounded-xl p-0.5">
                 <button
                   type="button"
                   onClick={() => setActiveMonth((m) => addMonths(m, -1))}
                   aria-label={isEn ? 'Previous month' : 'เดือนก่อนหน้า'}
-                  className="w-7 h-7 rounded-lg text-white/60 hover:text-white hover:bg-white/[0.06] inline-flex items-center justify-center transition-colors cursor-pointer"
+                  className="w-7 h-7 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-white/80 dark:text-white/60 dark:hover:text-white dark:hover:bg-white/[0.08] inline-flex items-center justify-center transition-colors cursor-pointer"
                 >
                   <ChevronLeft className="w-4 h-4" aria-hidden="true" />
                 </button>
-                <span className="px-2.5 text-xs font-medium text-white whitespace-nowrap select-none">
+                <span className="px-2.5 text-xs font-medium text-slate-900 dark:text-white whitespace-nowrap select-none">
                   {formatThaiMonthFull(activeMonth, lang)}
                 </span>
                 <button
                   type="button"
                   onClick={() => setActiveMonth((m) => addMonths(m, 1))}
                   aria-label={isEn ? 'Next month' : 'เดือนถัดไป'}
-                  className="w-7 h-7 rounded-lg text-white/60 hover:text-white hover:bg-white/[0.06] inline-flex items-center justify-center transition-colors cursor-pointer"
+                  className="w-7 h-7 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-white/80 dark:text-white/60 dark:hover:text-white dark:hover:bg-white/[0.08] inline-flex items-center justify-center transition-colors cursor-pointer"
                 >
                   <ChevronRight className="w-4 h-4" aria-hidden="true" />
                 </button>
@@ -1415,7 +1632,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setActiveMonth(currentMonthKey)}
-                  className="hidden xl:inline-flex text-xs font-medium text-[#FAF8EC] hover:underline underline-offset-4 whitespace-nowrap cursor-pointer px-1"
+                  className="hidden xl:inline-flex text-xs font-medium text-sky-700 dark:text-[#FAF8EC] hover:underline underline-offset-4 whitespace-nowrap cursor-pointer px-1"
                 >
                   {t(lang, 'backCurrentMonth')}
                 </button>
@@ -1423,7 +1640,7 @@ export default function App() {
 
               {/* Desktop Live / Planned Segmented Control */}
               <div
-                className="hidden xl:inline-flex items-center p-0.5 rounded-xl bg-[#121315] border border-white/[0.08]"
+                className="hidden xl:inline-flex items-center p-0.5 rounded-xl bg-white/65 dark:bg-white/[0.06] border border-slate-900/10 dark:border-white/[0.09] backdrop-blur-md"
                 role="group"
                 aria-label={isEn ? 'Headroom calculation mode' : 'โหมดคำนวณเงินเหลือใช้'}
               >
@@ -1444,8 +1661,8 @@ export default function App() {
                       }
                       className={`px-2.5 py-1 text-[11px] font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
                         active
-                          ? 'bg-[#FAF8EC] text-[#141413]'
-                          : 'text-white/55 hover:text-white'
+                          ? 'bg-slate-900 text-white dark:bg-[#FAF8EC] dark:text-[#141413]'
+                          : 'text-slate-600 hover:text-slate-900 dark:text-white/55 dark:hover:text-white'
                       }`}
                     >
                       {modeOpt.label}
@@ -1470,8 +1687,8 @@ export default function App() {
                 }
                 className={`w-9 h-9 rounded-xl border inline-flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
                   privacyMode
-                    ? 'bg-[#FAF8EC] text-[#141413] border-[#FAF8EC]'
-                    : 'bg-[#121315] text-white/65 hover:text-white border-white/[0.08] hover:border-white/15'
+                    ? 'bg-slate-900 text-white border-slate-900 dark:bg-[#FAF8EC] dark:text-[#141413] dark:border-[#FAF8EC]'
+                    : 'bg-white/65 text-slate-600 hover:text-slate-900 border-slate-900/10 hover:bg-white/90 dark:bg-white/[0.06] dark:text-white/65 dark:hover:text-white dark:border-white/[0.09] dark:hover:border-white/15'
                 }`}
               >
                 {privacyMode ? (
@@ -1488,9 +1705,9 @@ export default function App() {
                   setQuickExpenseCardId(undefined);
                   setQuickExpenseOpen(true);
                 }}
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-white/85 hover:text-white bg-[#121315] hover:bg-[#191B1F] border border-white/[0.1] rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-800 hover:text-slate-950 bg-white/70 hover:bg-white/95 border border-slate-900/10 dark:text-white/85 dark:hover:text-white dark:bg-white/[0.07] dark:hover:bg-white/[0.12] dark:border-white/[0.1] backdrop-blur-md rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
-                <ReceiptText className="w-3.5 h-3.5 text-[#FAF8EC]" aria-hidden="true" />
+                <ReceiptText className="w-3.5 h-3.5 text-sky-700 dark:text-[#FAF8EC]" aria-hidden="true" />
                 <span>{t(lang, 'quickLogExpense')}</span>
               </button>
 
@@ -1498,7 +1715,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => handleOpenAdd(ledgerFilter === 'all' ? 'fixed' : ledgerFilter)}
-                className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold bg-[#FAF8EC] text-[#141413] hover:bg-white rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold bg-slate-900 text-white hover:bg-slate-800 dark:bg-[#FAF8EC] dark:text-[#141413] dark:hover:bg-white rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-xs"
               >
                 <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>{t(lang, 'addItem')}</span>
@@ -1512,23 +1729,23 @@ export default function App() {
           {/* Compact Non-Sticky Month & Mode Bar for Mobile / Tablet (< lg) */}
           <div className="lg:hidden flex flex-wrap items-center justify-between gap-2.5 pb-1">
             <div className="flex items-center gap-2">
-              <div className="inline-flex items-center bg-[#121315] border border-white/[0.08] rounded-xl p-0.5">
+              <div className="inline-flex items-center bg-white/70 dark:bg-white/[0.07] border border-slate-900/10 dark:border-white/[0.09] backdrop-blur-md rounded-xl p-0.5">
                 <button
                   type="button"
                   onClick={() => setActiveMonth((m) => addMonths(m, -1))}
                   aria-label={isEn ? 'Previous month' : 'เดือนก่อนหน้า'}
-                  className="w-7 h-7 rounded-lg text-white/65 hover:text-white inline-flex items-center justify-center cursor-pointer"
+                  className="w-7 h-7 rounded-lg text-slate-600 hover:text-slate-900 dark:text-white/65 dark:hover:text-white inline-flex items-center justify-center cursor-pointer"
                 >
                   <ChevronLeft className="w-4 h-4" aria-hidden="true" />
                 </button>
-                <span className="px-2 text-xs font-medium text-white whitespace-nowrap select-none">
+                <span className="px-2 text-xs font-medium text-slate-900 dark:text-white whitespace-nowrap select-none">
                   {formatThaiMonthFull(activeMonth, lang)}
                 </span>
                 <button
                   type="button"
                   onClick={() => setActiveMonth((m) => addMonths(m, 1))}
                   aria-label={isEn ? 'Next month' : 'เดือนถัดไป'}
-                  className="w-7 h-7 rounded-lg text-white/65 hover:text-white inline-flex items-center justify-center cursor-pointer"
+                  className="w-7 h-7 rounded-lg text-slate-600 hover:text-slate-900 dark:text-white/65 dark:hover:text-white inline-flex items-center justify-center cursor-pointer"
                 >
                   <ChevronRight className="w-4 h-4" aria-hidden="true" />
                 </button>
@@ -1537,7 +1754,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setActiveMonth(currentMonthKey)}
-                  className="text-[11px] font-medium text-[#FAF8EC] hover:underline cursor-pointer whitespace-nowrap"
+                  className="text-[11px] font-medium text-sky-700 dark:text-[#FAF8EC] hover:underline cursor-pointer whitespace-nowrap"
                 >
                   {t(lang, 'backCurrentMonth')}
                 </button>
@@ -1545,7 +1762,7 @@ export default function App() {
             </div>
 
             <div
-              className="inline-flex items-center p-0.5 rounded-xl bg-[#121315] border border-white/[0.08]"
+              className="inline-flex items-center p-0.5 rounded-xl bg-white/70 dark:bg-white/[0.07] border border-slate-900/10 dark:border-white/[0.09] backdrop-blur-md"
               role="group"
               aria-label={isEn ? 'Headroom calculation mode' : 'โหมดคำนวณเงินเหลือใช้'}
             >
@@ -1566,8 +1783,8 @@ export default function App() {
                     }
                     className={`px-2.5 py-1 text-[11px] font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
                       active
-                        ? 'bg-[#FAF8EC] text-[#141413]'
-                        : 'text-white/55 hover:text-white'
+                        ? 'bg-slate-900 text-white dark:bg-[#FAF8EC] dark:text-[#141413]'
+                        : 'text-slate-600 hover:text-slate-900 dark:text-white/55 dark:hover:text-white'
                     }`}
                   >
                     {modeOpt.label}
@@ -1587,6 +1804,10 @@ export default function App() {
                 creditCards={state.creditCards}
                 cardPayments={cardPayments}
                 receivables={state.receivables ?? []}
+                assets={state.assets}
+                defaultCashAssetId={state.defaultCashAssetId}
+                wealth={overviewWealth}
+                receivablesSummary={overviewReceivablesSummary}
                 categoryBudgets={state.categoryBudgets ?? {}}
                 goals={state.goals}
                 expenses={state.expenses}
@@ -1621,6 +1842,7 @@ export default function App() {
                 }}
                 onOpenBillCalendar={handleOpenBillCalendar}
                 onTogglePaid={handleTogglePaid}
+                onToggleIncomeDeposit={handleToggleIncomeDeposit}
                 onEditItem={handleEditItem}
                 onOpenAdd={handleOpenAdd}
                 onQuickAddSavings={handleQuickAddSavings}
@@ -1663,6 +1885,7 @@ export default function App() {
                     onPayCardBill={handlePayCardBill}
                     onSaveIncome={handleSaveIncome}
                     onDeleteIncome={handleDeleteIncome}
+                    onToggleIncomeDeposit={handleToggleIncomeDeposit}
                     onSaveExpense={handleSaveExpense}
                     onDeleteExpense={handleDeleteExpense}
                     onAddPreset={handleAddExpensePreset}
@@ -1769,6 +1992,7 @@ export default function App() {
                     config={coverConfig}
                     visualTheme={visualTheme}
                     resolvedTheme={resolvedTheme}
+                    onChangeColorMode={handleChangeColorMode}
                     onSelectThemePreset={handleSelectThemePreset}
                     onSetCustomCover={handleSetCustomCover}
                     onSetCustomBackdrop={handleSetCustomBackdrop}
@@ -1796,7 +2020,7 @@ export default function App() {
 
       {/* Undo Delete Bar */}
       {deletedBackup && (
-        <div className="no-print fixed bottom-20 lg:bottom-5 left-1/2 -translate-x-1/2 z-40 px-5 py-2.5 glass-window text-white text-sm rounded-full shadow-2xl flex items-center gap-4 animate-panel-enter">
+        <div className="no-print fixed bottom-20 lg:bottom-5 left-1/2 -translate-x-1/2 z-40 px-5 py-2.5 glass-window text-slate-900 dark:text-white text-sm rounded-full shadow-2xl flex items-center gap-4 animate-panel-enter">
           <span className="truncate max-w-[220px]">
             {t(lang, 'deletedPrefix')} “{deletedBackup.name}”{' '}
             {t(lang, 'deletedSuffix')}
@@ -1804,7 +2028,7 @@ export default function App() {
           <button
             type="button"
             onClick={handleUndoDelete}
-            className="inline-flex items-center gap-1 font-medium text-[#FAF8EC] hover:underline underline-offset-4 whitespace-nowrap cursor-pointer"
+            className="inline-flex items-center gap-1 font-medium text-sky-700 dark:text-[#FAF8EC] hover:underline underline-offset-4 whitespace-nowrap cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
             {t(lang, 'undo')}
@@ -1817,14 +2041,14 @@ export default function App() {
         <div
           role="status"
           aria-live="polite"
-          className="no-print fixed bottom-20 lg:bottom-5 left-1/2 -translate-x-1/2 z-40 max-w-[92vw] px-4 py-2.5 glass-window text-white text-xs sm:text-sm rounded-full shadow-2xl flex items-center gap-3 animate-panel-enter"
+          className="no-print fixed bottom-20 lg:bottom-5 left-1/2 -translate-x-1/2 z-40 max-w-[92vw] px-4 py-2.5 glass-window text-slate-900 dark:text-white text-xs sm:text-sm rounded-full shadow-2xl flex items-center gap-3 animate-panel-enter"
         >
           <span className="truncate font-mono tabular-nums">{statusToast}</span>
           <button
             type="button"
             onClick={() => setStatusToast(null)}
             aria-label={isEn ? 'Dismiss' : 'ปิด'}
-            className="text-white/60 hover:text-white cursor-pointer shrink-0"
+            className="text-slate-500 hover:text-slate-900 dark:text-white/60 dark:hover:text-white cursor-pointer shrink-0"
           >
             <X className="w-3.5 h-3.5" aria-hidden="true" />
           </button>
@@ -1834,7 +2058,7 @@ export default function App() {
       {/* Fixed Mobile / Tablet Bottom Navigation Bar */}
       <nav
         aria-label={isEn ? 'Mobile navigation' : 'แถบนำทางมือถือ'}
-        className="lg:hidden no-print fixed bottom-0 left-0 right-0 z-40 border-t border-white/[0.08] bg-[#0D0E10]/95 backdrop-blur-xl pb-[env(safe-area-inset-bottom)]"
+        className="lg:hidden no-print fixed bottom-0 left-0 right-0 z-40 border-t border-slate-900/10 dark:border-white/[0.08] bg-white/75 dark:bg-[#0D0E10]/88 backdrop-blur-2xl pb-[env(safe-area-inset-bottom)]"
       >
         <div className="grid grid-cols-5 items-center h-16 px-1.5 max-w-lg mx-auto">
           <button
@@ -1846,8 +2070,8 @@ export default function App() {
             }}
             className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 rounded-xl transition-colors cursor-pointer ${
               activeTab === 'overview' && !mobileMoreOpen
-                ? 'text-[#FAF8EC]'
-                : 'text-white/60 hover:text-white'
+                ? 'text-sky-700 dark:text-[#FAF8EC]'
+                : 'text-slate-500 hover:text-slate-900 dark:text-white/60 dark:hover:text-white'
             }`}
           >
             <Home className="w-4 h-4" aria-hidden="true" />
@@ -1865,8 +2089,8 @@ export default function App() {
             }}
             className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 rounded-xl transition-colors cursor-pointer ${
               activeTab === 'debts' && !mobileMoreOpen
-                ? 'text-[#FAF8EC]'
-                : 'text-white/60 hover:text-white'
+                ? 'text-sky-700 dark:text-[#FAF8EC]'
+                : 'text-slate-500 hover:text-slate-900 dark:text-white/60 dark:hover:text-white'
             }`}
           >
             <Wallet className="w-4 h-4" aria-hidden="true" />
@@ -1884,7 +2108,7 @@ export default function App() {
               }}
               aria-label={isEn ? 'Quick log or add' : 'จดด่วนหรือเพิ่มรายการ'}
               aria-expanded={mobileActionSheetOpen}
-              className="w-11 h-11 rounded-full bg-[#FAF8EC] text-[#181816] hover:bg-white shadow-lg flex items-center justify-center transition-transform active:scale-95 cursor-pointer"
+              className="w-11 h-11 rounded-full bg-slate-900 text-white hover:bg-slate-800 dark:bg-[#FAF8EC] dark:text-[#181816] dark:hover:bg-white shadow-lg flex items-center justify-center transition-transform active:scale-95 cursor-pointer"
             >
               <Plus
                 className={`w-5 h-5 transition-transform ${
@@ -1904,8 +2128,8 @@ export default function App() {
             }}
             className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 rounded-xl transition-colors cursor-pointer ${
               activeTab === 'timeline' && !mobileMoreOpen
-                ? 'text-[#FAF8EC]'
-                : 'text-white/60 hover:text-white'
+                ? 'text-sky-700 dark:text-[#FAF8EC]'
+                : 'text-slate-500 hover:text-slate-900 dark:text-white/60 dark:hover:text-white'
             }`}
           >
             <CalendarRange className="w-4 h-4" aria-hidden="true" />
@@ -1926,8 +2150,8 @@ export default function App() {
               ['receivables', 'wealth', 'simulator', 'goals', 'settings', 'backup'].includes(
                 activeTab
               )
-                ? 'text-[#FAF8EC]'
-                : 'text-white/60 hover:text-white'
+                ? 'text-sky-700 dark:text-[#FAF8EC]'
+                : 'text-slate-500 hover:text-slate-900 dark:text-white/60 dark:hover:text-white'
             }`}
           >
             <LayoutGrid className="w-4 h-4" aria-hidden="true" />
@@ -1942,73 +2166,73 @@ export default function App() {
       {mobileActionSheetOpen && (
         <ModalPortal onClose={() => setMobileActionSheetOpen(false)}>
           <div
-            className="lg:hidden no-print fixed inset-0 z-50 flex items-end bg-black/65 backdrop-blur-xs"
+            className="lg:hidden no-print fixed inset-0 z-50 flex items-end bg-slate-900/35 dark:bg-black/65 backdrop-blur-xs"
             onClick={() => setMobileActionSheetOpen(false)}
           >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label={isEn ? 'Quick Actions' : 'เมนูลัด'}
-            onClick={(e) => e.stopPropagation()}
-            className="w-full glass-window rounded-t-[28px] p-5 pb-7 border-t border-white/15 space-y-3 animate-panel-enter"
-          >
-            <div className="flex items-center justify-between">
-              <p className="text-sm font-semibold text-white">
-                {isEn ? 'Quick Entry' : 'บันทึกรายการด่วน'}
-              </p>
-              <button
-                type="button"
-                onClick={() => setMobileActionSheetOpen(false)}
-                aria-label={isEn ? 'Close' : 'ปิด'}
-                className="w-9 h-9 rounded-full bg-white/10 text-white/75 hover:text-white inline-flex items-center justify-center cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="grid grid-cols-1 gap-2.5">
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileActionSheetOpen(false);
-                  setQuickExpenseCardId(undefined);
-                  setQuickExpenseOpen(true);
-                }}
-                className="min-h-[54px] w-full px-4 py-3 rounded-2xl bg-[#FAF8EC] text-[#181816] hover:bg-white flex items-center justify-between text-left transition-colors cursor-pointer"
-              >
-                <div className="flex items-center gap-3">
-                  <ReceiptText className="w-5 h-5 shrink-0" />
-                  <div>
-                    <p className="text-sm font-semibold">{t(lang, 'quickLogExpense')}</p>
-                    <p className="text-xs text-[#181816]/70">
-                      {isEn
-                        ? 'Cash, PromptPay, or Credit Card swipe'
-                        : 'เงินสด พร้อมเพย์ หรือรูดบัตรเครดิต'}
-                    </p>
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label={isEn ? 'Quick Actions' : 'เมนูลัด'}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full glass-window rounded-t-[28px] p-5 pb-7 space-y-3 animate-panel-enter"
+            >
+              <div className="flex items-center justify-between">
+                <p className="text-sm font-semibold text-slate-900 dark:text-white">
+                  {isEn ? 'Quick Entry' : 'บันทึกรายการด่วน'}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setMobileActionSheetOpen(false)}
+                  aria-label={isEn ? 'Close' : 'ปิด'}
+                  className="w-9 h-9 rounded-full bg-slate-900/8 text-slate-600 hover:text-slate-900 dark:bg-white/10 dark:text-white/75 dark:hover:text-white inline-flex items-center justify-center cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="grid grid-cols-1 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileActionSheetOpen(false);
+                    setQuickExpenseCardId(undefined);
+                    setQuickExpenseOpen(true);
+                  }}
+                  className="min-h-[54px] w-full px-4 py-3 rounded-2xl bg-slate-900 text-white hover:bg-slate-800 dark:bg-[#FAF8EC] dark:text-[#181816] dark:hover:bg-white flex items-center justify-between text-left transition-colors cursor-pointer"
+                >
+                  <div className="flex items-center gap-3">
+                    <ReceiptText className="w-5 h-5 shrink-0" />
+                    <div>
+                      <p className="text-sm font-semibold">{t(lang, 'quickLogExpense')}</p>
+                      <p className="text-xs text-white/75 dark:text-[#181816]/70">
+                        {isEn
+                          ? 'Cash, PromptPay, or Credit Card swipe'
+                          : 'เงินสด พร้อมเพย์ หรือรูดบัตรเครดิต'}
+                      </p>
+                    </div>
                   </div>
-                </div>
-                <ChevronRight className="w-4 h-4 shrink-0" />
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileActionSheetOpen(false);
-                  handleOpenAdd(ledgerFilter === 'all' ? 'fixed' : ledgerFilter);
-                }}
-                className="min-h-[54px] w-full px-4 py-3 rounded-2xl bg-white/10 hover:bg-white/15 border border-white/15 text-white flex items-center justify-between text-left transition-colors cursor-pointer"
-              >
-                <div className="flex items-center gap-3">
-                  <Plus className="w-5 h-5 shrink-0 text-[#FAF8EC]" />
-                  <div>
-                    <p className="text-sm font-semibold">{t(lang, 'addItem')}</p>
-                    <p className="text-xs text-white/65">
-                      {isEn
-                        ? 'Fixed bill, installment, or recurring debt'
-                        : 'รายจ่ายประจำ ผ่อนชำระ หรือบิลรายเดือน'}
-                    </p>
+                  <ChevronRight className="w-4 h-4 shrink-0" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileActionSheetOpen(false);
+                    handleOpenAdd(ledgerFilter === 'all' ? 'fixed' : ledgerFilter);
+                  }}
+                  className="min-h-[54px] w-full px-4 py-3 rounded-2xl bg-white/70 hover:bg-white/95 border border-slate-900/10 text-slate-900 dark:bg-white/10 dark:hover:bg-white/15 dark:border-white/15 dark:text-white flex items-center justify-between text-left transition-colors cursor-pointer"
+                >
+                  <div className="flex items-center gap-3">
+                    <Plus className="w-5 h-5 shrink-0 text-sky-700 dark:text-[#FAF8EC]" />
+                    <div>
+                      <p className="text-sm font-semibold">{t(lang, 'addItem')}</p>
+                      <p className="text-xs text-slate-500 dark:text-white/65">
+                        {isEn
+                          ? 'Fixed bill, installment, or recurring debt'
+                          : 'รายจ่ายประจำ ผ่อนชำระ หรือบิลรายเดือน'}
+                      </p>
+                    </div>
                   </div>
-                </div>
-                <ChevronRight className="w-4 h-4 shrink-0 text-white/60" />
-              </button>
+                  <ChevronRight className="w-4 h-4 shrink-0 text-slate-400 dark:text-white/60" />
+                </button>
               </div>
             </div>
           </div>
@@ -2019,109 +2243,142 @@ export default function App() {
       {mobileMoreOpen && (
         <ModalPortal onClose={() => setMobileMoreOpen(false)}>
           <div
-            className="lg:hidden no-print fixed inset-0 z-50 flex items-end bg-black/65 backdrop-blur-xs"
+            className="lg:hidden no-print fixed inset-0 z-50 flex items-end bg-slate-900/35 dark:bg-black/65 backdrop-blur-xs"
             onClick={() => setMobileMoreOpen(false)}
           >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label={t(lang, 'navMore')}
-            onClick={(e) => e.stopPropagation()}
-            className="w-full glass-window rounded-t-[28px] p-5 pb-7 border-t border-white/15 space-y-4 animate-panel-enter"
-          >
-            <div className="flex items-center justify-between">
-              <p className="text-sm font-semibold text-white">{t(lang, 'navMore')}</p>
-              <div className="flex items-center gap-2">
-                <div
-                  className="inline-flex items-center p-0.5 rounded-lg bg-white/[0.06] border border-white/10"
-                  role="group"
-                  aria-label="Language"
-                >
-                  {(['th', 'en'] as AppLanguage[]).map((code) => (
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label={t(lang, 'navMore')}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full glass-window rounded-t-[28px] p-5 pb-7 space-y-4 animate-panel-enter"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-sm font-semibold text-slate-900 dark:text-white">{t(lang, 'navMore')}</p>
+                <div className="flex items-center gap-2">
+                  {/* Mobile Light / Dark Toggle */}
+                  <div
+                    className="inline-flex items-center p-0.5 rounded-lg bg-slate-900/[0.06] dark:bg-white/[0.06] border border-slate-900/10 dark:border-white/10"
+                    role="group"
+                    aria-label={isEn ? 'Theme mode' : 'ธีมสี'}
+                  >
                     <button
-                      key={code}
                       type="button"
-                      onClick={() =>
-                        mutateState((prev) => ({
-                          ...prev,
-                          language: code,
-                        }))
-                      }
-                      className={`px-2 py-1 text-[11px] font-medium rounded-md transition-colors cursor-pointer ${
-                        lang === code
+                      onClick={() => handleChangeColorMode('dark')}
+                      className={`inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium rounded-md transition-colors cursor-pointer ${
+                        visualTheme.colorMode === 'dark'
                           ? 'bg-[#FAF8EC] text-[#141413]'
-                          : 'text-white/60 hover:text-white'
+                          : 'text-slate-600 dark:text-white/60'
                       }`}
                     >
-                      {code.toUpperCase()}
+                      <Moon className="w-3 h-3" aria-hidden="true" />
+                      <span>{isEn ? 'Dark' : 'มืด'}</span>
                     </button>
-                  ))}
+                    <button
+                      type="button"
+                      onClick={() => handleChangeColorMode('light')}
+                      className={`inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium rounded-md transition-colors cursor-pointer ${
+                        visualTheme.colorMode === 'light'
+                          ? 'bg-white text-sky-800 shadow-xs'
+                          : 'text-slate-600 dark:text-white/60'
+                      }`}
+                    >
+                      <Sun className="w-3 h-3" aria-hidden="true" />
+                      <span>{isEn ? 'Light' : 'สว่าง'}</span>
+                    </button>
+                  </div>
+
+                  {/* Mobile Language Switcher */}
+                  <div
+                    className="inline-flex items-center p-0.5 rounded-lg bg-slate-900/[0.06] dark:bg-white/[0.06] border border-slate-900/10 dark:border-white/10"
+                    role="group"
+                    aria-label="Language"
+                  >
+                    {(['th', 'en'] as AppLanguage[]).map((code) => (
+                      <button
+                        key={code}
+                        type="button"
+                        onClick={() =>
+                          mutateState((prev) => ({
+                            ...prev,
+                            language: code,
+                          }))
+                        }
+                        className={`px-2 py-1 text-[11px] font-medium rounded-md transition-colors cursor-pointer ${
+                          lang === code
+                            ? 'bg-slate-900 text-white dark:bg-[#FAF8EC] dark:text-[#141413]'
+                            : 'text-slate-600 hover:text-slate-900 dark:text-white/60 dark:hover:text-white'
+                        }`}
+                      >
+                        {code.toUpperCase()}
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setMobileMoreOpen(false)}
+                    aria-label={isEn ? 'Close' : 'ปิด'}
+                    className="w-9 h-9 rounded-full bg-slate-900/8 text-slate-600 hover:text-slate-900 dark:bg-white/10 dark:text-white/75 dark:hover:text-white inline-flex items-center justify-center cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
                 </div>
+              </div>
+              <div className="grid grid-cols-2 gap-2.5">
+                {(
+                  [
+                    { id: 'receivables', label: t(lang, 'tabReceivables'), Icon: HandCoins },
+                    { id: 'wealth', label: t(lang, 'tabWealth'), Icon: Landmark },
+                    { id: 'simulator', label: t(lang, 'tabSimulator'), Icon: SlidersHorizontal },
+                    { id: 'goals', label: t(lang, 'tabGoals'), Icon: Target },
+                    { id: 'settings', label: t(lang, 'tabSettings'), Icon: Settings },
+                    { id: 'backup', label: t(lang, 'tabBackup'), Icon: HardDrive },
+                  ] as { id: AppTab; label: string; Icon: typeof Landmark }[]
+                ).map(({ id, label, Icon }) => {
+                  const active = activeTab === id;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => {
+                        navigateToTab(id);
+                        setMobileMoreOpen(false);
+                      }}
+                      className={`min-h-[48px] px-3.5 py-2.5 rounded-2xl border flex items-center gap-2.5 text-sm font-medium transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-slate-900 text-white border-slate-900 dark:bg-[#FAF8EC] dark:text-[#181816] dark:border-[#FAF8EC]'
+                          : 'bg-white/70 hover:bg-white/95 text-slate-800 border-slate-900/10 dark:bg-white/[0.06] dark:hover:bg-white/[0.12] dark:text-white dark:border-white/10'
+                      }`}
+                    >
+                      <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
+                      <span className="truncate">{label}</span>
+                    </button>
+                  );
+                })}
+
                 <button
                   type="button"
-                  onClick={() => setMobileMoreOpen(false)}
-                  aria-label={isEn ? 'Close' : 'ปิด'}
-                  className="w-9 h-9 rounded-full bg-white/10 text-white/75 hover:text-white inline-flex items-center justify-center cursor-pointer"
+                  onClick={() => {
+                    setMobileMoreOpen(false);
+                    setReportModalOpen(true);
+                  }}
+                  className="min-h-[48px] px-3.5 py-2.5 rounded-2xl border bg-white/70 hover:bg-white/95 text-slate-800 border-slate-900/10 dark:bg-white/[0.06] dark:hover:bg-white/[0.12] dark:text-white dark:border-white/10 flex items-center gap-2.5 text-sm font-medium transition-colors cursor-pointer"
                 >
-                  <X className="w-4 h-4" />
+                  <Printer className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span className="truncate">{isEn ? 'PDF Report' : 'รายงาน PDF'}</span>
                 </button>
-              </div>
-            </div>
-            <div className="grid grid-cols-2 gap-2.5">
-              {(
-                [
-                  { id: 'receivables', label: t(lang, 'tabReceivables'), Icon: HandCoins },
-                  { id: 'wealth', label: t(lang, 'tabWealth'), Icon: Landmark },
-                  { id: 'simulator', label: t(lang, 'tabSimulator'), Icon: SlidersHorizontal },
-                  { id: 'goals', label: t(lang, 'tabGoals'), Icon: Target },
-                  { id: 'settings', label: t(lang, 'tabSettings'), Icon: Settings },
-                  { id: 'backup', label: t(lang, 'tabBackup'), Icon: HardDrive },
-                ] as { id: AppTab; label: string; Icon: typeof Landmark }[]
-              ).map(({ id, label, Icon }) => {
-                const active = activeTab === id;
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => {
-                      navigateToTab(id);
-                      setMobileMoreOpen(false);
-                    }}
-                    className={`min-h-[48px] px-3.5 py-2.5 rounded-2xl border flex items-center gap-2.5 text-sm font-medium transition-colors cursor-pointer ${
-                      active
-                        ? 'bg-[#FAF8EC] text-[#181816] border-[#FAF8EC]'
-                        : 'bg-white/[0.06] hover:bg-white/[0.12] text-white border-white/10'
-                    }`}
-                  >
-                    <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
-                    <span className="truncate">{label}</span>
-                  </button>
-                );
-              })}
 
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileMoreOpen(false);
-                  setReportModalOpen(true);
-                }}
-                className="min-h-[48px] px-3.5 py-2.5 rounded-2xl border bg-white/[0.06] hover:bg-white/[0.12] text-white border-white/10 flex items-center gap-2.5 text-sm font-medium transition-colors cursor-pointer"
-              >
-                <Printer className="w-4 h-4 shrink-0" aria-hidden="true" />
-                <span className="truncate">{isEn ? 'PDF Report' : 'รายงาน PDF'}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileMoreOpen(false);
-                  setIsCoverOpen(true);
-                }}
-                className="col-span-2 min-h-[44px] px-3.5 py-2.5 rounded-2xl border bg-white/[0.04] hover:bg-white/[0.09] text-white/80 hover:text-white border-white/10 flex items-center justify-center gap-2 text-xs font-medium transition-colors cursor-pointer"
-              >
-                <Lock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                <span>{isEn ? 'Lock & Return to Cover PIN' : 'ล็อกหน้าปก PIN'}</span>
-              </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMoreOpen(false);
+                    setIsCoverOpen(true);
+                  }}
+                  className="col-span-2 min-h-[44px] px-3.5 py-2.5 rounded-2xl border bg-white/55 hover:bg-white/85 text-slate-700 hover:text-slate-900 border-slate-900/10 dark:bg-white/[0.04] dark:hover:bg-white/[0.09] dark:text-white/80 dark:hover:text-white dark:border-white/10 flex items-center justify-center gap-2 text-xs font-medium transition-colors cursor-pointer"
+                >
+                  <Lock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>{isEn ? 'Lock & Return to Cover PIN' : 'ล็อกหน้าปก PIN'}</span>
+                </button>
               </div>
             </div>
           </div>

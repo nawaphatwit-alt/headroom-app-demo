@@ -220,24 +220,24 @@ export function SimulatorTab({
           <div className="space-y-5">
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div>
-                <h1 className="text-xl font-semibold text-white">
+                <h1 className="text-xl font-semibold text-slate-900 dark:text-white">
                   {isEn ? 'Test Before Adding New Debt' : 'ทดสอบก่อนเปิดหนี้ใหม่'}
                 </h1>
-                <p className="text-xs sm:text-sm text-white/60 mt-1">
+                <p className="text-xs sm:text-sm text-slate-600 dark:text-white/60 mt-1">
                   {isEn
                     ? 'Simulate 0%, flat rate, or reducing balance installments against your Headroom.'
                     : 'กรอกราคาของ ดอกเบี้ย (0% / คงที่ / ลดต้นลดดอก) เพื่อดูผลกระทบต่อพื้นที่เหลือทันที'}
                 </p>
               </div>
 
-              <div className="flex items-center gap-1 p-1 bg-black/30 border border-white/10 rounded-full shrink-0">
+              <div className="flex items-center gap-1 p-1 bg-white/80 dark:bg-black/30 border border-slate-900/10 dark:border-white/10 rounded-full shrink-0">
                 <button
                   type="button"
                   onClick={() => setSimInputMode('total')}
                   className={`px-3.5 py-1.5 text-xs font-medium rounded-full transition-colors whitespace-nowrap cursor-pointer ${
                     simInputMode === 'total'
-                      ? 'bg-[#FAF8EC] text-[#181816]'
-                      : 'text-white/65 hover:text-white'
+                      ? 'bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#181816]'
+                      : 'text-slate-600 dark:text-white/65 hover:text-slate-950 dark:hover:text-white'
                   }`}
                 >
                   {isEn ? 'Cash Price' : 'ราคาเต็ม'}
@@ -247,8 +247,8 @@ export function SimulatorTab({
                   onClick={() => setSimInputMode('monthly')}
                   className={`px-3.5 py-1.5 text-xs font-medium rounded-full transition-colors whitespace-nowrap cursor-pointer ${
                     simInputMode === 'monthly'
-                      ? 'bg-[#FAF8EC] text-[#181816]'
-                      : 'text-white/65 hover:text-white'
+                      ? 'bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#181816]'
+                      : 'text-slate-600 dark:text-white/65 hover:text-slate-950 dark:hover:text-white'
                   }`}
                 >
                   {isEn ? 'Per Month' : 'ต่อเดือน'}
@@ -258,7 +258,7 @@ export function SimulatorTab({
 
             <div className="space-y-4">
               <label className="block">
-                <span className="block text-xs text-white/65 mb-1.5">
+                <span className="block text-xs text-slate-600 dark:text-white/65 mb-1.5">
                   {isEn ? 'Item you are considering (optional)' : 'รายการที่กำลังตัดสินใจ (ไม่บังคับ)'}
                 </span>
                 <input
@@ -270,13 +270,13 @@ export function SimulatorTab({
                       ? 'e.g. MacBook Air, Motorcycle loan, Camera'
                       : 'เช่น iPad Air, ผ่อนมอเตอร์ไซค์, กล้องถ่ายรูป'
                   }
-                  className="w-full px-4 py-3 text-sm text-white placeholder:text-white/35 bg-black/30 border border-white/12 rounded-2xl focus:outline-none focus:border-[#FAF8EC]/60 transition-colors"
+                  className="w-full px-4 py-3 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-white/35 bg-white/80 dark:bg-black/30 border border-slate-900/12 dark:border-white/12 rounded-2xl focus:outline-none focus:border-sky-500/70 dark:focus:border-[#FAF8EC]/60 transition-colors"
                 />
               </label>
 
               <div className="grid grid-cols-1 sm:grid-cols-12 gap-4">
                 <label className="block sm:col-span-7">
-                  <span className="block text-xs text-white/65 mb-1.5">
+                  <span className="block text-xs text-slate-600 dark:text-white/65 mb-1.5">
                     {simInputMode === 'total'
                       ? isEn
                         ? 'Principal / Price (THB)'
@@ -286,7 +286,7 @@ export function SimulatorTab({
                       : 'ยอดผ่อนต่อเดือน (บาท)'}
                   </span>
                   <div className="relative">
-                    <span className="absolute left-4 top-1/2 -translate-y-1/2 text-base font-mono text-white/45 pointer-events-none">
+                    <span className="absolute left-4 top-1/2 -translate-y-1/2 text-base font-mono text-slate-500 dark:text-white/45 pointer-events-none">
                       ฿
                     </span>
                     <input
@@ -303,13 +303,13 @@ export function SimulatorTab({
                           ? 'e.g. 2500.00'
                           : 'เช่น 2500.00'
                       }
-                      className="w-full pl-9 pr-4 py-3 text-lg font-mono tabular-nums font-medium text-white placeholder:text-white/35 bg-black/30 border border-white/12 rounded-2xl focus:outline-none focus:border-[#FAF8EC]/60 transition-colors"
+                      className="w-full pl-9 pr-4 py-3 text-lg font-mono tabular-nums font-medium text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-white/35 bg-white/80 dark:bg-black/30 border border-slate-900/12 dark:border-white/12 rounded-2xl focus:outline-none focus:border-sky-500/70 dark:focus:border-[#FAF8EC]/60 transition-colors"
                     />
                   </div>
                 </label>
 
                 <label className="block sm:col-span-5">
-                  <span className="block text-xs text-white/65 mb-1.5">
+                  <span className="block text-xs text-slate-600 dark:text-white/65 mb-1.5">
                     {isEn ? 'Installments' : 'จำนวนงวดผ่อน'}
                   </span>
                   <div className="relative">
@@ -320,9 +320,9 @@ export function SimulatorTab({
                       onChange={(e) =>
                         setSimMonthsRaw(e.target.value.replace(/[^\d]/g, '').slice(0, 3))
                       }
-                      className="w-full pl-4 pr-14 py-3 text-lg font-mono tabular-nums font-medium text-white bg-black/30 border border-white/12 rounded-2xl focus:outline-none focus:border-[#FAF8EC]/60 transition-colors"
+                      className="w-full pl-4 pr-14 py-3 text-lg font-mono tabular-nums font-medium text-slate-900 dark:text-white bg-white/80 dark:bg-black/30 border border-slate-900/12 dark:border-white/12 rounded-2xl focus:outline-none focus:border-sky-500/70 dark:focus:border-[#FAF8EC]/60 transition-colors"
                     />
-                    <span className="absolute right-4 top-1/2 -translate-y-1/2 text-xs text-white/45 pointer-events-none">
+                    <span className="absolute right-4 top-1/2 -translate-y-1/2 text-xs text-slate-500 dark:text-white/45 pointer-events-none">
                       {isEn ? 'mos' : 'เดือน'}
                     </span>
                   </div>
@@ -333,7 +333,7 @@ export function SimulatorTab({
               {simInputMode === 'total' && (
                 <div className="glass-subpanel rounded-2xl p-4 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs font-medium text-white/75">
+                    <span className="text-xs font-medium text-slate-700 dark:text-white/75">
                       {isEn ? 'Interest Calculation' : 'ประเภทดอกเบี้ย'}
                     </span>
                     <div className="flex items-center gap-1.5 flex-wrap">
@@ -346,8 +346,8 @@ export function SimulatorTab({
                             onClick={() => setInterestType(opt.value)}
                             className={`px-3 py-1.5 text-xs font-medium rounded-full transition-colors cursor-pointer ${
                               active
-                                ? 'bg-[#FAF8EC] text-[#181816]'
-                                : 'bg-white/[0.06] text-white/70 hover:text-white border border-white/10'
+                                ? 'bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#181816]'
+                                : 'bg-slate-900/[0.05] dark:bg-white/[0.06] text-slate-700 dark:text-white/70 hover:text-slate-950 dark:hover:text-white border border-slate-900/10 dark:border-white/10'
                             }`}
                           >
                             {isEn ? opt.en : opt.th}
@@ -359,7 +359,7 @@ export function SimulatorTab({
 
                   {interestType !== 'zero' && (
                     <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                      <span className="text-xs text-white/60">
+                      <span className="text-xs text-slate-600 dark:text-white/60">
                         {interestType === 'flat'
                           ? isEn
                             ? 'Flat interest rate (% per year on full principal)'
@@ -376,9 +376,9 @@ export function SimulatorTab({
                           step={0.1}
                           value={interestRateRaw}
                           onChange={(e) => setInterestRateRaw(e.target.value)}
-                          className="w-full pl-3.5 pr-11 py-2 text-sm font-mono tabular-nums text-white bg-black/35 border border-white/15 rounded-xl focus:outline-none focus:border-[#FAF8EC]/60"
+                          className="w-full pl-3.5 pr-11 py-2 text-sm font-mono tabular-nums text-slate-900 dark:text-white bg-white/80 dark:bg-black/35 border border-slate-900/15 dark:border-white/15 rounded-xl focus:outline-none focus:border-sky-500/70 dark:focus:border-[#FAF8EC]/60"
                         />
-                        <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] text-white/50 pointer-events-none">
+                        <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] text-slate-500 dark:text-white/50 pointer-events-none">
                           {isEn ? '%/yr' : '%/ปี'}
                         </span>
                       </div>
@@ -389,7 +389,7 @@ export function SimulatorTab({
 
               {/* Quick Term Capsule Buttons */}
               <div className="flex items-center gap-1.5 flex-wrap pt-1">
-                <span className="text-xs text-white/55 mr-1">
+                <span className="text-xs text-slate-500 dark:text-white/55 mr-1">
                   {isEn ? 'Quick term:' : 'เลือกระยะผ่อน:'}
                 </span>
                 {PRESET_MONTHS.map((m) => {
@@ -401,8 +401,8 @@ export function SimulatorTab({
                       onClick={() => setSimMonthsRaw(String(m))}
                       className={`px-3.5 py-1.5 text-xs font-mono tabular-nums rounded-full border transition-colors cursor-pointer ${
                         selected
-                          ? 'bg-[#FAF8EC] text-[#181816] border-[#FAF8EC] font-medium'
-                          : 'bg-white/[0.05] text-white/75 border-white/15 hover:bg-white/[0.12] hover:text-white'
+                          ? 'bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#181816] border-sky-600 dark:border-[#FAF8EC] font-medium'
+                          : 'bg-white/60 dark:bg-white/[0.05] text-slate-700 dark:text-white/75 border-slate-900/15 dark:border-white/15 hover:bg-slate-900/10 dark:hover:bg-sky-500/12 dark:bg-white/[0.12] hover:text-slate-950 dark:hover:text-white'
                       }`}
                     >
                       {m} {isEn ? 'm' : 'งวด'}
@@ -413,14 +413,14 @@ export function SimulatorTab({
             </div>
           </div>
 
-          <div className="mt-7 pt-5 border-t border-white/10 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-white/65">
+          <div className="mt-7 pt-5 border-t border-slate-900/10 dark:border-white/10 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-white/65">
               <span>
                 {isEn
                   ? `Safe purchase limit (${simMonths} mos at 0%, DSR ≤ ${safeDsrLimit}%)`
                   : `วงเงินซื้อของที่ยังอยู่ในเกณฑ์ปลอดภัย (${simMonths} งวด 0%, เพดาน ${safeDsrLimit}%)`}
               </span>
-              <span className="font-mono tabular-nums text-sm font-semibold text-[#FAF8EC]">
+              <span className="font-mono tabular-nums text-sm font-semibold text-sky-700 dark:text-[#FAF8EC]">
                 {monthlyIncome > 0
                   ? isEn
                     ? `Up to ~${formatTHB(maxSafeTotalForTerm)}`
@@ -432,7 +432,7 @@ export function SimulatorTab({
             </div>
 
             {savedNotice && (
-              <div className="text-xs font-medium text-emerald-200 bg-emerald-500/15 border border-emerald-400/25 rounded-xl px-4 py-2.5">
+              <div className="text-xs font-medium text-emerald-800 dark:text-emerald-200 bg-emerald-500/15 border border-emerald-600/25 dark:border-emerald-400/25 rounded-xl px-4 py-2.5">
                 {savedNotice}
               </div>
             )}
@@ -635,10 +635,10 @@ export function SimulatorTab({
       <section className="glass-panel rounded-[28px] p-6 sm:p-7 space-y-5">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h2 className="text-lg font-semibold text-white">
+            <h2 className="text-lg font-semibold text-slate-900 dark:text-white">
               {isEn ? 'Compare: Finance Now vs. Save & Buy Cash' : 'เทียบความคุ้ม: ซื้อผ่อนเลย vs เก็บเงินซื้อสด'}
             </h2>
-            <p className="text-xs sm:text-sm text-white/60 mt-0.5">
+            <p className="text-xs sm:text-sm text-slate-600 dark:text-white/60 mt-0.5">
               {isEn
                 ? 'See how much interest you avoid and how quickly you can buy debt-free from your Headroom.'
                 : 'เปรียบเทียบต้นทุนดอกเบี้ยและระยะเวลา หากเลือกออมจากพื้นที่เหลือเพื่อซื้อสดแทนการก่อหนี้'}
@@ -646,12 +646,12 @@ export function SimulatorTab({
           </div>
 
           {goalNotice && (
-            <div className="inline-flex items-center gap-3 text-xs font-medium text-emerald-200 bg-emerald-500/15 border border-emerald-400/25 rounded-full px-4 py-1.5">
+            <div className="inline-flex items-center gap-3 text-xs font-medium text-emerald-800 dark:text-emerald-200 bg-emerald-500/15 border border-emerald-600/25 dark:border-emerald-400/25 rounded-full px-4 py-1.5">
               <span>{goalNotice}</span>
               <button
                 type="button"
                 onClick={onNavigateToGoals}
-                className="underline underline-offset-2 text-[#FAF8EC] cursor-pointer whitespace-nowrap"
+                className="underline underline-offset-2 text-sky-700 dark:text-[#FAF8EC] cursor-pointer whitespace-nowrap"
               >
                 {isEn ? 'View Goals →' : 'ดูแท็บเป้าหมาย →'}
               </button>
@@ -660,7 +660,7 @@ export function SimulatorTab({
         </div>
 
         {!hasSim ? (
-          <div className="py-6 border-t border-white/10 text-center text-xs sm:text-sm text-white/55">
+          <div className="py-6 border-t border-slate-900/10 dark:border-white/10 text-center text-xs sm:text-sm text-slate-500 dark:text-white/55">
             {isEn
               ? 'Enter an item price above to compare financing vs. saving up to buy cash.'
               : 'กรอกราคาสินค้าด้านบน เพื่อเปรียบเทียบความคุ้มค่าระหว่างการผ่อนกับการเก็บเงินซื้อสด'}
@@ -671,31 +671,31 @@ export function SimulatorTab({
             <div className="lg:col-span-6 glass-subpanel rounded-[22px] p-5 sm:p-6 flex flex-col justify-between gap-5">
               <div className="space-y-4">
                 <div className="flex items-center justify-between gap-2">
-                  <div className="inline-flex items-center gap-2 text-sm font-semibold text-white">
-                    <CreditCard className="w-4 h-4 text-[#FAF8EC]" aria-hidden="true" />
+                  <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                    <CreditCard className="w-4 h-4 text-sky-700 dark:text-[#FAF8EC]" aria-hidden="true" />
                     <span>{isEn ? 'Option A · Finance Today' : 'ทางเลือก A · ผ่อนซื้อเลยวันนี้'}</span>
                   </div>
-                  <span className="text-xs text-white/55 font-mono tabular-nums">
+                  <span className="text-xs text-slate-500 dark:text-white/55 font-mono tabular-nums">
                     {simMonths} {isEn ? 'mos' : 'งวด'}
                   </span>
                 </div>
 
                 <div className="grid grid-cols-2 gap-4 pt-1">
                   <div>
-                    <div className="text-[11px] text-white/55">
+                    <div className="text-[11px] text-slate-500 dark:text-white/55">
                       {isEn ? 'Total Cost Paid' : 'ยอดจ่ายรวมจริง'}
                     </div>
-                    <div className="mt-1 font-mono tabular-nums text-2xl font-semibold text-white">
+                    <div className="mt-1 font-mono tabular-nums text-2xl font-semibold text-slate-900 dark:text-white">
                       {formatTHB(simTotalAmount)}
                     </div>
                   </div>
                   <div>
-                    <div className="text-[11px] text-white/55">
+                    <div className="text-[11px] text-slate-500 dark:text-white/55">
                       {isEn ? 'Extra Interest Cost' : 'ต้นทุนดอกเบี้ยเพิ่ม'}
                     </div>
                     <div
                       className={`mt-1 font-mono tabular-nums text-2xl font-semibold ${
-                        simTotalInterest > 0 ? 'text-amber-300' : 'text-emerald-300'
+                        simTotalInterest > 0 ? 'text-amber-700 dark:text-amber-300' : 'text-emerald-700 dark:text-emerald-300'
                       }`}
                     >
                       {simTotalInterest > 0 ? `+${formatTHB(simTotalInterest)}` : '฿0'}
@@ -703,27 +703,27 @@ export function SimulatorTab({
                   </div>
                 </div>
 
-                <dl className="pt-3 border-t border-white/10 space-y-2 text-xs">
+                <dl className="pt-3 border-t border-slate-900/10 dark:border-white/10 space-y-2 text-xs">
                   <div className="flex items-center justify-between">
-                    <dt className="text-white/55">{isEn ? 'Get item' : 'ได้ของเมื่อไหร่'}</dt>
-                    <dd className="text-white font-medium">{isEn ? 'Immediately' : 'ได้ของทันที'}</dd>
+                    <dt className="text-slate-500 dark:text-white/55">{isEn ? 'Get item' : 'ได้ของเมื่อไหร่'}</dt>
+                    <dd className="text-slate-900 dark:text-white font-medium">{isEn ? 'Immediately' : 'ได้ของทันที'}</dd>
                   </div>
                   <div className="flex items-center justify-between">
-                    <dt className="text-white/55">{isEn ? 'Monthly obligation' : 'ภาระผูกพันต่อเดือน'}</dt>
-                    <dd className="font-mono tabular-nums text-white">
+                    <dt className="text-slate-500 dark:text-white/55">{isEn ? 'Monthly obligation' : 'ภาระผูกพันต่อเดือน'}</dt>
+                    <dd className="font-mono tabular-nums text-slate-900 dark:text-white">
                       {formatTHB(simMonthlyAmount)}/{isEn ? 'mo' : 'ด.'}
                     </dd>
                   </div>
                   <div className="flex items-center justify-between">
-                    <dt className="text-white/55">{isEn ? 'Finished paying' : 'ผ่อนหมดเดือน'}</dt>
-                    <dd className="font-mono tabular-nums text-white/80">
+                    <dt className="text-slate-500 dark:text-white/55">{isEn ? 'Finished paying' : 'ผ่อนหมดเดือน'}</dt>
+                    <dd className="font-mono tabular-nums text-slate-700 dark:text-white/80">
                       {formatThaiMonthShort(installmentEndMonth, lang)}
                     </dd>
                   </div>
                 </dl>
               </div>
 
-              <div className="text-xs text-white/55 pt-3 border-t border-white/10">
+              <div className="text-xs text-slate-500 dark:text-white/55 pt-3 border-t border-slate-900/10 dark:border-white/10">
                 {afterVerdict === 'tight'
                   ? isEn
                     ? 'Warning: Financing pushes your budget past your safety ceiling.'

@@ -67,14 +67,14 @@ export function ThaiDatePicker({
             }
             setOpen((v) => !v);
           }}
-          className="w-full px-3.5 py-2.5 text-sm text-left bg-black/30 border border-white/15 hover:border-white/30 rounded-2xl flex items-center justify-between gap-2 transition-colors cursor-pointer focus:outline-none focus:border-[#FAF8EC]/60"
+          className="w-full px-3.5 py-2.5 text-sm text-left bg-white/80 dark:bg-black/30 border border-slate-900/15 dark:border-white/15 hover:border-slate-900/25 dark:hover:border-white/30 rounded-2xl flex items-center justify-between gap-2 transition-colors cursor-pointer focus:outline-none focus:border-sky-500/70 dark:focus:border-[#FAF8EC]/60"
         >
-          <span className={value ? 'text-white font-mono tabular-nums' : 'text-white/40'}>
+          <span className={value ? 'text-slate-900 dark:text-white font-mono tabular-nums' : 'text-slate-400 dark:text-white/40'}>
             {value
               ? formatDateDisplay(value, lang)
               : placeholder || (lang === 'en' ? 'Pick a date' : 'เลือกวันที่จากปฏิทิน')}
           </span>
-          <CalendarIcon className="w-4 h-4 text-white/55 shrink-0" aria-hidden="true" />
+          <CalendarIcon className="w-4 h-4 text-slate-500 dark:text-white/55 shrink-0" aria-hidden="true" />
         </button>
 
         {allowClear && value && (
@@ -82,7 +82,7 @@ export function ThaiDatePicker({
             type="button"
             onClick={() => onChange(undefined)}
             aria-label={lang === 'en' ? 'Clear date' : 'ล้างวันที่'}
-            className="w-9 h-9 rounded-full bg-white/[0.08] hover:bg-white/15 text-white/60 hover:text-white inline-flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+            className="w-9 h-9 rounded-full bg-slate-900/[0.06] dark:bg-white/[0.08] hover:bg-slate-900/12 dark:hover:bg-white/15 text-slate-600 dark:text-white/60 hover:text-slate-950 dark:hover:text-white inline-flex items-center justify-center shrink-0 transition-colors cursor-pointer"
           >
             <X className="w-3.5 h-3.5" aria-hidden="true" />
           </button>
@@ -90,30 +90,30 @@ export function ThaiDatePicker({
       </div>
 
       {open && (
-        <div className="mt-2 p-3.5 rounded-2xl bg-[#1E1D1B]/98 border border-white/15 shadow-2xl animate-panel-enter">
+        <div className="mt-2 p-3.5 rounded-2xl bg-[#1E1D1B]/98 border border-slate-900/15 dark:border-white/15 shadow-2xl animate-panel-enter">
           <div className="flex items-center justify-between gap-2 mb-3">
             <button
               type="button"
               onClick={() => setViewMonth((m) => addMonths(m, -1))}
-              className="p-1.5 rounded-full text-white/65 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+              className="p-1.5 rounded-full text-slate-600 dark:text-white/65 hover:text-slate-950 dark:hover:text-white hover:bg-slate-900/10 dark:hover:bg-white/10 transition-colors cursor-pointer"
               aria-label="Previous month"
             >
               <ChevronLeft className="w-4 h-4" aria-hidden="true" />
             </button>
-            <span className="text-xs font-semibold text-white">
+            <span className="text-xs font-semibold text-slate-900 dark:text-white">
               {formatThaiMonthFull(viewMonth, lang)}
             </span>
             <button
               type="button"
               onClick={() => setViewMonth((m) => addMonths(m, 1))}
-              className="p-1.5 rounded-full text-white/65 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+              className="p-1.5 rounded-full text-slate-600 dark:text-white/65 hover:text-slate-950 dark:hover:text-white hover:bg-slate-900/10 dark:hover:bg-white/10 transition-colors cursor-pointer"
               aria-label="Next month"
             >
               <ChevronRight className="w-4 h-4" aria-hidden="true" />
             </button>
           </div>
 
-          <div className="grid grid-cols-7 gap-1 text-center text-[10px] text-white/45 mb-1.5">
+          <div className="grid grid-cols-7 gap-1 text-center text-[10px] text-slate-500 dark:text-white/45 mb-1.5">
             {weekdays.map((wd) => (
               <span key={wd}>{wd}</span>
             ))}
@@ -132,10 +132,10 @@ export function ThaiDatePicker({
                   onClick={() => handleSelectDay(day)}
                   className={`w-7 h-7 mx-auto rounded-full flex items-center justify-center transition-colors cursor-pointer ${
                     isSelected
-                      ? 'bg-[#FAF8EC] text-[#181816] font-semibold'
+                      ? 'bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#181816] font-semibold'
                       : isToday
-                      ? 'border border-[#FAF8EC]/50 text-[#FAF8EC] hover:bg-white/15'
-                      : 'text-white/80 hover:bg-white/15'
+                      ? 'border border-sky-500/45 dark:border-[#FAF8EC]/50 text-sky-700 dark:text-[#FAF8EC] hover:bg-slate-900/12 dark:hover:bg-white/15'
+                      : 'text-slate-700 dark:text-white/80 hover:bg-slate-900/12 dark:hover:bg-white/15'
                   }`}
                 >
                   {day}
@@ -144,7 +144,7 @@ export function ThaiDatePicker({
             })}
           </div>
 
-          <div className="mt-3 pt-2.5 border-t border-white/10 flex items-center justify-between text-[11px]">
+          <div className="mt-3 pt-2.5 border-t border-slate-900/10 dark:border-white/10 flex items-center justify-between text-[11px]">
             <button
               type="button"
               onClick={() => {
@@ -152,14 +152,14 @@ export function ThaiDatePicker({
                 setViewMonth(todayKey.slice(0, 7));
                 setOpen(false);
               }}
-              className="text-[#FAF8EC] hover:underline underline-offset-2 cursor-pointer"
+              className="text-sky-700 dark:text-[#FAF8EC] hover:underline underline-offset-2 cursor-pointer"
             >
               {lang === 'en' ? 'Today' : 'วันนี้'}
             </button>
             <button
               type="button"
               onClick={() => setOpen(false)}
-              className="text-white/55 hover:text-white cursor-pointer"
+              className="text-slate-500 dark:text-white/55 hover:text-slate-950 dark:hover:text-white cursor-pointer"
             >
               {lang === 'en' ? 'Close' : 'ปิด'}
             </button>

@@ -130,7 +130,7 @@ interface MiniSparklineProps {
  */
 export function MiniSparkline({
   values,
-  strokeColor = '#FAF8EC',
+  strokeColor = 'var(--chart-accent)',
   width = 64,
   height = 22,
   className = '',

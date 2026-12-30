@@ -1,5 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Headroom">
-  <rect x="2" y="2" width="60" height="60" rx="15" fill="#FAF8EC" stroke="#141413" stroke-opacity="0.14" stroke-width="2" />
-  <path d="M18 16h8.5v12.5h11V16H46v32h-8.5V35.5h-11V48H18V16z" fill="#141413" />
-  <rect x="26.5" y="16" width="11" height="4.5" rx="2.25" fill="#10B981" />
-</svg>

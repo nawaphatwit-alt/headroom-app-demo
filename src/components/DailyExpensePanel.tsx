@@ -71,12 +71,12 @@ const CATEGORY_META: Record<
   ExpenseCategory,
   { Icon: typeof Coffee; barClass: string; textClass: string }
 > = {
-  food: { Icon: Coffee, barClass: 'bg-[#FAF8EC]', textClass: 'text-[#FAF8EC]' },
-  transport: { Icon: Car, barClass: 'bg-sky-300', textClass: 'text-sky-300' },
-  shopping: { Icon: ShoppingBag, barClass: 'bg-amber-300', textClass: 'text-amber-300' },
-  health: { Icon: HeartPulse, barClass: 'bg-emerald-300', textClass: 'text-emerald-300' },
+  food: { Icon: Coffee, barClass: 'bg-sky-600 dark:bg-[#FAF8EC]', textClass: 'text-sky-700 dark:text-[#FAF8EC]' },
+  transport: { Icon: Car, barClass: 'bg-sky-300', textClass: 'text-sky-700 dark:text-sky-300' },
+  shopping: { Icon: ShoppingBag, barClass: 'bg-amber-300', textClass: 'text-amber-700 dark:text-amber-300' },
+  health: { Icon: HeartPulse, barClass: 'bg-emerald-300', textClass: 'text-emerald-700 dark:text-emerald-300' },
   entertainment: { Icon: Film, barClass: 'bg-violet-300', textClass: 'text-violet-300' },
-  other: { Icon: MoreHorizontal, barClass: 'bg-white/45', textClass: 'text-white/75' },
+  other: { Icon: MoreHorizontal, barClass: 'bg-white/45', textClass: 'text-slate-700 dark:text-white/75' },
 };
 
 function defaultDateForMonth(monthKey: string, override?: string): string {
@@ -402,18 +402,18 @@ export function DailyExpensePanel({
       <SpotlightPanel className="rounded-[28px] p-5 sm:p-6 space-y-5">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <div className="text-xs text-white/55">
+            <div className="text-xs text-slate-500 dark:text-white/55">
               {isEn
                 ? `Actual Spending vs Living Budget · ${formatThaiMonthShort(activeMonth, lang)}`
                 : `รายจ่ายจริงเทียบงบกินอยู่ · ${formatThaiMonthShort(activeMonth, lang)}`}
             </div>
             <div className="mt-1.5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <span className="font-mono tabular-nums text-3xl sm:text-4xl font-semibold text-white sensitive-value">
+              <span className="font-mono tabular-nums text-3xl sm:text-4xl font-semibold text-slate-900 dark:text-white sensitive-value">
                 <AnimatedNumber value={analytics.totalSpent} />
-                <sup className="text-sm font-normal text-white/65 ml-0.5">฿</sup>
+                <sup className="text-sm font-normal text-slate-600 dark:text-white/65 ml-0.5">฿</sup>
               </span>
               {analytics.budget > 0 && (
-                <span className="text-sm text-white/55 font-mono tabular-nums sensitive-value">
+                <span className="text-sm text-slate-500 dark:text-white/55 font-mono tabular-nums sensitive-value">
                   / {formatTHB(analytics.budget)} ({Math.round(analytics.usedPercent)}%)
                 </span>
               )}
@@ -422,7 +422,7 @@ export function DailyExpensePanel({
 
           <div className="flex flex-wrap items-center gap-4 text-xs">
             <div className="text-right">
-              <div className="text-white/50">
+              <div className="text-slate-500 dark:text-white/50">
                 {isOverBudget
                   ? isEn
                     ? 'Over Budget'
@@ -434,10 +434,10 @@ export function DailyExpensePanel({
               <div
                 className={`mt-0.5 font-mono tabular-nums text-base font-semibold sensitive-value ${
                   isOverBudget
-                    ? 'text-rose-300'
+                    ? 'text-rose-700 dark:text-rose-300'
                     : isNearBudget
-                    ? 'text-amber-300'
-                    : 'text-emerald-300'
+                    ? 'text-amber-700 dark:text-amber-300'
+                    : 'text-emerald-700 dark:text-emerald-300'
                 }`}
               >
                 {analytics.budget > 0
@@ -448,15 +448,15 @@ export function DailyExpensePanel({
               </div>
             </div>
 
-            <div className="h-7 w-px bg-white/12 hidden sm:block" aria-hidden="true" />
+            <div className="h-7 w-px bg-slate-900/[0.08] dark:bg-white/12 hidden sm:block" aria-hidden="true" />
 
             <div className="text-right">
-              <div className="text-white/50">
+              <div className="text-slate-500 dark:text-white/50">
                 {isEn
                   ? `Safe Daily (${analytics.daysRemaining}d left)`
                   : `ใช้ได้เฉลี่ย/วัน (เหลือ ${analytics.daysRemaining} วัน)`}
               </div>
-              <div className="mt-0.5 font-mono tabular-nums text-base font-semibold text-[#FAF8EC] sensitive-value">
+              <div className="mt-0.5 font-mono tabular-nums text-base font-semibold text-sky-700 dark:text-[#FAF8EC] sensitive-value">
                 {analytics.budget > 0 && analytics.daysRemaining > 0
                   ? `${formatTHB(analytics.safeDailySpend)}/${isEn ? 'd' : 'วัน'}`
                   : '—'}
@@ -470,7 +470,7 @@ export function DailyExpensePanel({
                   setBudgetDraft(livingExpense > 0 ? formatCurrencyInputValue(livingExpense) : '');
                   setEditingBudget((v) => !v);
                 }}
-                className="px-3.5 py-2 text-xs font-medium text-white/80 hover:text-white bg-white/[0.08] hover:bg-white/[0.14] border border-white/12 rounded-full transition-colors cursor-pointer whitespace-nowrap"
+                className="px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-white/80 hover:text-slate-950 dark:hover:text-white bg-slate-900/[0.06] dark:bg-white/[0.08] hover:bg-slate-900/12 dark:hover:bg-white/[0.14] border border-slate-900/12 dark:border-white/12 rounded-full transition-colors cursor-pointer whitespace-nowrap"
               >
                 {isEn ? 'Edit Budget' : 'ปรับงบกินอยู่'}
               </button>
@@ -485,7 +485,7 @@ export function DailyExpensePanel({
             className="glass-subpanel rounded-2xl p-4 flex flex-wrap items-end gap-3 animate-panel-enter"
           >
             <label className="flex-1 min-w-[180px]">
-              <span className="block text-xs text-white/65 mb-1">
+              <span className="block text-xs text-slate-600 dark:text-white/65 mb-1">
                 {isEn ? 'Monthly Living Budget (THB)' : 'งบกินอยู่รายเดือน (บาท)'}
               </span>
               <input
@@ -494,19 +494,19 @@ export function DailyExpensePanel({
                 value={budgetDraft}
                 onChange={(e) => setBudgetDraft(sanitizeDecimalInput(e.target.value))}
                 placeholder="12000.00"
-                className="w-full px-3.5 py-2 text-sm font-mono tabular-nums text-white bg-black/35 border border-white/15 rounded-xl focus:outline-none focus:border-[#FAF8EC]/60"
+                className="w-full px-3.5 py-2 text-sm font-mono tabular-nums text-slate-900 dark:text-white bg-white/80 dark:bg-black/35 border border-slate-900/15 dark:border-white/15 rounded-xl focus:outline-none focus:border-sky-500/70 dark:focus:border-[#FAF8EC]/60"
               />
             </label>
             <button
               type="submit"
-              className="px-4 py-2 text-xs font-medium bg-[#FAF8EC] text-[#181816] hover:bg-white rounded-full cursor-pointer whitespace-nowrap"
+              className="px-4 py-2 text-xs font-medium bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#181816] hover:bg-slate-800 dark:hover:bg-white rounded-full cursor-pointer whitespace-nowrap"
             >
               {isEn ? 'Save' : 'บันทึก'}
             </button>
             <button
               type="button"
               onClick={() => setEditingBudget(false)}
-              className="px-3 py-2 text-xs text-white/65 hover:text-white cursor-pointer"
+              className="px-3 py-2 text-xs text-slate-600 dark:text-white/65 hover:text-slate-950 dark:hover:text-white cursor-pointer"
             >
               {isEn ? 'Cancel' : 'ยกเลิก'}
             </button>
@@ -515,7 +515,7 @@ export function DailyExpensePanel({
 
         {/* Budget Progress Track */}
         <div className="space-y-1.5">
-          <div className="h-2.5 w-full rounded-full bg-white/[0.08] overflow-hidden">
+          <div className="h-2.5 w-full rounded-full bg-slate-900/[0.06] dark:bg-white/[0.08] overflow-hidden">
             <div
               style={{ width: `${barWidthPct}%` }}
               className={`h-full rounded-full transition-all duration-300 ${
@@ -523,12 +523,12 @@ export function DailyExpensePanel({
                   ? 'bg-rose-400'
                   : isNearBudget
                   ? 'bg-amber-300'
-                  : 'bg-[#FAF8EC]'
+                  : 'bg-sky-600 dark:bg-[#FAF8EC]'
               }`}
             />
           </div>
           {isOverBudget && (
-            <div className="inline-flex items-center gap-1.5 text-xs text-rose-300">
+            <div className="inline-flex items-center gap-1.5 text-xs text-rose-700 dark:text-rose-300">
               <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span>
                 {isEn
@@ -538,7 +538,7 @@ export function DailyExpensePanel({
             </div>
           )}
           {analytics.budget === 0 && (
-            <p className="text-xs text-white/55">
+            <p className="text-xs text-slate-500 dark:text-white/55">
               {isEn
                 ? 'Set a monthly living budget above to track remaining daily spending allowance.'
                 : 'ระบุงบกินอยู่รายเดือนด้านบนเพื่อดูยอดงบคงเหลือและงบปลอดภัยต่อวัน'}
@@ -551,13 +551,13 @@ export function DailyExpensePanel({
       <section className="glass-panel rounded-[28px] p-5 sm:p-6 space-y-4">
         {/* 1-Tap Quick Presets Strip (100% offline, customizable) */}
         {!editingId && (
-          <div className="pb-4 border-b border-white/10 space-y-2.5">
+          <div className="pb-4 border-b border-slate-900/10 dark:border-white/10 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="inline-flex items-center gap-1.5 text-xs font-medium text-white/75">
-                <Zap className="w-3.5 h-3.5 text-[#FAF8EC]" aria-hidden="true" />
+              <div className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 dark:text-white/75">
+                <Zap className="w-3.5 h-3.5 text-sky-700 dark:text-[#FAF8EC]" aria-hidden="true" />
                 <span>{isEn ? '1-Tap Quick Presets' : 'ปุ่มลัดจดไว (คลิกเดียว)'}</span>
                 {presetFlash && (
-                  <span className="inline-flex items-center gap-1 text-emerald-300 font-normal ml-1.5 animate-panel-enter">
+                  <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-300 font-normal ml-1.5 animate-panel-enter">
                     <Check className="w-3 h-3" aria-hidden="true" />
                     {presetFlash}
                   </span>
@@ -566,7 +566,7 @@ export function DailyExpensePanel({
               <button
                 type="button"
                 onClick={() => setManagingPresets((v) => !v)}
-                className="text-xs text-white/60 hover:text-[#FAF8EC] transition-colors cursor-pointer whitespace-nowrap"
+                className="text-xs text-slate-600 dark:text-white/60 hover:text-sky-700 dark:hover:text-[#FAF8EC] transition-colors cursor-pointer whitespace-nowrap"
               >
                 {managingPresets
                   ? isEn
@@ -584,18 +584,18 @@ export function DailyExpensePanel({
                 return managingPresets ? (
                   <div
                     key={preset.id}
-                    className="inline-flex items-center gap-1.5 pl-3 pr-1.5 py-1.5 text-xs rounded-full bg-white/[0.08] border border-white/15 text-white"
+                    className="inline-flex items-center gap-1.5 pl-3 pr-1.5 py-1.5 text-xs rounded-full bg-slate-900/[0.06] dark:bg-white/[0.08] border border-slate-900/15 dark:border-white/15 text-slate-900 dark:text-white"
                   >
                     <Icon className={`w-3.5 h-3.5 shrink-0 ${textClass}`} aria-hidden="true" />
                     <span>{preset.title}</span>
-                    <span className="font-mono tabular-nums text-white/65 sensitive-value">
+                    <span className="font-mono tabular-nums text-slate-600 dark:text-white/65 sensitive-value">
                       ฿{formatNumber(preset.amount)}
                     </span>
                     <button
                       type="button"
                       onClick={() => onDeletePreset(preset.id)}
                       aria-label={isEn ? `Delete ${preset.title}` : `ลบปุ่มลัด ${preset.title}`}
-                      className="w-5 h-5 rounded-full hover:bg-rose-500/25 text-white/65 hover:text-rose-200 inline-flex items-center justify-center cursor-pointer"
+                      className="w-5 h-5 rounded-full hover:bg-rose-500/25 text-slate-600 dark:text-white/65 hover:text-rose-800 dark:hover:text-rose-200 inline-flex items-center justify-center cursor-pointer"
                     >
                       <X className="w-3 h-3" aria-hidden="true" />
                     </button>
@@ -605,7 +605,7 @@ export function DailyExpensePanel({
                     key={preset.id}
                     type="button"
                     onClick={() => handleTapPreset(preset)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-full bg-white/[0.06] hover:bg-[#FAF8EC] text-white/85 hover:text-[#181816] border border-white/12 hover:border-[#FAF8EC] transition-colors cursor-pointer active:scale-[0.97] group whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-full bg-slate-900/[0.05] dark:bg-white/[0.06] hover:bg-slate-900 dark:bg-[#FAF8EC] text-slate-800 dark:text-white/85 hover:text-slate-950 dark:hover:text-white dark:text-[#181816] border border-slate-900/12 dark:border-white/12 hover:border-[#FAF8EC] transition-colors cursor-pointer active:scale-[0.97] group whitespace-nowrap"
                   >
                     <Icon
                       className={`w-3.5 h-3.5 shrink-0 ${textClass} group-hover:text-[#181816] transition-colors`}
@@ -619,7 +619,7 @@ export function DailyExpensePanel({
                 );
               })}
               {expensePresets.length === 0 && !managingPresets && (
-                <span className="text-xs text-white/45">
+                <span className="text-xs text-slate-500 dark:text-white/45">
                   {isEn
                     ? 'No quick presets yet — click "Manage presets" to add frequent items.'
                     : 'ยังไม่มีปุ่มลัด — กด “จัดการปุ่มลัด” เพื่อเพิ่มรายการที่ใช้จ่ายบ่อย'}
@@ -640,10 +640,10 @@ export function DailyExpensePanel({
                     if (presetError) setPresetError('');
                   }}
                   placeholder={isEn ? 'Preset label (e.g. Iced Latte)' : 'ชื่อปุ่มลัด เช่น กาแฟ, BTS'}
-                  className="sm:col-span-4 px-3 py-2 text-xs text-white placeholder:text-white/35 bg-black/30 border border-white/15 rounded-xl focus:outline-none focus:border-[#FAF8EC]/60"
+                  className="sm:col-span-4 px-3 py-2 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-white/35 bg-white/80 dark:bg-black/30 border border-slate-900/15 dark:border-white/15 rounded-xl focus:outline-none focus:border-sky-500/70 dark:focus:border-[#FAF8EC]/60"
                 />
                 <div className="sm:col-span-3 relative">
-                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-mono text-white/45 pointer-events-none">
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-mono text-slate-500 dark:text-white/45 pointer-events-none">
                     ฿
                   </span>
                   <input
@@ -655,29 +655,29 @@ export function DailyExpensePanel({
                       if (presetError) setPresetError('');
                     }}
                     placeholder="65.00"
-                    className="w-full pl-7 pr-3 py-2 text-xs font-mono tabular-nums text-white placeholder:text-white/35 bg-black/30 border border-white/15 rounded-xl focus:outline-none focus:border-[#FAF8EC]/60"
+                    className="w-full pl-7 pr-3 py-2 text-xs font-mono tabular-nums text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-white/35 bg-white/80 dark:bg-black/30 border border-slate-900/15 dark:border-white/15 rounded-xl focus:outline-none focus:border-sky-500/70 dark:focus:border-[#FAF8EC]/60"
                   />
                 </div>
                 <select
                   value={presetCategory}
                   onChange={(e) => setPresetCategory(e.target.value as ExpenseCategory)}
-                  className="sm:col-span-3 px-3 py-2 text-xs text-white bg-[#1B1A18] border border-white/15 rounded-xl focus:outline-none focus:border-[#FAF8EC]/60"
+                  className="sm:col-span-3 px-3 py-2 text-xs text-slate-900 dark:text-white bg-white/95 dark:bg-[#1B1A18] border border-slate-900/15 dark:border-white/15 rounded-xl focus:outline-none focus:border-sky-500/70 dark:focus:border-[#FAF8EC]/60"
                 >
                   {EXPENSE_CATEGORY_ORDER.map((cat) => (
-                    <option key={cat} value={cat}>
+                    <option key={cat} value={cat} className="bg-white text-slate-900 dark:bg-[#1B1A18] dark:text-white">
                       {getExpenseCategoryLabel(cat, lang)}
                     </option>
                   ))}
                 </select>
                 <button
                   type="submit"
-                  className="sm:col-span-2 inline-flex items-center justify-center gap-1 px-3 py-2 text-xs font-medium bg-[#FAF8EC] text-[#181816] hover:bg-white rounded-full cursor-pointer whitespace-nowrap"
+                  className="sm:col-span-2 inline-flex items-center justify-center gap-1 px-3 py-2 text-xs font-medium bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#181816] hover:bg-slate-800 dark:hover:bg-white rounded-full cursor-pointer whitespace-nowrap"
                 >
                   <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                   {isEn ? 'Add' : 'เพิ่ม'}
                 </button>
                 {presetError && (
-                  <p className="sm:col-span-12 text-xs text-rose-300 font-medium">{presetError}</p>
+                  <p className="sm:col-span-12 text-xs text-rose-700 dark:text-rose-300 font-medium">{presetError}</p>
                 )}
               </form>
             )}
@@ -685,7 +685,7 @@ export function DailyExpensePanel({
         )}
 
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-sm font-semibold text-white">
+          <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
             {editingId
               ? isEn
                 ? 'Edit Expense Entry'
@@ -699,7 +699,7 @@ export function DailyExpensePanel({
               <button
                 type="button"
                 onClick={resetForm}
-                className="inline-flex items-center gap-1 text-xs text-white/60 hover:text-white cursor-pointer"
+                className="inline-flex items-center gap-1 text-xs text-slate-600 dark:text-white/60 hover:text-slate-950 dark:hover:text-white cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" aria-hidden="true" />
                 {isEn ? 'Cancel edit' : 'ยกเลิกแก้ไข'}
@@ -709,7 +709,7 @@ export function DailyExpensePanel({
               type="button"
               onClick={() => slipInputRef.current?.click()}
               disabled={uploadingSlip}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-white/75 hover:text-[#FAF8EC] transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 dark:text-white/75 hover:text-sky-700 dark:hover:text-[#FAF8EC] transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50"
             >
               <Camera className="w-3.5 h-3.5" aria-hidden="true" />
               <span>
@@ -736,7 +736,7 @@ export function DailyExpensePanel({
             <button
               type="button"
               onClick={() => setShowDetails((v) => !v)}
-              className="inline-flex items-center gap-1 text-xs font-medium text-[#FAF8EC] hover:underline underline-offset-4 cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1 text-xs font-medium text-sky-700 dark:text-[#FAF8EC] hover:underline underline-offset-4 cursor-pointer whitespace-nowrap"
             >
               <span>
                 {showDetails
@@ -769,8 +769,8 @@ export function DailyExpensePanel({
                   onClick={() => setCategory(cat)}
                   className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-full transition-colors whitespace-nowrap cursor-pointer ${
                     active
-                      ? 'bg-[#FAF8EC] text-[#181816] shadow-xs'
-                      : 'bg-white/[0.06] text-white/75 border border-white/10 hover:bg-white/[0.12] hover:text-white'
+                      ? 'bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#181816] shadow-xs'
+                      : 'bg-slate-900/[0.05] dark:bg-white/[0.06] text-slate-700 dark:text-white/75 border border-slate-900/10 dark:border-white/10 hover:bg-slate-900/10 dark:hover:bg-sky-500/12 dark:bg-white/[0.12] hover:text-slate-950 dark:hover:text-white'
                   }`}
                 >
                   <Icon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
@@ -783,7 +783,7 @@ export function DailyExpensePanel({
           {/* Primary Amount + Optional Title + Save Button */}
           <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center">
             <div className="sm:col-span-3 relative">
-              <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-mono text-white/45 pointer-events-none">
+              <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-mono text-slate-500 dark:text-white/45 pointer-events-none">
                 ฿
               </span>
               <input
@@ -795,7 +795,7 @@ export function DailyExpensePanel({
                   if (formError) setFormError('');
                 }}
                 placeholder={isEn ? 'Amount (120.50)' : 'ยอดจ่าย (120.50)'}
-                className="w-full pl-8 pr-3.5 py-2.5 text-sm font-mono tabular-nums text-white placeholder:text-white/35 bg-black/30 border border-white/15 rounded-2xl focus:outline-none focus:border-[#FAF8EC]/60"
+                className="w-full pl-8 pr-3.5 py-2.5 text-sm font-mono tabular-nums text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-white/35 bg-white/80 dark:bg-black/30 border border-slate-900/15 dark:border-white/15 rounded-2xl focus:outline-none focus:border-sky-500/70 dark:focus:border-[#FAF8EC]/60"
               />
             </div>
 
@@ -809,7 +809,7 @@ export function DailyExpensePanel({
                     ? 'Note / item name'
                     : 'ชื่อรายการ เช่น กาแฟ BTS'
                 }
-                className="w-full px-3.5 py-2.5 text-sm text-white placeholder:text-white/35 bg-black/30 border border-white/15 rounded-2xl focus:outline-none focus:border-[#FAF8EC]/60"
+                className="w-full px-3.5 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-white/35 bg-white/80 dark:bg-black/30 border border-slate-900/15 dark:border-white/15 rounded-2xl focus:outline-none focus:border-sky-500/70 dark:focus:border-[#FAF8EC]/60"
               />
             </div>
 
@@ -818,7 +818,7 @@ export function DailyExpensePanel({
                 aria-label={isEn ? 'Payment Source' : 'จ่ายจากบัญชี / บัตร'}
                 value={paymentSource}
                 onChange={(e) => setPaymentSource(e.target.value)}
-                className="w-full px-3 py-2.5 text-xs sm:text-sm text-white bg-[#1B1A18] border border-white/15 rounded-2xl focus:outline-none focus:border-[#FAF8EC]/60 cursor-pointer"
+                className="w-full px-3 py-2.5 text-xs sm:text-sm text-slate-900 dark:text-white bg-white/95 dark:bg-[#1B1A18] border border-slate-900/15 dark:border-white/15 rounded-2xl focus:outline-none focus:border-sky-500/70 dark:focus:border-[#FAF8EC]/60 cursor-pointer"
               >
                 {cashAssets.length > 0 && (
                   <optgroup
@@ -827,21 +827,21 @@ export function DailyExpensePanel({
                     }
                   >
                     {cashAssets.map((a) => (
-                      <option key={a.id} value={`asset:${a.id}`}>
+                      <option key={a.id} value={`asset:${a.id}`} className="bg-white text-slate-900 dark:bg-[#1B1A18] dark:text-white">
                         {a.name} ({formatTHB(a.amount)})
                       </option>
                     ))}
                   </optgroup>
                 )}
                 <optgroup label={isEn ? 'Budget Only' : 'ไม่ผูกบัญชี'}>
-                  <option value="cash-unlinked">
+                  <option value="cash-unlinked" className="bg-white text-slate-900 dark:bg-[#1B1A18] dark:text-white">
                     {isEn ? 'Cash / PromptPay' : 'เงินสดทั่วไป (ไม่หักบัญชี)'}
                   </option>
                 </optgroup>
                 {creditCards.length > 0 && (
                   <optgroup label={isEn ? 'Credit Cards' : 'บัตรเครดิต'}>
                     {creditCards.map((c) => (
-                      <option key={c.id} value={`card:${c.id}`}>
+                      <option key={c.id} value={`card:${c.id}`} className="bg-white text-slate-900 dark:bg-[#1B1A18] dark:text-white">
                         {c.name}
                         {c.last4 ? ` ••${c.last4}` : ''}
                       </option>
@@ -854,7 +854,7 @@ export function DailyExpensePanel({
             <div className="sm:col-span-3">
               <button
                 type="submit"
-                className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-sm font-medium bg-[#FAF8EC] text-[#181816] hover:bg-white rounded-full transition-colors cursor-pointer whitespace-nowrap active:scale-[0.98]"
+                className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-sm font-medium bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#181816] hover:bg-slate-800 dark:hover:bg-white rounded-full transition-colors cursor-pointer whitespace-nowrap active:scale-[0.98]"
               >
                 <Plus className="w-4 h-4" aria-hidden="true" />
                 <span>
@@ -872,10 +872,10 @@ export function DailyExpensePanel({
 
           {/* Expandable Details (Calendar Date, Note, Local Slip Photo) */}
           {showDetails && (
-            <div className="space-y-3 pt-2 border-t border-white/10 animate-panel-enter">
+            <div className="space-y-3 pt-2 border-t border-slate-900/10 dark:border-white/10 animate-panel-enter">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div>
-                  <span className="block text-xs text-white/65 mb-1">
+                  <span className="block text-xs text-slate-600 dark:text-white/65 mb-1">
                     {isEn ? 'Date' : 'วันที่ใช้จ่าย'}
                   </span>
                   <ThaiDatePicker
@@ -886,7 +886,7 @@ export function DailyExpensePanel({
                 </div>
 
                 <label className="block">
-                  <span className="block text-xs text-white/65 mb-1">
+                  <span className="block text-xs text-slate-600 dark:text-white/65 mb-1">
                     {isEn ? 'Extra Note' : 'หมายเหตุเพิ่มเติม'}
                   </span>
                   <input
@@ -894,7 +894,7 @@ export function DailyExpensePanel({
                     value={note}
                     onChange={(e) => setNote(e.target.value)}
                     placeholder={isEn ? 'Optional note' : 'บันทึกเพิ่มเติม'}
-                    className="w-full px-3.5 py-2.5 text-sm text-white placeholder:text-white/35 bg-black/30 border border-white/15 rounded-2xl focus:outline-none focus:border-[#FAF8EC]/60"
+                    className="w-full px-3.5 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-white/35 bg-white/80 dark:bg-black/30 border border-slate-900/15 dark:border-white/15 rounded-2xl focus:outline-none focus:border-sky-500/70 dark:focus:border-[#FAF8EC]/60"
                   />
                 </label>
               </div>
@@ -906,13 +906,13 @@ export function DailyExpensePanel({
                     <img
                       src={imageUrl}
                       alt={isEn ? 'Attached slip preview' : 'ตัวอย่างรูปสลิป'}
-                      className="w-11 h-11 rounded-xl object-cover border border-white/15 shrink-0"
+                      className="w-11 h-11 rounded-xl object-cover border border-slate-900/15 dark:border-white/15 shrink-0"
                     />
                     <div className="min-w-0">
-                      <div className="text-xs font-medium text-white truncate">
+                      <div className="text-xs font-medium text-slate-900 dark:text-white truncate">
                         {isEn ? 'Slip / receipt photo ready (saved locally)' : 'แนบรูปสลิปแล้ว (เก็บในเครื่อง 100%)'}
                       </div>
-                      <div className="text-[11px] text-white/50">
+                      <div className="text-[11px] text-slate-500 dark:text-white/50">
                         {isEn ? 'Compressed automatically in your browser' : 'ย่อขนาดอัตโนมัติในเบราว์เซอร์ ไม่ส่งออกนอกเครื่อง'}
                       </div>
                     </div>
@@ -921,7 +921,7 @@ export function DailyExpensePanel({
                     <button
                       type="button"
                       onClick={() => slipInputRef.current?.click()}
-                      className="px-3 py-1.5 text-xs text-white/75 hover:text-white bg-white/[0.08] hover:bg-white/[0.14] rounded-full cursor-pointer"
+                      className="px-3 py-1.5 text-xs text-slate-700 dark:text-white/75 hover:text-slate-950 dark:hover:text-white bg-slate-900/[0.06] dark:bg-white/[0.08] hover:bg-slate-900/12 dark:hover:bg-white/[0.14] rounded-full cursor-pointer"
                     >
                       {isEn ? 'Replace' : 'เปลี่ยนรูป'}
                     </button>
@@ -929,7 +929,7 @@ export function DailyExpensePanel({
                       type="button"
                       onClick={() => setImageUrl('')}
                       aria-label={isEn ? 'Remove slip photo' : 'ลบรูปสลิป'}
-                      className="w-7 h-7 rounded-full text-white/55 hover:text-rose-300 hover:bg-white/10 inline-flex items-center justify-center cursor-pointer"
+                      className="w-7 h-7 rounded-full text-slate-500 dark:text-white/55 hover:text-rose-700 dark:hover:text-rose-300 hover:bg-slate-900/10 dark:hover:bg-white/10 inline-flex items-center justify-center cursor-pointer"
                     >
                       <X className="w-3.5 h-3.5" aria-hidden="true" />
                     </button>
@@ -939,7 +939,7 @@ export function DailyExpensePanel({
             </div>
           )}
 
-          {formError && <p className="text-xs text-rose-300 font-medium">{formError}</p>}
+          {formError && <p className="text-xs text-rose-700 dark:text-rose-300 font-medium">{formError}</p>}
         </form>
       </section>
 
@@ -949,10 +949,10 @@ export function DailyExpensePanel({
         <section className="lg:col-span-5 glass-panel rounded-[28px] p-5 sm:p-6 space-y-4">
           <div className="flex items-center justify-between gap-2">
             <div>
-              <h3 className="text-sm font-semibold text-white">
+              <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
                 {isEn ? 'Category Budgets & Split' : 'งบและสัดส่วนแยกตามหมวด'}
               </h3>
-              <span className="text-[11px] text-white/50 font-mono tabular-nums">
+              <span className="text-[11px] text-slate-500 dark:text-white/50 font-mono tabular-nums">
                 {analytics.monthExpenses.length} {isEn ? 'entries' : 'รายการ'}
               </span>
             </div>
@@ -962,7 +962,7 @@ export function DailyExpensePanel({
                 onClick={() =>
                   editingCatBudgets ? setEditingCatBudgets(false) : openCatBudgetEditor()
                 }
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white/75 hover:text-white bg-white/[0.07] hover:bg-white/[0.13] border border-white/12 rounded-full transition-colors cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-white/75 hover:text-slate-950 dark:hover:text-white bg-slate-900/[0.06] dark:bg-white/[0.07] hover:bg-slate-900/12 dark:hover:bg-white/[0.13] border border-slate-900/12 dark:border-white/12 rounded-full transition-colors cursor-pointer whitespace-nowrap"
               >
                 <SlidersHorizontal className="w-3 h-3" aria-hidden="true" />
                 {editingCatBudgets
@@ -981,7 +981,7 @@ export function DailyExpensePanel({
               onSubmit={handleSaveCatBudgets}
               className="glass-subpanel rounded-2xl p-3.5 space-y-2.5 animate-panel-enter"
             >
-              <div className="text-[11px] text-white/60">
+              <div className="text-[11px] text-slate-600 dark:text-white/60">
                 {isEn
                   ? 'Optional monthly spending limit per category (leave blank for no limit).'
                   : 'ตั้งเพดานงบต่อเดือนแยกรายหมวด (เว้นว่างหากไม่จำกัด)'}
@@ -989,11 +989,11 @@ export function DailyExpensePanel({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {EXPENSE_CATEGORY_ORDER.map((cat) => (
                   <label key={cat} className="block">
-                    <span className="block text-[11px] text-white/65 mb-1 truncate">
+                    <span className="block text-[11px] text-slate-600 dark:text-white/65 mb-1 truncate">
                       {getExpenseCategoryLabel(cat, lang)}
                     </span>
                     <div className="relative">
-                      <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-mono text-white/40 pointer-events-none">
+                      <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-mono text-slate-400 dark:text-white/40 pointer-events-none">
                         ฿
                       </span>
                       <input
@@ -1007,7 +1007,7 @@ export function DailyExpensePanel({
                           }))
                         }
                         placeholder="0.00"
-                        className="w-full pl-6 pr-2.5 py-1.5 text-xs font-mono tabular-nums text-white bg-black/35 border border-white/15 rounded-xl focus:outline-none focus:border-[#FAF8EC]/60"
+                        className="w-full pl-6 pr-2.5 py-1.5 text-xs font-mono tabular-nums text-slate-900 dark:text-white bg-white/80 dark:bg-black/35 border border-slate-900/15 dark:border-white/15 rounded-xl focus:outline-none focus:border-sky-500/70 dark:focus:border-[#FAF8EC]/60"
                       />
                     </div>
                   </label>
@@ -1017,13 +1017,13 @@ export function DailyExpensePanel({
                 <button
                   type="button"
                   onClick={() => setEditingCatBudgets(false)}
-                  className="px-3 py-1.5 text-xs text-white/65 hover:text-white cursor-pointer"
+                  className="px-3 py-1.5 text-xs text-slate-600 dark:text-white/65 hover:text-slate-950 dark:hover:text-white cursor-pointer"
                 >
                   {isEn ? 'Cancel' : 'ยกเลิก'}
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-1.5 text-xs font-medium bg-[#FAF8EC] text-[#181816] hover:bg-white rounded-full cursor-pointer whitespace-nowrap"
+                  className="px-4 py-1.5 text-xs font-medium bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#181816] hover:bg-slate-800 dark:hover:bg-white rounded-full cursor-pointer whitespace-nowrap"
                 >
                   {isEn ? 'Save Caps' : 'บันทึกงบรายหมวด'}
                 </button>
@@ -1033,7 +1033,7 @@ export function DailyExpensePanel({
 
           {analytics.totalSpent === 0 &&
           Object.values(categoryBudgets).every((v) => !v || v <= 0) ? (
-            <p className="text-xs text-white/55 py-6 text-center">
+            <p className="text-xs text-slate-500 dark:text-white/55 py-6 text-center">
               {isEn
                 ? 'Log your first daily expense above or set category caps to track spending.'
                 : 'เริ่มจดรายจ่ายด้านบน หรือกดตั้งงบรายหมวดเพื่อคุมค่าใช้จ่ายแต่ละประเภท'}
@@ -1061,39 +1061,39 @@ export function DailyExpensePanel({
                         )
                       }
                       className={`w-full text-left p-2.5 -mx-2.5 rounded-2xl transition-colors cursor-pointer ${
-                        active ? 'bg-white/[0.09]' : 'hover:bg-white/[0.04]'
+                        active ? 'bg-slate-900/[0.07] dark:bg-white/[0.09]' : 'hover:bg-white/75 dark:hover:bg-white/[0.04]'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2 text-xs">
-                        <span className="inline-flex items-center gap-2 text-white/85 font-medium truncate">
+                        <span className="inline-flex items-center gap-2 text-slate-800 dark:text-white/85 font-medium truncate">
                           <Icon className={`w-3.5 h-3.5 shrink-0 ${meta.textClass}`} aria-hidden="true" />
                           <span className="truncate">
                             {getExpenseCategoryLabel(row.category, lang)}
                           </span>
-                          <span className="text-white/45 font-mono">({row.count})</span>
+                          <span className="text-slate-500 dark:text-white/45 font-mono">({row.count})</span>
                         </span>
-                        <span className="font-mono tabular-nums text-white shrink-0 sensitive-value">
+                        <span className="font-mono tabular-nums text-slate-900 dark:text-white shrink-0 sensitive-value">
                           {formatTHB(row.amount)}
                           {hasCap ? (
                             <span
                               className={`ml-1 ${
                                 isCatOver
-                                  ? 'text-rose-300'
+                                  ? 'text-rose-700 dark:text-rose-300'
                                   : isCatNear
-                                  ? 'text-amber-300'
-                                  : 'text-white/50'
+                                  ? 'text-amber-700 dark:text-amber-300'
+                                  : 'text-slate-500 dark:text-white/50'
                               }`}
                             >
                               / {formatTHB(cap)}
                             </span>
                           ) : (
-                            <span className="text-white/50 ml-1">
+                            <span className="text-slate-500 dark:text-white/50 ml-1">
                               ({Math.round(row.sharePercent)}%)
                             </span>
                           )}
                         </span>
                       </div>
-                      <div className="mt-1.5 h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
+                      <div className="mt-1.5 h-1.5 w-full rounded-full bg-slate-900/[0.07] dark:bg-white/10 overflow-hidden">
                         <div
                           style={{ width: `${Math.min(100, Math.max(row.amount > 0 ? 4 : 0, capPct))}%` }}
                           className={`h-full rounded-full transition-all duration-200 ${
@@ -1108,7 +1108,7 @@ export function DailyExpensePanel({
                       {hasCap && (isCatOver || isCatNear) && (
                         <div
                           className={`mt-1 text-[11px] ${
-                            isCatOver ? 'text-rose-300' : 'text-amber-300'
+                            isCatOver ? 'text-rose-700 dark:text-rose-300' : 'text-amber-700 dark:text-amber-300'
                           }`}
                         >
                           {isCatOver
@@ -1129,15 +1129,15 @@ export function DailyExpensePanel({
 
         {/* Daily Expense Ledger */}
         <section className="lg:col-span-7 glass-panel rounded-[28px] overflow-hidden">
-          <div className="px-5 sm:px-6 py-4 border-b border-white/10 flex flex-wrap items-center justify-between gap-3">
-            <h3 className="text-sm font-semibold text-white">
+          <div className="px-5 sm:px-6 py-4 border-b border-slate-900/10 dark:border-white/10 flex flex-wrap items-center justify-between gap-3">
+            <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
               {isEn ? 'Expense History' : 'รายการรายจ่ายประจำเดือน'}
             </h3>
             {categoryFilter !== 'all' && (
               <button
                 type="button"
                 onClick={() => setCategoryFilter('all')}
-                className="text-xs text-[#FAF8EC] hover:underline underline-offset-4 cursor-pointer"
+                className="text-xs text-sky-700 dark:text-[#FAF8EC] hover:underline underline-offset-4 cursor-pointer"
               >
                 {isEn ? 'Show all categories' : 'แสดงทุกหมวด'}
               </button>
@@ -1145,13 +1145,13 @@ export function DailyExpensePanel({
           </div>
 
           {filteredExpenses.length === 0 ? (
-            <div className="px-6 py-12 text-center text-sm text-white/55">
+            <div className="px-6 py-12 text-center text-sm text-slate-500 dark:text-white/55">
               {isEn
                 ? 'No daily expenses recorded for this month yet.'
                 : 'ยังไม่มีรายการรายจ่ายในเดือนนี้ — ลองจดรายการแรกด้านบนได้เลย'}
             </div>
           ) : (
-            <div className="divide-y divide-white/[0.08]">
+            <div className="divide-y divide-slate-900/[0.08] dark:divide-white/[0.08]">
               {filteredExpenses.map((exp) => {
                 const meta = CATEGORY_META[exp.category];
                 const Icon = meta.Icon;
@@ -1160,7 +1160,7 @@ export function DailyExpensePanel({
                 return (
                   <div
                     key={exp.id}
-                    className="px-5 sm:px-6 py-3.5 flex items-center justify-between gap-3 hover:bg-white/[0.03] transition-colors"
+                    className="px-5 sm:px-6 py-3.5 flex items-center justify-between gap-3 hover:bg-white/70 dark:hover:bg-white/[0.03] transition-colors"
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       {exp.imageUrl ? (
@@ -1175,7 +1175,7 @@ export function DailyExpensePanel({
                             })
                           }
                           title={isEn ? 'View slip photo' : 'ดูรูปสลิปแนบ'}
-                          className="w-9 h-9 rounded-xl overflow-hidden border border-white/20 shrink-0 cursor-pointer hover:opacity-90 transition-opacity"
+                          className="w-9 h-9 rounded-xl overflow-hidden border border-slate-900/15 dark:border-white/20 shrink-0 cursor-pointer hover:opacity-90 transition-opacity"
                         >
                           <img
                             src={exp.imageUrl}
@@ -1184,20 +1184,20 @@ export function DailyExpensePanel({
                           />
                         </button>
                       ) : (
-                        <div className="w-9 h-9 rounded-full bg-white/[0.08] flex items-center justify-center shrink-0">
+                        <div className="w-9 h-9 rounded-full bg-slate-900/[0.06] dark:bg-white/[0.08] flex items-center justify-center shrink-0">
                           <Icon className={`w-4 h-4 ${meta.textClass}`} aria-hidden="true" />
                         </div>
                       )}
                       <div className="min-w-0">
-                        <div className="text-sm font-medium text-white truncate">{exp.title}</div>
-                        <div className="text-xs text-white/55 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                        <div className="text-sm font-medium text-slate-900 dark:text-white truncate">{exp.title}</div>
+                        <div className="text-xs text-slate-500 dark:text-white/55 flex flex-wrap items-center gap-x-2 gap-y-0.5">
                           <span>{formatDateDisplay(exp.date, lang)}</span>
                           <span aria-hidden="true">·</span>
                           <span>{getExpenseCategoryLabel(exp.category, lang)}</span>
                           {linkedCard && (
                             <>
                               <span aria-hidden="true">·</span>
-                              <span className="inline-flex items-center gap-1 text-[#FAF8EC]/85">
+                              <span className="inline-flex items-center gap-1 text-sky-700 dark:text-[#FAF8EC]/85">
                                 <CreditCard className="w-3 h-3" aria-hidden="true" />
                                 {linkedCard}
                               </span>
@@ -1206,7 +1206,7 @@ export function DailyExpensePanel({
                           {linkedAsset && (
                             <>
                               <span aria-hidden="true">·</span>
-                              <span className="inline-flex items-center gap-1 text-emerald-300/90">
+                              <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-300/90">
                                 <Wallet className="w-3 h-3" aria-hidden="true" />
                                 {linkedAsset}
                               </span>
@@ -1223,7 +1223,7 @@ export function DailyExpensePanel({
                     </div>
 
                     <div className="flex items-center gap-1.5 shrink-0">
-                      <span className="font-mono tabular-nums text-sm font-semibold text-white sensitive-value mr-0.5">
+                      <span className="font-mono tabular-nums text-sm font-semibold text-slate-900 dark:text-white sensitive-value mr-0.5">
                         -{formatNumber(exp.amount)}฿
                       </span>
                       {exp.imageUrl && (
@@ -1238,7 +1238,7 @@ export function DailyExpensePanel({
                             })
                           }
                           aria-label={isEn ? 'View slip photo' : 'ดูรูปสลิป'}
-                          className="w-8 h-8 rounded-full text-white/55 hover:text-[#FAF8EC] hover:bg-white/10 inline-flex items-center justify-center transition-colors cursor-pointer"
+                          className="w-8 h-8 rounded-full text-slate-500 dark:text-white/55 hover:text-sky-700 dark:hover:text-[#FAF8EC] hover:bg-slate-900/10 dark:hover:bg-white/10 inline-flex items-center justify-center transition-colors cursor-pointer"
                         >
                           <ImageIcon className="w-3.5 h-3.5" aria-hidden="true" />
                         </button>
@@ -1247,7 +1247,7 @@ export function DailyExpensePanel({
                         type="button"
                         onClick={() => handleStartEdit(exp)}
                         aria-label={isEn ? 'Edit expense' : 'แก้ไขรายจ่าย'}
-                        className="w-8 h-8 rounded-full text-white/55 hover:text-white hover:bg-white/10 inline-flex items-center justify-center transition-colors cursor-pointer"
+                        className="w-8 h-8 rounded-full text-slate-500 dark:text-white/55 hover:text-slate-950 dark:hover:text-white hover:bg-slate-900/10 dark:hover:bg-white/10 inline-flex items-center justify-center transition-colors cursor-pointer"
                       >
                         <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
                       </button>
@@ -1255,7 +1255,7 @@ export function DailyExpensePanel({
                         type="button"
                         onClick={() => onDeleteExpense(exp.id)}
                         aria-label={isEn ? 'Delete expense' : 'ลบรายจ่าย'}
-                        className="w-8 h-8 rounded-full text-white/55 hover:text-rose-300 hover:bg-white/10 inline-flex items-center justify-center transition-colors cursor-pointer"
+                        className="w-8 h-8 rounded-full text-slate-500 dark:text-white/55 hover:text-rose-700 dark:hover:text-rose-300 hover:bg-slate-900/10 dark:hover:bg-white/10 inline-flex items-center justify-center transition-colors cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                       </button>
@@ -1272,7 +1272,7 @@ export function DailyExpensePanel({
       {previewSlip && (
         <ModalPortal onClose={() => setPreviewSlip(null)}>
           <div
-            className="no-print fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4"
+            className="no-print fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 dark:bg-black/80 backdrop-blur-md p-4"
             onClick={() => setPreviewSlip(null)}
             role="dialog"
             aria-modal="true"
@@ -1281,13 +1281,13 @@ export function DailyExpensePanel({
               className="w-full max-w-md glass-window rounded-[28px] overflow-hidden animate-panel-enter"
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="px-5 py-4 border-b border-white/10 flex items-center justify-between gap-3">
+              <div className="px-5 py-4 border-b border-slate-900/10 dark:border-white/10 flex items-center justify-between gap-3">
                 <div className="min-w-0">
-                  <div className="text-sm font-semibold text-white truncate">{previewSlip.title}</div>
-                  <div className="text-xs text-white/55 flex items-center gap-2">
+                  <div className="text-sm font-semibold text-slate-900 dark:text-white truncate">{previewSlip.title}</div>
+                  <div className="text-xs text-slate-500 dark:text-white/55 flex items-center gap-2">
                     <span>{formatDateDisplay(previewSlip.date, lang)}</span>
                     <span aria-hidden="true">·</span>
-                    <span className="font-mono tabular-nums text-[#FAF8EC] sensitive-value">
+                    <span className="font-mono tabular-nums text-sky-700 dark:text-[#FAF8EC] sensitive-value">
                       {formatTHB(previewSlip.amount)}
                     </span>
                   </div>
@@ -1296,12 +1296,12 @@ export function DailyExpensePanel({
                   type="button"
                   onClick={() => setPreviewSlip(null)}
                   aria-label={isEn ? 'Close preview' : 'ปิดรูปสลิป'}
-                  className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white inline-flex items-center justify-center cursor-pointer shrink-0"
+                  className="w-8 h-8 rounded-full bg-slate-900/[0.07] dark:bg-white/10 hover:bg-slate-900/15 dark:hover:bg-white/20 text-slate-900 dark:text-white inline-flex items-center justify-center cursor-pointer shrink-0"
                 >
                   <X className="w-4 h-4" aria-hidden="true" />
                 </button>
               </div>
-              <div className="p-4 bg-black/40 flex items-center justify-center max-h-[72vh] overflow-auto">
+              <div className="p-4 bg-white/80 dark:bg-black/40 flex items-center justify-center max-h-[72vh] overflow-auto">
                 <img
                   src={previewSlip.url}
                   alt={previewSlip.title}

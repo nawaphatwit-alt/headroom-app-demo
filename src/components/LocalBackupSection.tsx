@@ -152,17 +152,17 @@ export function LocalBackupSection({
       <section className="glass-panel rounded-2xl p-6 sm:p-7 space-y-5">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <h2 className="text-base sm:text-lg font-semibold text-white">
+            <h2 className="text-base sm:text-lg font-semibold text-slate-900 dark:text-white">
               {isEn ? 'Local Backup & Export (JSON / CSV)' : 'สำรองและนำเข้าข้อมูลในเครื่อง (JSON / CSV)'}
             </h2>
-            <p className="text-xs sm:text-sm text-white/60 mt-1 max-w-2xl">
+            <p className="text-xs sm:text-sm text-slate-600 dark:text-white/60 mt-1 max-w-2xl">
               {isEn
                 ? 'Download a full portable JSON snapshot (including goals, cards, incomes, and photos) or export your debt ledger as an Excel-ready CSV.'
                 : 'ดาวน์โหลดไฟล์สำรองข้อมูลทั้งหมดเป็น JSON เพื่อย้ายเครื่องหรือเก็บสำรอง หรือส่งออกรายการหนี้เป็นไฟล์ CSV สำหรับเปิดใน Excel ได้ทันที'}
             </p>
           </div>
 
-          <div className="text-xs text-white/50 font-mono tabular-nums">
+          <div className="text-xs text-slate-500 dark:text-white/50 font-mono tabular-nums">
             {state.items.length} {isEn ? 'debts' : 'หนี้'} · {state.creditCards.length}{' '}
             {isEn ? 'cards' : 'บัตร'} · {state.expenses.length} {isEn ? 'expenses' : 'รายจ่าย'} ·{' '}
             {state.assets.length} {isEn ? 'assets' : 'สินทรัพย์'} · {state.goals.length}{' '}
@@ -175,23 +175,23 @@ export function LocalBackupSection({
           <button
             type="button"
             onClick={handleExportJson}
-            className="glass-subpanel hover:bg-white/[0.11] rounded-2xl p-4 text-left flex items-center justify-between gap-3 transition-colors cursor-pointer group"
+            className="glass-subpanel hover:bg-slate-900/10 dark:hover:bg-sky-500/12 dark:bg-white/[0.11] rounded-2xl p-4 text-left flex items-center justify-between gap-3 transition-colors cursor-pointer group"
           >
             <div className="flex items-center gap-3 min-w-0">
-              <div className="w-10 h-10 rounded-full bg-[#FAF8EC] text-[#181816] flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 rounded-full bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#181816] flex items-center justify-center shrink-0">
                 <FileJson className="w-4 h-4" aria-hidden="true" />
               </div>
               <div className="min-w-0">
-                <div className="text-sm font-semibold text-white truncate">
+                <div className="text-sm font-semibold text-slate-900 dark:text-white truncate">
                   {isEn ? 'Export Full JSON' : 'ส่งออกไฟล์สำรอง JSON'}
                 </div>
-                <div className="text-xs text-white/55 truncate">
+                <div className="text-xs text-slate-500 dark:text-white/55 truncate">
                   {isEn ? 'All records & settings' : 'ครบทุกข้อมูลรวมรูปและตั้งค่า'}
                 </div>
               </div>
             </div>
             <Download
-              className="w-4 h-4 text-white/55 group-hover:text-white shrink-0 transition-colors"
+              className="w-4 h-4 text-slate-500 dark:text-white/55 group-hover:text-slate-950 dark:group-hover:text-white shrink-0 transition-colors"
               aria-hidden="true"
             />
           </button>
@@ -200,23 +200,23 @@ export function LocalBackupSection({
             type="button"
             onClick={handleExportCsv}
             disabled={state.items.length === 0}
-            className="glass-subpanel hover:bg-white/[0.11] disabled:opacity-40 disabled:cursor-not-allowed rounded-2xl p-4 text-left flex items-center justify-between gap-3 transition-colors cursor-pointer group"
+            className="glass-subpanel hover:bg-slate-900/10 dark:hover:bg-sky-500/12 dark:bg-white/[0.11] disabled:opacity-40 disabled:cursor-not-allowed rounded-2xl p-4 text-left flex items-center justify-between gap-3 transition-colors cursor-pointer group"
           >
             <div className="flex items-center gap-3 min-w-0">
-              <div className="w-10 h-10 rounded-full bg-white/12 text-[#FAF8EC] flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 rounded-full bg-slate-900/[0.08] dark:bg-white/12 text-sky-700 dark:text-[#FAF8EC] flex items-center justify-center shrink-0">
                 <FileSpreadsheet className="w-4 h-4" aria-hidden="true" />
               </div>
               <div className="min-w-0">
-                <div className="text-sm font-semibold text-white truncate">
+                <div className="text-sm font-semibold text-slate-900 dark:text-white truncate">
                   {isEn ? 'Debts CSV' : 'ตารางหนี้ CSV'}
                 </div>
-                <div className="text-xs text-white/55 truncate">
+                <div className="text-xs text-slate-500 dark:text-white/55 truncate">
                   {isEn ? 'Excel-ready debt ledger' : 'เปิดใน Excel ไม่เพี้ยน'}
                 </div>
               </div>
             </div>
             <Download
-              className="w-4 h-4 text-white/55 group-hover:text-white shrink-0 transition-colors"
+              className="w-4 h-4 text-slate-500 dark:text-white/55 group-hover:text-slate-950 dark:group-hover:text-white shrink-0 transition-colors"
               aria-hidden="true"
             />
           </button>
@@ -225,23 +225,23 @@ export function LocalBackupSection({
             type="button"
             onClick={handleExportExpensesCsv}
             disabled={state.expenses.length === 0}
-            className="glass-subpanel hover:bg-white/[0.11] disabled:opacity-40 disabled:cursor-not-allowed rounded-2xl p-4 text-left flex items-center justify-between gap-3 transition-colors cursor-pointer group"
+            className="glass-subpanel hover:bg-slate-900/10 dark:hover:bg-sky-500/12 dark:bg-white/[0.11] disabled:opacity-40 disabled:cursor-not-allowed rounded-2xl p-4 text-left flex items-center justify-between gap-3 transition-colors cursor-pointer group"
           >
             <div className="flex items-center gap-3 min-w-0">
-              <div className="w-10 h-10 rounded-full bg-white/12 text-[#FAF8EC] flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 rounded-full bg-slate-900/[0.08] dark:bg-white/12 text-sky-700 dark:text-[#FAF8EC] flex items-center justify-center shrink-0">
                 <FileSpreadsheet className="w-4 h-4" aria-hidden="true" />
               </div>
               <div className="min-w-0">
-                <div className="text-sm font-semibold text-white truncate">
+                <div className="text-sm font-semibold text-slate-900 dark:text-white truncate">
                   {isEn ? 'Expenses CSV' : 'รายจ่ายวัน CSV'}
                 </div>
-                <div className="text-xs text-white/55 truncate">
+                <div className="text-xs text-slate-500 dark:text-white/55 truncate">
                   {isEn ? 'Daily spending log' : 'ประวัติรายจ่ายประจำวัน'}
                 </div>
               </div>
             </div>
             <Download
-              className="w-4 h-4 text-white/55 group-hover:text-white shrink-0 transition-colors"
+              className="w-4 h-4 text-slate-500 dark:text-white/55 group-hover:text-slate-950 dark:group-hover:text-white shrink-0 transition-colors"
               aria-hidden="true"
             />
           </button>
@@ -250,23 +250,23 @@ export function LocalBackupSection({
             type="button"
             onClick={handleExportAssetsCsv}
             disabled={state.assets.length === 0}
-            className="glass-subpanel hover:bg-white/[0.11] disabled:opacity-40 disabled:cursor-not-allowed rounded-2xl p-4 text-left flex items-center justify-between gap-3 transition-colors cursor-pointer group"
+            className="glass-subpanel hover:bg-slate-900/10 dark:hover:bg-sky-500/12 dark:bg-white/[0.11] disabled:opacity-40 disabled:cursor-not-allowed rounded-2xl p-4 text-left flex items-center justify-between gap-3 transition-colors cursor-pointer group"
           >
             <div className="flex items-center gap-3 min-w-0">
-              <div className="w-10 h-10 rounded-full bg-white/12 text-[#FAF8EC] flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 rounded-full bg-slate-900/[0.08] dark:bg-white/12 text-sky-700 dark:text-[#FAF8EC] flex items-center justify-center shrink-0">
                 <FileSpreadsheet className="w-4 h-4" aria-hidden="true" />
               </div>
               <div className="min-w-0">
-                <div className="text-sm font-semibold text-white truncate">
+                <div className="text-sm font-semibold text-slate-900 dark:text-white truncate">
                   {isEn ? 'Assets CSV' : 'สินทรัพย์ CSV'}
                 </div>
-                <div className="text-xs text-white/55 truncate">
+                <div className="text-xs text-slate-500 dark:text-white/55 truncate">
                   {isEn ? 'Portfolio & emergency' : 'พอร์ตสินทรัพย์และเงินสำรอง'}
                 </div>
               </div>
             </div>
             <Download
-              className="w-4 h-4 text-white/55 group-hover:text-white shrink-0 transition-colors"
+              className="w-4 h-4 text-slate-500 dark:text-white/55 group-hover:text-slate-950 dark:group-hover:text-white shrink-0 transition-colors"
               aria-hidden="true"
             />
           </button>
@@ -275,23 +275,23 @@ export function LocalBackupSection({
             type="button"
             onClick={handleExportReceivablesCsv}
             disabled={(state.receivables?.length ?? 0) === 0}
-            className="glass-subpanel hover:bg-white/[0.11] disabled:opacity-40 disabled:cursor-not-allowed rounded-2xl p-4 text-left flex items-center justify-between gap-3 transition-colors cursor-pointer group"
+            className="glass-subpanel hover:bg-slate-900/10 dark:hover:bg-sky-500/12 dark:bg-white/[0.11] disabled:opacity-40 disabled:cursor-not-allowed rounded-2xl p-4 text-left flex items-center justify-between gap-3 transition-colors cursor-pointer group"
           >
             <div className="flex items-center gap-3 min-w-0">
-              <div className="w-10 h-10 rounded-full bg-white/12 text-[#FAF8EC] flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 rounded-full bg-slate-900/[0.08] dark:bg-white/12 text-sky-700 dark:text-[#FAF8EC] flex items-center justify-center shrink-0">
                 <FileSpreadsheet className="w-4 h-4" aria-hidden="true" />
               </div>
               <div className="min-w-0">
-                <div className="text-sm font-semibold text-white truncate">
+                <div className="text-sm font-semibold text-slate-900 dark:text-white truncate">
                   {isEn ? 'Lent Money CSV' : 'เงินให้ยืม CSV'}
                 </div>
-                <div className="text-xs text-white/55 truncate">
+                <div className="text-xs text-slate-500 dark:text-white/55 truncate">
                   {isEn ? 'Receivables & repayments' : 'ยอดค้างรับและประวัติคืน'}
                 </div>
               </div>
             </div>
             <Download
-              className="w-4 h-4 text-white/55 group-hover:text-white shrink-0 transition-colors"
+              className="w-4 h-4 text-slate-500 dark:text-white/55 group-hover:text-slate-950 dark:group-hover:text-white shrink-0 transition-colors"
               aria-hidden="true"
             />
           </button>
@@ -299,23 +299,23 @@ export function LocalBackupSection({
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="glass-subpanel hover:bg-white/[0.11] rounded-2xl p-4 text-left flex items-center justify-between gap-3 transition-colors cursor-pointer group"
+            className="glass-subpanel hover:bg-slate-900/10 dark:hover:bg-sky-500/12 dark:bg-white/[0.11] rounded-2xl p-4 text-left flex items-center justify-between gap-3 transition-colors cursor-pointer group"
           >
             <div className="flex items-center gap-3 min-w-0">
-              <div className="w-10 h-10 rounded-full bg-white/12 text-[#FAF8EC] flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 rounded-full bg-slate-900/[0.08] dark:bg-white/12 text-sky-700 dark:text-[#FAF8EC] flex items-center justify-center shrink-0">
                 <Upload className="w-4 h-4" aria-hidden="true" />
               </div>
               <div className="min-w-0">
-                <div className="text-sm font-semibold text-white truncate">
+                <div className="text-sm font-semibold text-slate-900 dark:text-white truncate">
                   {isEn ? 'Import JSON Backup' : 'นำเข้าไฟล์สำรอง JSON'}
                 </div>
-                <div className="text-xs text-white/55 truncate">
+                <div className="text-xs text-slate-500 dark:text-white/55 truncate">
                   {isEn ? 'Supports v1, v2, v3 & legacy' : 'รองรับไฟล์ JSON รุ่นเก่า-ใหม่ทุกรุ่น'}
                 </div>
               </div>
             </div>
             <Upload
-              className="w-4 h-4 text-white/55 group-hover:text-white shrink-0 transition-colors"
+              className="w-4 h-4 text-slate-500 dark:text-white/55 group-hover:text-slate-950 dark:group-hover:text-white shrink-0 transition-colors"
               aria-hidden="true"
             />
           </button>
@@ -330,9 +330,9 @@ export function LocalBackupSection({
         </div>
 
         {restoreSummary && (
-          <div className="rounded-2xl bg-emerald-500/12 border border-emerald-400/25 p-4 space-y-2 animate-panel-enter">
+          <div className="rounded-2xl bg-emerald-500/12 border border-emerald-600/25 dark:border-emerald-400/25 p-4 space-y-2 animate-panel-enter">
             <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-2 text-xs font-semibold text-emerald-200">
+              <div className="flex items-center gap-2 text-xs font-semibold text-emerald-800 dark:text-emerald-200">
                 <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>
                   {restoreSummary.migratedFromLegacy
@@ -372,7 +372,7 @@ export function LocalBackupSection({
               <span aria-hidden="true">·</span>
               <span>{isEn ? `Lent ${restoreSummary.receivables}` : `เงินให้ยืม ${restoreSummary.receivables}`}</span>
             </div>
-            <p className="text-[11px] text-emerald-200/80">
+            <p className="text-[11px] text-emerald-700 dark:text-emerald-200/80">
               {isEn
                 ? 'Your current App Cover PIN and Secret Emergency Vault PIN were kept intact.'
                 : 'รหัสผ่านเข้าแอป (Cover PIN) และรหัสตู้เซฟเงินฉุกเฉินปัจจุบันยังคงเดิมไม่เปลี่ยนแปลง'}
@@ -381,14 +381,14 @@ export function LocalBackupSection({
         )}
 
         {notice && (
-          <div className="inline-flex items-center gap-2 text-xs font-medium text-emerald-200 bg-emerald-500/15 border border-emerald-400/25 rounded-xl px-4 py-2.5">
+          <div className="inline-flex items-center gap-2 text-xs font-medium text-emerald-800 dark:text-emerald-200 bg-emerald-500/15 border border-emerald-600/25 dark:border-emerald-400/25 rounded-xl px-4 py-2.5">
             <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>{notice}</span>
           </div>
         )}
 
         {error && (
-          <div className="inline-flex items-center gap-2 text-xs font-medium text-rose-200 bg-rose-500/15 border border-rose-300/30 rounded-xl px-4 py-2.5">
+          <div className="inline-flex items-center gap-2 text-xs font-medium text-rose-800 dark:text-rose-200 bg-rose-500/15 border border-rose-500/30 dark:border-rose-300/30 rounded-xl px-4 py-2.5">
             <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>{error}</span>
           </div>
@@ -399,7 +399,7 @@ export function LocalBackupSection({
       {pendingRestore && (
         <ModalPortal onClose={() => setPendingRestore(null)}>
           <div
-            className="no-print fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-md p-4 overflow-y-auto"
+            className="no-print fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 dark:bg-black/75 backdrop-blur-md p-4 overflow-y-auto"
             onClick={() => setPendingRestore(null)}
           >
           <div
@@ -411,10 +411,10 @@ export function LocalBackupSection({
           >
             <div className="flex items-start justify-between gap-3">
               <div>
-                <h3 id="restore-backup-title" className="text-lg font-semibold text-white">
+                <h3 id="restore-backup-title" className="text-lg font-semibold text-slate-900 dark:text-white">
                   {isEn ? 'Confirm Backup Restore' : 'ยืนยันการกู้คืนข้อมูลจากไฟล์สำรอง'}
                 </h3>
-                <p className="text-xs text-white/60 mt-1">
+                <p className="text-xs text-slate-600 dark:text-white/60 mt-1">
                   {isEn
                     ? 'Current local records will be replaced with the contents of this backup file.'
                     : 'ข้อมูลในเครื่องปัจจุบันจะถูกแทนที่ด้วยข้อมูลจากไฟล์สำรองชุดนี้'}
@@ -424,7 +424,7 @@ export function LocalBackupSection({
                 type="button"
                 onClick={() => setPendingRestore(null)}
                 aria-label={isEn ? 'Close' : 'ปิด'}
-                className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white inline-flex items-center justify-center cursor-pointer shrink-0"
+                className="w-8 h-8 rounded-full bg-slate-900/[0.07] dark:bg-white/10 hover:bg-slate-900/15 dark:hover:bg-white/20 text-slate-900 dark:text-white inline-flex items-center justify-center cursor-pointer shrink-0"
               >
                 <X className="w-4 h-4" aria-hidden="true" />
               </button>
@@ -432,32 +432,32 @@ export function LocalBackupSection({
 
             <div className="glass-subpanel rounded-2xl p-4 space-y-2 text-xs">
               <div className="flex items-center justify-between">
-                <span className="text-white/60">{isEn ? 'Debt items' : 'รายการหนี้'}</span>
-                <span className="font-mono tabular-nums font-semibold text-white">
+                <span className="text-slate-600 dark:text-white/60">{isEn ? 'Debt items' : 'รายการหนี้'}</span>
+                <span className="font-mono tabular-nums font-semibold text-slate-900 dark:text-white">
                   {pendingRestore.state.items.length}
                 </span>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-white/60">{isEn ? 'Income sources' : 'แหล่งรายได้'}</span>
-                <span className="font-mono tabular-nums font-semibold text-white">
+                <span className="text-slate-600 dark:text-white/60">{isEn ? 'Income sources' : 'แหล่งรายได้'}</span>
+                <span className="font-mono tabular-nums font-semibold text-slate-900 dark:text-white">
                   {pendingRestore.state.incomes.length} ({formatTHB(pendingRestore.state.monthlyIncome)})
                 </span>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-white/60">{isEn ? 'Credit cards' : 'บัตรเครดิต'}</span>
-                <span className="font-mono tabular-nums font-semibold text-white">
+                <span className="text-slate-600 dark:text-white/60">{isEn ? 'Credit cards' : 'บัตรเครดิต'}</span>
+                <span className="font-mono tabular-nums font-semibold text-slate-900 dark:text-white">
                   {pendingRestore.state.creditCards.length}
                 </span>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-white/60">{isEn ? 'Daily expenses' : 'รายจ่ายประจำวัน'}</span>
-                <span className="font-mono tabular-nums font-semibold text-white">
+                <span className="text-slate-600 dark:text-white/60">{isEn ? 'Daily expenses' : 'รายจ่ายประจำวัน'}</span>
+                <span className="font-mono tabular-nums font-semibold text-slate-900 dark:text-white">
                   {pendingRestore.state.expenses.length}
                 </span>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-white/60">{isEn ? 'Assets' : 'สินทรัพย์และเงินสำรอง'}</span>
-                <span className="font-mono tabular-nums font-semibold text-white">
+                <span className="text-slate-600 dark:text-white/60">{isEn ? 'Assets' : 'สินทรัพย์และเงินสำรอง'}</span>
+                <span className="font-mono tabular-nums font-semibold text-slate-900 dark:text-white">
                   {pendingRestore.state.assets.length}
                   {pendingRestore.state.assets.some((a) => a.isEmergencyFund)
                     ? isEn
@@ -467,35 +467,35 @@ export function LocalBackupSection({
                 </span>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-white/60">{isEn ? 'Savings goals' : 'เป้าหมายเก็บเงิน'}</span>
-                <span className="font-mono tabular-nums font-semibold text-white">
+                <span className="text-slate-600 dark:text-white/60">{isEn ? 'Savings goals' : 'เป้าหมายเก็บเงิน'}</span>
+                <span className="font-mono tabular-nums font-semibold text-slate-900 dark:text-white">
                   {pendingRestore.state.goals.length}
                 </span>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-white/60">{isEn ? 'Lent money' : 'รายการเงินให้ยืม'}</span>
-                <span className="font-mono tabular-nums font-semibold text-white">
+                <span className="text-slate-600 dark:text-white/60">{isEn ? 'Lent money' : 'รายการเงินให้ยืม'}</span>
+                <span className="font-mono tabular-nums font-semibold text-slate-900 dark:text-white">
                   {pendingRestore.state.receivables?.length ?? 0}
                 </span>
               </div>
               {(pendingRestore.state.cardPayments?.length ?? 0) > 0 && (
                 <div className="flex items-center justify-between">
-                  <span className="text-white/60">{isEn ? 'Card bill payments' : 'ประวัติชำระบิลบัตร'}</span>
-                  <span className="font-mono tabular-nums font-semibold text-white">
+                  <span className="text-slate-600 dark:text-white/60">{isEn ? 'Card bill payments' : 'ประวัติชำระบิลบัตร'}</span>
+                  <span className="font-mono tabular-nums font-semibold text-slate-900 dark:text-white">
                     {pendingRestore.state.cardPayments?.length ?? 0}
                   </span>
                 </div>
               )}
               {(pendingRestore.state.accountTransfers?.length ?? 0) > 0 && (
                 <div className="flex items-center justify-between">
-                  <span className="text-white/60">{isEn ? 'Account transfers' : 'ประวัติโอนระหว่างบัญชี'}</span>
-                  <span className="font-mono tabular-nums font-semibold text-white">
+                  <span className="text-slate-600 dark:text-white/60">{isEn ? 'Account transfers' : 'ประวัติโอนระหว่างบัญชี'}</span>
+                  <span className="font-mono tabular-nums font-semibold text-slate-900 dark:text-white">
                     {pendingRestore.state.accountTransfers?.length ?? 0}
                   </span>
                 </div>
               )}
               {pendingRestore.exportedAt && (
-                <div className="pt-2 border-t border-white/10 flex items-center justify-between text-white/50">
+                <div className="pt-2 border-t border-slate-900/10 dark:border-white/10 flex items-center justify-between text-slate-500 dark:text-white/50">
                   <span>{isEn ? 'Exported at' : 'วันที่สำรอง'}</span>
                   <span className="font-mono tabular-nums">
                     {new Date(pendingRestore.exportedAt).toLocaleDateString(
@@ -505,13 +505,13 @@ export function LocalBackupSection({
                 </div>
               )}
               {pendingRestore.migratedFromLegacy && (
-                <div className="pt-2 border-t border-white/10 text-emerald-300/90 leading-relaxed">
+                <div className="pt-2 border-t border-slate-900/10 dark:border-white/10 text-emerald-700 dark:text-emerald-300/90 leading-relaxed">
                   {isEn
                     ? 'Older backup format detected — your records will be upgraded automatically with full backward compatibility.'
                     : 'ตรวจพบไฟล์สำรองเวอร์ชันเก่า — ระบบจะอัปเกรดโครงสร้างให้อัตโนมัติโดยข้อมูลเดิมอยู่ครบ 100%'}
                 </div>
               )}
-              <div className="pt-2 border-t border-white/10 text-white/55 leading-relaxed">
+              <div className="pt-2 border-t border-slate-900/10 dark:border-white/10 text-slate-500 dark:text-white/55 leading-relaxed">
                 {isEn
                   ? 'Your existing App Cover PIN and Secret Emergency Vault PIN will stay unchanged.'
                   : 'รหัสผ่านเข้าแอป (Cover PIN) และรหัสตู้เซฟเงินฉุกเฉินที่คุณตั้งไว้ปัจจุบันจะยังคงเดิม'}
@@ -522,14 +522,14 @@ export function LocalBackupSection({
               <button
                 type="button"
                 onClick={() => setPendingRestore(null)}
-                className="px-4 py-2 text-xs font-medium text-white/75 hover:text-white bg-white/[0.08] hover:bg-white/[0.14] rounded-full transition-colors cursor-pointer"
+                className="px-4 py-2 text-xs font-medium text-slate-700 dark:text-white/75 hover:text-slate-950 dark:hover:text-white bg-slate-900/[0.06] dark:bg-white/[0.08] hover:bg-slate-900/12 dark:hover:bg-white/[0.14] rounded-full transition-colors cursor-pointer"
               >
                 {isEn ? 'Cancel' : 'ยกเลิก'}
               </button>
               <button
                 type="button"
                 onClick={handleConfirmRestore}
-                className="px-5 py-2 text-xs font-medium bg-[#FAF8EC] text-[#181816] hover:bg-white rounded-full transition-colors cursor-pointer"
+                className="px-5 py-2 text-xs font-medium bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#181816] hover:bg-slate-800 dark:hover:bg-white rounded-full transition-colors cursor-pointer"
               >
                 {isEn ? 'Restore Data' : 'ยืนยันนำเข้าข้อมูล'}
               </button>

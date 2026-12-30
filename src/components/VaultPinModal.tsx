@@ -247,7 +247,7 @@ export function VaultPinModal({
   return (
     <ModalPortal onClose={onClose}>
       <div
-        className="no-print fixed inset-0 z-[65] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/82 backdrop-blur-md overflow-y-auto"
+        className="no-print fixed inset-0 z-[65] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/45 dark:bg-black/82 backdrop-blur-md overflow-y-auto"
         onClick={onClose}
         role="dialog"
         aria-modal="true"
@@ -261,7 +261,7 @@ export function VaultPinModal({
         >
           {/* Header */}
           <div className="flex items-start justify-between gap-3">
-            <div className="w-10 h-10 rounded-full bg-[#FAF8EC] text-[#181816] flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-full bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#181816] flex items-center justify-center shrink-0">
               {flow === 'setup_first' || flow === 'setup_confirm' ? (
                 <KeyRound className="w-4 h-4" aria-hidden="true" />
               ) : flow === 'reset' ? (
@@ -274,23 +274,23 @@ export function VaultPinModal({
               type="button"
               onClick={onClose}
               aria-label={isEn ? 'Close' : 'ปิด'}
-              className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white inline-flex items-center justify-center cursor-pointer"
+              className="w-8 h-8 rounded-full bg-slate-900/[0.07] dark:bg-white/10 hover:bg-slate-900/15 dark:hover:bg-white/20 text-slate-900 dark:text-white inline-flex items-center justify-center cursor-pointer"
             >
               <X className="w-4 h-4" aria-hidden="true" />
             </button>
           </div>
 
           <div className="space-y-1">
-            <h2 id="vault-pin-modal-title" className="text-lg font-semibold text-white">
+            <h2 id="vault-pin-modal-title" className="text-lg font-semibold text-slate-900 dark:text-white">
               {title}
             </h2>
-            <p className="text-xs text-white/55 leading-relaxed">{subtitle}</p>
+            <p className="text-xs text-slate-500 dark:text-white/55 leading-relaxed">{subtitle}</p>
           </div>
 
           {flow === 'reset' ? (
             <div className="space-y-4">
               <label className="block space-y-1.5">
-                <span className="block text-xs text-white/70">
+                <span className="block text-xs text-slate-700 dark:text-white/70">
                   {coverConfig.pinEnabled
                     ? isEn
                       ? 'Main App Cover PIN (4 digits)'
@@ -310,11 +310,11 @@ export function VaultPinModal({
                   }}
                   placeholder={coverConfig.pinEnabled ? '••••' : 'RESET'}
                   autoFocus
-                  className="w-full px-4 py-3 text-center font-mono text-base tracking-widest text-white placeholder:text-white/30 bg-black/35 border border-white/15 rounded-2xl focus:outline-none focus:border-[#FAF8EC]/60"
+                  className="w-full px-4 py-3 text-center font-mono text-base tracking-widest text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-white/30 bg-white/80 dark:bg-black/35 border border-slate-900/15 dark:border-white/15 rounded-2xl focus:outline-none focus:border-sky-500/70 dark:focus:border-[#FAF8EC]/60"
                 />
               </label>
 
-              {error && <p className="text-xs text-rose-300 text-center">{error}</p>}
+              {error && <p className="text-xs text-rose-700 dark:text-rose-300 text-center">{error}</p>}
 
               <div className="flex items-center gap-2">
                 <button
@@ -324,14 +324,14 @@ export function VaultPinModal({
                     setError('');
                     setFlow('unlock');
                   }}
-                  className="flex-1 py-2.5 text-xs font-medium text-white/75 hover:text-white bg-white/[0.08] hover:bg-white/[0.14] rounded-full transition-colors cursor-pointer"
+                  className="flex-1 py-2.5 text-xs font-medium text-slate-700 dark:text-white/75 hover:text-slate-950 dark:hover:text-white bg-slate-900/[0.06] dark:bg-white/[0.08] hover:bg-slate-900/12 dark:hover:bg-white/[0.14] rounded-full transition-colors cursor-pointer"
                 >
                   {isEn ? 'Back' : 'ย้อนกลับ'}
                 </button>
                 <button
                   type="button"
                   onClick={handleConfirmReset}
-                  className="flex-1 py-2.5 text-xs font-semibold bg-[#FAF8EC] text-[#181816] hover:bg-white rounded-full transition-colors cursor-pointer"
+                  className="flex-1 py-2.5 text-xs font-semibold bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#181816] hover:bg-slate-800 dark:hover:bg-white rounded-full transition-colors cursor-pointer"
                 >
                   {isEn ? 'Reset & Set New PIN' : 'ยืนยันและตั้งรหัสใหม่'}
                 </button>
@@ -351,13 +351,13 @@ export function VaultPinModal({
                       key={idx}
                       className={`w-12 h-13 rounded-2xl border flex items-center justify-center transition-all duration-150 ${
                         filled
-                          ? 'bg-[#FAF8EC]/15 border-[#FAF8EC] text-[#FAF8EC]'
-                          : 'bg-black/30 border-white/14 text-white/25'
+                          ? 'bg-sky-500/12 dark:bg-[#FAF8EC]/15 border-sky-600 dark:border-[#FAF8EC] text-sky-700 dark:text-[#FAF8EC]'
+                          : 'bg-white/80 dark:bg-black/30 border-slate-900/15 dark:border-white/14 text-slate-400 dark:text-white/25'
                       }`}
                     >
                       <span
                         className={`w-2.5 h-2.5 rounded-full transition-transform duration-150 ${
-                          filled ? 'bg-[#FAF8EC] scale-100' : 'bg-white/20 scale-75'
+                          filled ? 'bg-sky-600 dark:bg-[#FAF8EC] scale-100' : 'bg-slate-900/15 dark:bg-white/20 scale-75'
                         }`}
                       />
                     </div>
@@ -366,9 +366,9 @@ export function VaultPinModal({
               </div>
 
               {error ? (
-                <p className="text-xs text-rose-300 text-center min-h-[18px]">{error}</p>
+                <p className="text-xs text-rose-700 dark:text-rose-300 text-center min-h-[18px]">{error}</p>
               ) : (
-                <div className="flex items-center justify-center gap-1.5 text-[11px] text-white/45 min-h-[18px]">
+                <div className="flex items-center justify-center gap-1.5 text-[11px] text-slate-500 dark:text-white/45 min-h-[18px]">
                   <ShieldCheck className="w-3.5 h-3.5 text-emerald-300/80" aria-hidden="true" />
                   <span>
                     {isEn ? 'Salted SHA-256 · Stored locally only' : 'เข้ารหัส SHA-256 แยกเก็บเฉพาะในเครื่อง'}
@@ -388,7 +388,7 @@ export function VaultPinModal({
                           setPin('');
                           setError('');
                         }}
-                        className="h-12 rounded-2xl bg-white/[0.04] hover:bg-white/[0.1] text-xs font-medium text-white/60 hover:text-white transition-colors cursor-pointer"
+                        className="h-12 rounded-2xl bg-white/55 dark:bg-white/[0.04] hover:bg-slate-900/10 dark:hover:bg-white/[0.1] text-xs font-medium text-slate-600 dark:text-white/60 hover:text-slate-950 dark:hover:text-white transition-colors cursor-pointer"
                       >
                         {isEn ? 'Clear' : 'ล้าง'}
                       </button>
@@ -401,7 +401,7 @@ export function VaultPinModal({
                         type="button"
                         onClick={popDigit}
                         aria-label={isEn ? 'Backspace' : 'ลบตัวเลข'}
-                        className="h-12 rounded-2xl bg-white/[0.04] hover:bg-white/[0.1] text-white/70 hover:text-white inline-flex items-center justify-center transition-colors cursor-pointer"
+                        className="h-12 rounded-2xl bg-white/55 dark:bg-white/[0.04] hover:bg-slate-900/10 dark:hover:bg-white/[0.1] text-slate-700 dark:text-white/70 hover:text-slate-950 dark:hover:text-white inline-flex items-center justify-center transition-colors cursor-pointer"
                       >
                         <Delete className="w-4 h-4" aria-hidden="true" />
                       </button>
@@ -412,7 +412,7 @@ export function VaultPinModal({
                       key={key}
                       type="button"
                       onClick={() => pushDigit(key)}
-                      className="h-12 rounded-2xl bg-white/[0.07] hover:bg-white/[0.14] active:scale-[0.97] font-mono tabular-nums text-lg font-semibold text-white transition-all cursor-pointer"
+                      className="h-12 rounded-2xl bg-slate-900/[0.06] dark:bg-white/[0.07] hover:bg-slate-900/12 dark:hover:bg-white/[0.14] active:scale-[0.97] font-mono tabular-nums text-lg font-semibold text-slate-900 dark:text-white transition-all cursor-pointer"
                     >
                       {key}
                     </button>
@@ -430,7 +430,7 @@ export function VaultPinModal({
                       setResetText('');
                       setFlow('reset');
                     }}
-                    className="text-xs text-white/50 hover:text-[#FAF8EC] hover:underline underline-offset-4 transition-colors cursor-pointer"
+                    className="text-xs text-slate-500 dark:text-white/50 hover:text-sky-700 dark:hover:text-[#FAF8EC] hover:underline underline-offset-4 transition-colors cursor-pointer"
                   >
                     {isEn ? 'Forgot Vault PIN?' : 'ลืมรหัสตู้เซฟเงินฉุกเฉิน?'}
                   </button>
