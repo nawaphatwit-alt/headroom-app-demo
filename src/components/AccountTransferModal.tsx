@@ -180,7 +180,7 @@ export function AccountTransferModal({
   return (
     <ModalPortal onClose={onClose}>
       <div
-        className="no-print fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/75 backdrop-blur-md overflow-y-auto"
+        className="no-print fixed inset-0 z-[60] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/75 backdrop-blur-md overflow-y-auto"
         onClick={onClose}
         role="dialog"
         aria-modal="true"

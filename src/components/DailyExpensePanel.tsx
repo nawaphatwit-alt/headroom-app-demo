@@ -111,7 +111,10 @@ export function DailyExpensePanel({
   const slipInputRef = useRef<HTMLInputElement | null>(null);
 
   const cashAssets = useMemo(
-    () => assets.filter((a) => a.category === 'cash' || a.category === 'deposit'),
+    () =>
+      assets.filter(
+        (a) => !a.isEmergencyFund && (a.category === 'cash' || a.category === 'deposit')
+      ),
     [assets]
   );
 

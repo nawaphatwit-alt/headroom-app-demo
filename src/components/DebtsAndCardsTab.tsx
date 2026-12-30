@@ -24,6 +24,7 @@ import {
   ExpensePreset,
   IncomeItem,
   MonthSummary,
+  ReceivableItem,
 } from '../types/debt';
 import {
   formatCurrencyInputValue,
@@ -68,6 +69,7 @@ interface DebtsAndCardsTabProps {
   defaultCashAssetId?: string;
   categoryBudgets?: Partial<Record<ExpenseCategory, number>>;
   cardPayments?: CardPaymentRecord[];
+  receivables?: ReceivableItem[];
   expensePresets: ExpensePreset[];
   livingExpense: number;
   defaultExpenseDate?: string;
@@ -149,6 +151,7 @@ export function DebtsAndCardsTab({
   defaultCashAssetId,
   categoryBudgets = {},
   cardPayments = [],
+  receivables = [],
   expensePresets,
   livingExpense,
   defaultExpenseDate,
@@ -174,7 +177,10 @@ export function DebtsAndCardsTab({
   const isEn = lang === 'en';
 
   const cashAssets = useMemo(
-    () => assets.filter((a) => a.category === 'cash' || a.category === 'deposit'),
+    () =>
+      assets.filter(
+        (a) => !a.isEmergencyFund && (a.category === 'cash' || a.category === 'deposit')
+      ),
     [assets]
   );
 
@@ -419,7 +425,7 @@ export function DebtsAndCardsTab({
     let totalUsed = 0;
     let totalThisMonthDue = 0;
     for (const card of creditCards) {
-      const usage = getCreditCardUsage(card, items, activeMonth, expenses, cardPayments);
+      const usage = getCreditCardUsage(card, items, activeMonth, expenses, cardPayments, receivables);
       totalLimit += card.creditLimit;
       totalUsed += usage.usedCredit;
       totalThisMonthDue += usage.thisMonthDue;
@@ -427,7 +433,7 @@ export function DebtsAndCardsTab({
     const totalAvailable = Math.max(0, totalLimit - totalUsed);
     const utilizationPct = totalLimit > 0 ? Math.min(100, (totalUsed / totalLimit) * 100) : 0;
     return { totalLimit, totalUsed, totalAvailable, totalThisMonthDue, utilizationPct };
-  }, [creditCards, items, expenses, cardPayments, activeMonth]);
+  }, [creditCards, items, expenses, cardPayments, receivables, activeMonth]);
 
   return (
     <div className="space-y-5 animate-panel-enter">
@@ -654,7 +660,8 @@ export function DebtsAndCardsTab({
                     items,
                     activeMonth,
                     expenses,
-                    cardPayments
+                    cardPayments,
+                    receivables
                   );
                   const toneObj =
                     CARD_TONES.find((ct) => ct.value === card.tone) ?? CARD_TONES[0];
@@ -787,7 +794,8 @@ export function DebtsAndCardsTab({
                           {(usage.initialUsed > 0 ||
                             usage.linkedUsedCredit > 0 ||
                             usage.cycleExpenseTotal > 0 ||
-                            usage.openCycleExpenseTotal > 0) && (
+                            usage.openCycleExpenseTotal > 0 ||
+                            usage.receivableUsedCredit > 0) && (
                             <div
                               className={`text-[10px] font-mono tabular-nums flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 pt-0.5 ${
                                 isIvory ? 'text-[#57564F]' : 'text-white/50'
@@ -814,6 +822,18 @@ export function DebtsAndCardsTab({
                                 <span>
                                   {isEn ? 'Next cycle:' : 'รูดรอบถัดไป:'}{' '}
                                   {formatTHB(usage.openCycleExpenseTotal)}
+                                </span>
+                              )}
+                              {usage.receivableUsedCredit > 0 && (
+                                <span
+                                  className={
+                                    isIvory ? 'text-amber-800 font-medium' : 'text-amber-300'
+                                  }
+                                >
+                                  {isEn ? 'Lent out:' : 'ให้เพื่อนยืม:'}{' '}
+                                  <span className="sensitive-value">
+                                    {formatTHB(usage.receivableUsedCredit)}
+                                  </span>
                                 </span>
                               )}
                             </div>

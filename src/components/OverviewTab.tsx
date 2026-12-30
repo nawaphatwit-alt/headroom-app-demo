@@ -32,6 +32,7 @@ import {
   HeadroomMode,
   IncomeItem,
   MonthSummary,
+  ReceivableItem,
   VerdictLevel,
 } from '../types/debt';
 import { FintechAnalyticsChart } from './FintechAnalyticsChart';
@@ -59,6 +60,7 @@ import { t } from '../utils/i18n';
 export type AppTab =
   | 'overview'
   | 'debts'
+  | 'receivables'
   | 'wealth'
   | 'simulator'
   | 'goals'
@@ -73,6 +75,7 @@ interface OverviewTabProps {
   incomes: IncomeItem[];
   creditCards: CreditCardItem[];
   cardPayments?: CardPaymentRecord[];
+  receivables?: ReceivableItem[];
   categoryBudgets?: Partial<Record<ExpenseCategory, number>>;
   goals: GoalItem[];
   expenses: DailyExpenseItem[];
@@ -146,6 +149,7 @@ export function OverviewTab({
   incomes,
   creditCards,
   cardPayments = [],
+  receivables = [],
   categoryBudgets = {},
   goals,
   expenses,
@@ -1421,6 +1425,7 @@ export function OverviewTab({
         goals={goals}
         creditCards={creditCards}
         cardPayments={cardPayments}
+        receivables={receivables}
         expenses={expenses}
         livingExpense={livingExpense}
         onEditItem={onEditItem}

@@ -1,7 +1,8 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
   CalendarCheck2,
+  CalendarClock,
   CalendarDays,
   CalendarRange,
   TrendingDown,
@@ -16,12 +17,17 @@ import {
 } from '../types/debt';
 import {
   addMonths,
+  buildInstallmentAmortization,
   formatTHB,
   formatThaiMonthShort,
   getInstallmentMetrics,
-  getInterestLabel,
   monthDiff,
+  roundCurrency,
 } from '../utils/debtMath';
+import {
+  getInterestRateLabel,
+  InstallmentAmortizationDetail,
+} from './InstallmentAmortizationPanel';
 import { MonthlyBillCalendar } from './MonthlyBillCalendar';
 import { PayoffOptimizerPanel } from './PayoffOptimizerPanel';
 
@@ -85,21 +91,56 @@ export function TimelineTab({
       .filter((i) => i.category === 'installment')
       .map((item) => {
         const m = getInstallmentMetrics(item);
+        const schedule = buildInstallmentAmortization(item, activeMonth);
         const monthsUntilFree = monthDiff(activeMonth, m.endMonth) + 1;
         return {
           item,
+          schedule,
           endMonth: m.endMonth,
           freeMonth: addMonths(m.endMonth, 1),
-          remainingCount: m.remainingCount,
+          remainingCount: schedule.remainingCount,
           remainingBalance: m.remainingBalance,
           total: m.total,
-          paidCount: m.paidCount,
+          paidCount: schedule.paidCount,
           monthsUntilFree,
         };
       })
       .filter((p) => p.remainingCount > 0)
       .sort((a, b) => a.endMonth.localeCompare(b.endMonth));
   }, [items, activeMonth]);
+
+  const masterTotals = useMemo(() => {
+    let monthlyPayment = 0;
+    let monthlyPrincipal = 0;
+    let monthlyInterest = 0;
+    let remainingPrincipal = 0;
+    for (const row of payoffSchedule) {
+      monthlyPayment = roundCurrency(monthlyPayment + row.item.amount);
+      monthlyPrincipal = roundCurrency(monthlyPrincipal + row.schedule.currentMonthPrincipal);
+      monthlyInterest = roundCurrency(monthlyInterest + row.schedule.currentMonthInterest);
+      remainingPrincipal = roundCurrency(remainingPrincipal + row.schedule.remainingPrincipal);
+    }
+    return { monthlyPayment, monthlyPrincipal, monthlyInterest, remainingPrincipal };
+  }, [payoffSchedule]);
+
+  const [selectedScheduleId, setSelectedScheduleId] = useState<string>(
+    () => payoffSchedule[0]?.item.id ?? ''
+  );
+
+  useEffect(() => {
+    if (payoffSchedule.length === 0) {
+      if (selectedScheduleId) setSelectedScheduleId('');
+      return;
+    }
+    if (!payoffSchedule.some((p) => p.item.id === selectedScheduleId)) {
+      setSelectedScheduleId(payoffSchedule[0].item.id);
+    }
+  }, [payoffSchedule, selectedScheduleId]);
+
+  const selectedScheduleEntry = useMemo(
+    () => payoffSchedule.find((p) => p.item.id === selectedScheduleId) ?? payoffSchedule[0] ?? null,
+    [payoffSchedule, selectedScheduleId]
+  );
 
   return (
     <div className="space-y-5 animate-panel-enter">
@@ -364,14 +405,23 @@ export function TimelineTab({
             )}
           </section>
 
-          {/* Installment Payoff Schedule Table */}
+          {/* Hybrid Installment Amortization & Payoff Schedule (Master Summary + Single-Debt Detail) */}
           <section className="glass-panel rounded-[28px] overflow-hidden">
             <div className="px-6 py-5 border-b border-white/10 flex flex-wrap items-center justify-between gap-4">
-              <div className="flex items-center gap-2">
-                <CalendarCheck2 className="w-4 h-4 text-[#FAF8EC] shrink-0" aria-hidden="true" />
-                <h2 className="text-base font-semibold text-white">
-                  {isEn ? 'Installment Payoff Schedule' : 'ตารางปลดหนี้ผ่อนทั้งหมด'}
-                </h2>
+              <div>
+                <div className="flex items-center gap-2">
+                  <CalendarCheck2 className="w-4 h-4 text-[#FAF8EC] shrink-0" aria-hidden="true" />
+                  <h2 className="text-base font-semibold text-white">
+                    {isEn
+                      ? 'Installment Principal & Payoff Schedule'
+                      : 'ตารางหนี้ผ่อน — ตัดเงินต้น ดอกเบี้ย & กี่เดือนหมด'}
+                  </h2>
+                </div>
+                <p className="text-xs text-white/55 mt-0.5">
+                  {isEn
+                    ? 'Click any row below to inspect its full month-by-month amortization schedule.'
+                    : 'คลิกที่รายการหนี้ด้านล่างเพื่อดูตารางชำระเข้าต้น-ดอกเบี้ยรายงวดอย่างละเอียด'}
+                </p>
               </div>
               {payoffSchedule.length > 0 && (
                 <button
@@ -392,73 +442,202 @@ export function TimelineTab({
                   : 'ตอนนี้ไม่มีหนี้ผ่อนค้างชำระ — คุณสามารถวางแผนเปิดหนี้ใหม่ได้จากแท็บ “เช็กหนี้ใหม่”'}
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="border-b border-white/10 text-xs text-white/55 bg-black/20">
-                      <th className="py-3 px-6 font-medium">{isEn ? 'Item' : 'รายการ'}</th>
-                      <th className="py-3 px-4 font-medium">{isEn ? 'Progress' : 'ความคืบหน้า'}</th>
-                      <th className="py-3 px-4 font-medium text-right">
-                        {isEn ? 'Monthly' : 'ผ่อน/เดือน'}
-                      </th>
-                      <th className="py-3 px-4 font-medium text-right">
-                        {isEn ? 'Remaining' : 'คงเหลือรวม'}
-                      </th>
-                      <th className="py-3 px-6 font-medium text-right">
-                        {isEn ? 'Final Month · Freed' : 'งวดสุดท้าย · โล่งตั้งแต่'}
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-white/[0.08] text-sm">
-                    {payoffSchedule.map((p) => {
-                      const pct = Math.min(100, (p.paidCount / p.total) * 100);
-                      return (
-                        <tr key={p.item.id} className="hover:bg-white/[0.04] transition-colors">
-                          <td className="py-4 px-6">
-                            <div className="font-medium text-white">{p.item.name}</div>
-                            <div className="text-xs text-white/50">
-                              {p.item.interestType && p.item.interestType !== 'zero'
-                                ? `${getInterestLabel(p.item.interestType, lang)} ${
-                                    p.item.interestRate ?? 0
-                                  }%`
-                                : p.item.note || ''}
-                            </div>
-                          </td>
-                          <td className="py-4 px-4">
-                            <div className="flex items-center gap-2.5 min-w-[140px]">
-                              <div className="h-1.5 flex-1 bg-white/12 rounded-full overflow-hidden">
-                                <div
-                                  style={{ width: `${pct}%` }}
-                                  className="h-full bg-[#FAF8EC] rounded-full"
+              <>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="border-b border-white/10 text-[11px] text-white/55 bg-black/20">
+                        <th className="py-3 pl-6 pr-3 font-medium whitespace-nowrap">
+                          {isEn ? 'Item & Rate' : 'รายการ / ดอกเบี้ย'}
+                        </th>
+                        <th className="py-3 px-3 font-medium whitespace-nowrap">
+                          {isEn ? 'Progress' : 'ความคืบหน้า'}
+                        </th>
+                        <th className="py-3 px-3 font-medium text-right whitespace-nowrap">
+                          {isEn ? 'Monthly' : 'ผ่อน/เดือน'}
+                        </th>
+                        <th className="py-3 px-3 font-medium text-right whitespace-nowrap">
+                          {isEn ? 'Principal / Mo' : 'ตัดต้น/ด.'}
+                        </th>
+                        <th className="py-3 px-3 font-medium text-right whitespace-nowrap">
+                          {isEn ? 'Interest / Mo' : 'ดอกเบี้ย/ด.'}
+                        </th>
+                        <th className="py-3 px-3 font-medium text-right whitespace-nowrap">
+                          {isEn ? 'Remaining Principal' : 'ต้นคงเหลือ'}
+                        </th>
+                        <th className="py-3 pl-3 pr-6 font-medium text-right whitespace-nowrap">
+                          {isEn ? 'Months Left · Payoff' : 'เหลือ · งวดสุดท้าย'}
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-white/[0.08] text-sm">
+                      {payoffSchedule.map((p) => {
+                        const pct = Math.min(100, (p.paidCount / p.total) * 100);
+                        const isSelected = selectedScheduleEntry?.item.id === p.item.id;
+                        return (
+                          <tr
+                            key={p.item.id}
+                            onClick={() => setSelectedScheduleId(p.item.id)}
+                            className={`transition-colors cursor-pointer ${
+                              isSelected
+                                ? 'bg-[#FAF8EC]/[0.08]'
+                                : 'hover:bg-white/[0.04]'
+                            }`}
+                          >
+                            <td className="py-3.5 pl-6 pr-3">
+                              <div className="flex items-center gap-2">
+                                <span
+                                  className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                                    isSelected ? 'bg-[#FAF8EC]' : 'bg-white/20'
+                                  }`}
+                                  aria-hidden="true"
                                 />
+                                <span className="font-medium text-white">{p.item.name}</span>
                               </div>
-                              <span className="font-mono tabular-nums text-xs text-white/70 shrink-0">
-                                {p.paidCount}/{p.total}
-                              </span>
-                            </div>
-                          </td>
-                          <td className="py-4 px-4 text-right font-mono tabular-nums font-medium text-white">
-                            {formatTHB(p.item.amount)}
-                          </td>
-                          <td className="py-4 px-4 text-right font-mono tabular-nums text-white/65">
-                            {formatTHB(p.remainingBalance)}
-                          </td>
-                          <td className="py-4 px-6 text-right">
-                            <button
-                              type="button"
-                              onClick={() => onSelectMonth(p.endMonth)}
-                              className="text-xs font-medium text-emerald-300 hover:underline underline-offset-2 cursor-pointer tabular-nums"
-                            >
-                              {formatThaiMonthShort(p.endMonth, lang)} → +{formatTHB(p.item.amount)}/
-                              {isEn ? 'mo' : 'ด.'} ({formatThaiMonthShort(p.freeMonth, lang)})
-                            </button>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+                              <div className="pl-3.5 text-[11px] text-white/50">
+                                {getInterestRateLabel(
+                                  p.schedule.interestType,
+                                  p.schedule.annualRate,
+                                  lang
+                                )}
+                              </div>
+                            </td>
+                            <td className="py-3.5 px-3">
+                              <div className="flex items-center gap-2 min-w-[120px]">
+                                <div className="h-1.5 flex-1 bg-white/12 rounded-full overflow-hidden">
+                                  <div
+                                    style={{ width: `${pct}%` }}
+                                    className="h-full bg-[#FAF8EC] rounded-full"
+                                  />
+                                </div>
+                                <span className="font-mono tabular-nums text-xs text-white/70 shrink-0">
+                                  {p.paidCount}/{p.total}
+                                </span>
+                              </div>
+                            </td>
+                            <td className="py-3.5 px-3 text-right font-mono tabular-nums font-medium text-white whitespace-nowrap sensitive-value">
+                              {formatTHB(p.item.amount)}
+                            </td>
+                            <td className="py-3.5 px-3 text-right font-mono tabular-nums font-medium text-emerald-300 whitespace-nowrap sensitive-value">
+                              {formatTHB(p.schedule.currentMonthPrincipal)}
+                            </td>
+                            <td className="py-3.5 px-3 text-right font-mono tabular-nums text-amber-200/85 whitespace-nowrap sensitive-value">
+                              {p.schedule.currentMonthInterest > 0
+                                ? formatTHB(p.schedule.currentMonthInterest)
+                                : '—'}
+                            </td>
+                            <td className="py-3.5 px-3 text-right font-mono tabular-nums font-semibold text-[#FAF8EC] whitespace-nowrap sensitive-value">
+                              {formatTHB(p.schedule.remainingPrincipal)}
+                            </td>
+                            <td className="py-3.5 pl-3 pr-6 text-right whitespace-nowrap">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onSelectMonth(p.endMonth);
+                                }}
+                                className="text-xs font-medium text-emerald-300 hover:underline underline-offset-2 cursor-pointer font-mono tabular-nums"
+                                title={
+                                  isEn
+                                    ? `Jump to final payment month (${formatThaiMonthShort(p.endMonth, lang)})`
+                                    : `ไปยังเดือนที่ผ่อนหมด (${formatThaiMonthShort(p.endMonth, lang)})`
+                                }
+                              >
+                                {isEn
+                                  ? `${p.remainingCount} mos · ${formatThaiMonthShort(p.endMonth, lang)}`
+                                  : `เหลือ ${p.remainingCount} ด. · หมด ${formatThaiMonthShort(p.endMonth, lang)}`}
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                    <tfoot className="bg-black/30 border-t border-white/12 text-xs font-semibold text-white">
+                      <tr>
+                        <td colSpan={2} className="py-3 pl-6 pr-3 text-white/75">
+                          {isEn
+                            ? `Total Active Installments (${payoffSchedule.length})`
+                            : `รวมหนี้ผ่อนที่ยังค้าง (${payoffSchedule.length} รายการ)`}
+                        </td>
+                        <td className="py-3 px-3 text-right font-mono tabular-nums whitespace-nowrap sensitive-value">
+                          {formatTHB(masterTotals.monthlyPayment)}
+                        </td>
+                        <td className="py-3 px-3 text-right font-mono tabular-nums text-emerald-300 whitespace-nowrap sensitive-value">
+                          {formatTHB(masterTotals.monthlyPrincipal)}
+                        </td>
+                        <td className="py-3 px-3 text-right font-mono tabular-nums text-amber-200 whitespace-nowrap sensitive-value">
+                          {masterTotals.monthlyInterest > 0
+                            ? formatTHB(masterTotals.monthlyInterest)
+                            : '—'}
+                        </td>
+                        <td className="py-3 px-3 text-right font-mono tabular-nums text-[#FAF8EC] whitespace-nowrap sensitive-value">
+                          {formatTHB(masterTotals.remainingPrincipal)}
+                        </td>
+                        <td className="py-3 pl-3 pr-6 text-right text-white/55 font-mono">
+                          {isEn
+                            ? `Last: ${formatThaiMonthShort(payoffSchedule[payoffSchedule.length - 1].endMonth, lang)}`
+                            : `หมดครบ: ${formatThaiMonthShort(payoffSchedule[payoffSchedule.length - 1].endMonth, lang)}`}
+                        </td>
+                      </tr>
+                    </tfoot>
+                  </table>
+                </div>
+
+                {/* Single-Debt Detailed Month-by-Month Amortization Inspector */}
+                {selectedScheduleEntry && (
+                  <div className="p-5 sm:p-6 border-t border-white/10 bg-black/15 space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="w-8 h-8 rounded-full bg-[#FAF8EC] text-[#181816] flex items-center justify-center shrink-0">
+                          <CalendarClock className="w-4 h-4" aria-hidden="true" />
+                        </div>
+                        <div className="min-w-0">
+                          <h3 className="text-sm font-semibold text-white truncate">
+                            {isEn
+                              ? `Month-by-Month Schedule: ${selectedScheduleEntry.item.name}`
+                              : `ตารางผ่อนรายงวด: ${selectedScheduleEntry.item.name}`}
+                          </h3>
+                          <p className="text-[11px] text-white/55">
+                            {isEn
+                              ? 'Select another installment from the table above or dropdown to compare.'
+                              : 'เลือกดูรายการอื่นได้จากการคลิกแถวด้านบนหรือเลือกจากรายการด้านขวา'}
+                          </p>
+                        </div>
+                      </div>
+
+                      {payoffSchedule.length > 1 && (
+                        <label className="inline-flex items-center gap-2 text-xs text-white/65">
+                          <span className="hidden sm:inline">
+                            {isEn ? 'Debt:' : 'เลือกรายการ:'}
+                          </span>
+                          <select
+                            value={selectedScheduleEntry.item.id}
+                            onChange={(e) => setSelectedScheduleId(e.target.value)}
+                            aria-label={isEn ? 'Select installment debt' : 'เลือกหนี้ผ่อนเพื่อดูตาราง'}
+                            className="px-3.5 py-2 text-xs font-medium text-white bg-[#17181B] border border-white/15 rounded-full focus:outline-none focus:border-[#FAF8EC]/60 cursor-pointer"
+                          >
+                            {payoffSchedule.map((p) => (
+                              <option
+                                key={p.item.id}
+                                value={p.item.id}
+                                className="bg-[#121315] text-white"
+                              >
+                                {p.item.name} ({p.remainingCount} {isEn ? 'mos left' : 'ด.'})
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      )}
+                    </div>
+
+                    <InstallmentAmortizationDetail
+                      item={selectedScheduleEntry.item}
+                      activeMonth={activeMonth}
+                      lang={lang}
+                    />
+                  </div>
+                )}
+              </>
             )}
           </section>
         </>

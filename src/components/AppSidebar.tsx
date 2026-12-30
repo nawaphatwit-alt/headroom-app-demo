@@ -1,5 +1,6 @@
 import {
   CalendarRange,
+  HandCoins,
   HardDrive,
   Landmark,
   LayoutDashboard,
@@ -19,6 +20,7 @@ interface AppSidebarProps {
   lang: AppLanguage;
   displayName: string;
   unpaidCount: number;
+  activeReceivableCount?: number;
   onSelectTab: (tab: AppTab) => void;
   onOpenReport: () => void;
   onLockCover: () => void;
@@ -28,6 +30,7 @@ interface AppSidebarProps {
 const PRIMARY_NAV: { id: AppTab; key: TranslationKey; Icon: typeof LayoutDashboard }[] = [
   { id: 'overview', key: 'tabOverview', Icon: LayoutDashboard },
   { id: 'debts', key: 'tabDebts', Icon: Wallet },
+  { id: 'receivables', key: 'tabReceivables', Icon: HandCoins },
   { id: 'wealth', key: 'tabWealth', Icon: Landmark },
   { id: 'simulator', key: 'tabSimulator', Icon: SlidersHorizontal },
   { id: 'goals', key: 'tabGoals', Icon: Target },
@@ -44,6 +47,7 @@ export function AppSidebar({
   lang,
   displayName,
   unpaidCount,
+  activeReceivableCount = 0,
   onSelectTab,
   onOpenReport,
   onLockCover,
@@ -119,6 +123,11 @@ export function AppSidebar({
                   {id === 'debts' && unpaidCount > 0 && (
                     <span className="font-mono tabular-nums text-[11px] text-white/55">
                       {unpaidCount}
+                    </span>
+                  )}
+                  {id === 'receivables' && activeReceivableCount > 0 && (
+                    <span className="font-mono tabular-nums text-[11px] text-white/55">
+                      {activeReceivableCount}
                     </span>
                   )}
                 </button>

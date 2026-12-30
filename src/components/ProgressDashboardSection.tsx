@@ -17,6 +17,7 @@ import {
   DebtItem,
   GoalItem,
   MonthSummary,
+  ReceivableItem,
 } from '../types/debt';
 import {
   formatDateDisplay,
@@ -38,6 +39,7 @@ interface ProgressDashboardSectionProps {
   goals: GoalItem[];
   creditCards: CreditCardItem[];
   cardPayments?: CardPaymentRecord[];
+  receivables?: ReceivableItem[];
   expenses: DailyExpenseItem[];
   livingExpense: number;
   onEditItem: (item: DebtItem) => void;
@@ -54,6 +56,7 @@ export function ProgressDashboardSection({
   goals,
   creditCards,
   cardPayments = [],
+  receivables = [],
   expenses,
   livingExpense,
   onEditItem,
@@ -156,13 +159,13 @@ export function ProgressDashboardSection({
     let totalLimit = 0;
     let totalUsed = 0;
     for (const card of creditCards) {
-      const usage = getCreditCardUsage(card, items, summary.monthKey, expenses, cardPayments);
+      const usage = getCreditCardUsage(card, items, summary.monthKey, expenses, cardPayments, receivables);
       totalLimit += card.creditLimit;
       totalUsed += usage.usedCredit;
     }
     const pct = totalLimit > 0 ? Math.min(100, (totalUsed / totalLimit) * 100) : 0;
     return { totalLimit, totalUsed, pct };
-  }, [creditCards, items, expenses, cardPayments, summary.monthKey]);
+  }, [creditCards, items, expenses, cardPayments, receivables, summary.monthKey]);
 
   // 4. Overall Savings Goals Progress
   const savingsProgress = useMemo(() => {

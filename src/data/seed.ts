@@ -17,6 +17,8 @@ import {
   GoalItem,
   IncomeItem,
   InterestType,
+  ReceivableItem,
+  ReceivableRepayment,
 } from '../types/debt';
 import {
   DSR_CAUTION_LIMIT,
@@ -159,6 +161,7 @@ export function createEmptyState(): FinanceState {
     defaultCashAssetId: undefined,
     cardPayments: [],
     accountTransfers: [],
+    receivables: [],
     headroomMode: 'live',
     isSampleData: false,
   };
@@ -606,8 +609,122 @@ export function normalizeFinanceState(
     })
     .filter((t) => t.fromAssetId.length > 0 && t.toAssetId.length > 0 && t.fromAssetId !== t.toAssetId && t.amount > 0);
 
+  const regularAssetIdSet = new Set(
+    assets.filter((a) => !a.isEmergencyFund).map((a) => a.id)
+  );
+
+  const rawReceivables = Array.isArray(src.receivables)
+    ? src.receivables
+    : Array.isArray(src.lentMoney)
+    ? src.lentMoney
+    : Array.isArray(src.loans)
+    ? src.loans
+    : [];
+  const receivables: ReceivableItem[] = rawReceivables
+    .filter((entry): entry is Record<string, unknown> => Boolean(entry && typeof entry === 'object'))
+    .map((entry, idx) => {
+      const principal = toNonNegativeCurrency(
+        entry.principal ?? entry.principalAmount ?? entry.amount,
+        0
+      );
+      const sourceType =
+        entry.sourceType === 'cash' || entry.sourceType === 'card'
+          ? entry.sourceType
+          : 'unlinked';
+      const sourceAssetId =
+        sourceType === 'cash' &&
+        typeof entry.sourceAssetId === 'string' &&
+        regularAssetIdSet.has(entry.sourceAssetId)
+          ? entry.sourceAssetId
+          : undefined;
+      const sourceCardId =
+        sourceType === 'card' &&
+        typeof entry.sourceCardId === 'string' &&
+        cardIdSet.has(entry.sourceCardId)
+          ? entry.sourceCardId
+          : undefined;
+      const effectiveSourceType: 'cash' | 'card' | 'unlinked' =
+        sourceType === 'cash' && !sourceAssetId
+          ? 'unlinked'
+          : sourceType === 'card' && !sourceCardId
+          ? 'unlinked'
+          : sourceType;
+
+      const repaymentMode: 'installment' | 'flexible' =
+        entry.repaymentMode === 'installment' ? 'installment' : 'flexible';
+      const totalInstallmentsRaw = Math.round(toFiniteNumber(entry.totalInstallments, 0));
+      const totalInstallments =
+        repaymentMode === 'installment'
+          ? Math.max(2, Math.min(120, totalInstallmentsRaw || 3))
+          : undefined;
+      const dueDayRaw = Math.round(toFiniteNumber(entry.dueDay, 0));
+      const dueDay = dueDayRaw >= 1 && dueDayRaw <= 31 ? dueDayRaw : undefined;
+
+      const rawRepayments = Array.isArray(entry.repayments) ? entry.repayments : [];
+      const repayments: ReceivableRepayment[] = rawRepayments
+        .filter((r): r is Record<string, unknown> => Boolean(r && typeof r === 'object'))
+        .map((r, rIdx) => {
+          const receivedToAssetId =
+            typeof r.receivedToAssetId === 'string' && regularAssetIdSet.has(r.receivedToAssetId)
+              ? r.receivedToAssetId
+              : undefined;
+          const instNum = Math.round(toFiniteNumber(r.installmentNumber, 0));
+          return {
+            id:
+              typeof r.id === 'string' && r.id.trim()
+                ? r.id
+                : makeFallbackId(`repay-${idx}`, rIdx),
+            amount: toNonNegativeCurrency(r.amount, 0),
+            date: normalizeDateKey(r.date, today),
+            receivedToAssetId,
+            installmentNumber: instNum >= 1 ? instNum : undefined,
+            note: typeof r.note === 'string' && r.note.trim() ? r.note.trim() : undefined,
+          };
+        })
+        .filter((r) => r.amount > 0);
+
+      const borrowerName =
+        typeof entry.borrowerName === 'string' && entry.borrowerName.trim()
+          ? entry.borrowerName.trim()
+          : language === 'en'
+          ? 'Borrower'
+          : 'ผู้ยืม';
+      const title =
+        typeof entry.title === 'string' && entry.title.trim()
+          ? entry.title.trim()
+          : borrowerName;
+
+      return {
+        id:
+          typeof entry.id === 'string' && entry.id.trim()
+            ? entry.id
+            : makeFallbackId('recv', idx),
+        borrowerName,
+        title,
+        principal,
+        lendDate: normalizeDateKey(entry.lendDate ?? entry.lentDate ?? entry.date, today),
+        dueDate:
+          typeof entry.dueDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(entry.dueDate)
+            ? entry.dueDate
+            : undefined,
+        repaymentMode,
+        totalInstallments,
+        dueDay,
+        sourceType: effectiveSourceType,
+        sourceAssetId,
+        sourceCardId,
+        repayments,
+        note: typeof entry.note === 'string' && entry.note.trim() ? entry.note.trim() : undefined,
+        imageUrl:
+          typeof entry.imageUrl === 'string' && entry.imageUrl.startsWith('data:image/')
+            ? entry.imageUrl
+            : undefined,
+      };
+    })
+    .filter((r) => r.principal > 0);
+
   const defaultCashAssetId =
-    typeof src.defaultCashAssetId === 'string' && assetIdSet.has(src.defaultCashAssetId)
+    typeof src.defaultCashAssetId === 'string' && regularAssetIdSet.has(src.defaultCashAssetId)
       ? src.defaultCashAssetId
       : undefined;
 
@@ -629,6 +746,7 @@ export function normalizeFinanceState(
     defaultCashAssetId,
     cardPayments,
     accountTransfers,
+    receivables,
     headroomMode: src.headroomMode === 'planned' ? 'planned' : 'live',
     isSampleData: false,
   };

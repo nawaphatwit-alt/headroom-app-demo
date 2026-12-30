@@ -6,6 +6,7 @@ import {
   getExpenseCategoryLabel,
   getInstallmentMetrics,
   getInterestLabel,
+  getReceivableMetrics,
   getTodayDateKey,
 } from './debtMath';
 
@@ -52,7 +53,7 @@ export function exportFinanceStateAsJson(state: FinanceState): string {
   const filename = `headroom-backup-${today}.json`;
   const payload: HeadroomBackupEnvelope = {
     app: 'Headroom',
-    schemaVersion: 2,
+    schemaVersion: 3,
     exportedAt: new Date().toISOString(),
     data: state,
   };
@@ -233,6 +234,125 @@ export function exportAssetsAsCsv(state: FinanceState, lang: AppLanguage): strin
   return filename;
 }
 
+export function exportReceivablesAsCsv(state: FinanceState, lang: AppLanguage): string {
+  const today = getTodayDateKey();
+  const filename = `headroom-lent-money-${today}.csv`;
+  const isEn = lang === 'en';
+
+  const cardMap = new Map<string, string>();
+  for (const card of state.creditCards) {
+    cardMap.set(card.id, card.name);
+  }
+  const assetMap = new Map<string, string>();
+  for (const asset of state.assets) {
+    assetMap.set(asset.id, asset.name);
+  }
+
+  const headers = isEn
+    ? [
+        'Borrower',
+        'Item / Reason',
+        'Principal (THB)',
+        'Total Repaid (THB)',
+        'Remaining (THB)',
+        'Status',
+        'Funding Source',
+        'Repayment Plan',
+        'Installments',
+        'Lend Date',
+        'Next Due Date',
+        'Repayment Entries',
+        'Note',
+      ]
+    : [
+        'ชื่อผู้ยืม',
+        'รายการ / เหตุผล',
+        'ยอดให้ยืม (บาท)',
+        'รับคืนแล้ว (บาท)',
+        'คงเหลือค้างคืน (บาท)',
+        'สถานะ',
+        'แหล่งเงินที่ใช้',
+        'รูปแบบการคืน',
+        'ความคืบหน้างวด',
+        'วันที่ให้ยืม',
+        'วันนัดคืนถัดไป',
+        'จำนวนครั้งที่คืน',
+        'หมายเหตุ',
+      ];
+
+  const rows: (string | number)[][] = [headers];
+  const list = [...(state.receivables ?? [])].sort((a, b) =>
+    b.lendDate.localeCompare(a.lendDate)
+  );
+
+  for (const rec of list) {
+    const m = getReceivableMetrics(rec, today);
+    const statusLabel =
+      m.status === 'settled'
+        ? isEn
+          ? 'Settled'
+          : 'คืนครบแล้ว'
+        : m.status === 'overdue'
+        ? isEn
+          ? `Overdue (${m.daysOverdue}d)`
+          : `เกินกำหนด (${m.daysOverdue} วัน)`
+        : isEn
+        ? 'Active'
+        : 'ยังค้างคืน';
+
+    const sourceLabel =
+      rec.sourceType === 'cash'
+        ? `${isEn ? 'Cash' : 'เงินสด'}: ${
+            (rec.sourceAssetId && assetMap.get(rec.sourceAssetId)) ||
+            (isEn ? 'Account' : 'บัญชีเงินสด')
+          }`
+        : rec.sourceType === 'card'
+        ? `${isEn ? 'Card' : 'บัตร'}: ${
+            (rec.sourceCardId && cardMap.get(rec.sourceCardId)) ||
+            (isEn ? 'Credit Card' : 'บัตรเครดิต')
+          }`
+        : isEn
+        ? 'Unlinked'
+        : 'ไม่ผูกบัญชี';
+
+    const planLabel =
+      rec.repaymentMode === 'installment'
+        ? isEn
+          ? 'Monthly Installments'
+          : 'ผ่อนคืนรายเดือน'
+        : isEn
+        ? 'Lump Sum / Partial'
+        : 'คืนก้อนเดียว / ทยอยคืน';
+
+    const instLabel =
+      rec.repaymentMode === 'installment' && m.totalInstallments
+        ? `${m.paidInstallments}/${m.totalInstallments}`
+        : '-';
+
+    rows.push([
+      rec.borrowerName,
+      rec.title,
+      rec.principal.toFixed(2),
+      m.totalRepaid.toFixed(2),
+      m.remainingAmount.toFixed(2),
+      statusLabel,
+      sourceLabel,
+      planLabel,
+      instLabel,
+      rec.lendDate,
+      m.nextDueDate ?? '',
+      rec.repayments.length,
+      rec.note ?? '',
+    ]);
+  }
+
+  const csvBody =
+    '\uFEFF' + rows.map((row) => row.map((cell) => escapeCsvCell(cell)).join(',')).join('\r\n');
+
+  triggerFileDownload(filename, csvBody, 'text/csv;charset=utf-8');
+  return filename;
+}
+
 export function downloadIcsFile(monthKey: string, icsContent: string): string {
   const filename = `headroom-bills-${monthKey}.ics`;
   triggerFileDownload(filename, icsContent, 'text/calendar;charset=utf-8');
@@ -363,6 +483,9 @@ export function parseBackupJsonText(rawText: string, lang: AppLanguage): ParsedB
     Array.isArray(candidate.payments) ||
     Array.isArray(candidate.accountTransfers) ||
     Array.isArray(candidate.transfers) ||
+    Array.isArray(candidate.receivables) ||
+    Array.isArray(candidate.lentMoney) ||
+    Array.isArray(candidate.loans) ||
     Array.isArray(candidate.expensePresets) ||
     Boolean(candidate.categoryBudgets && typeof candidate.categoryBudgets === 'object') ||
     hasNumericValue(candidate.monthlyIncome) ||
@@ -385,7 +508,7 @@ export function parseBackupJsonText(rawText: string, lang: AppLanguage): ParsedB
   });
 
   const migratedFromLegacy =
-    sourceSchemaVersion === undefined || sourceSchemaVersion < 2;
+    sourceSchemaVersion === undefined || sourceSchemaVersion < 3;
 
   return {
     state: normalized,

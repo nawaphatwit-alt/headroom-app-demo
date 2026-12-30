@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Check, CreditCard, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { CalendarClock, Check, CreditCard, Pencil, Plus, Trash2, X } from 'lucide-react';
 import {
   ActiveDebtEntry,
   AppLanguage,
@@ -9,11 +9,13 @@ import {
   MonthSummary,
 } from '../types/debt';
 import {
+  buildInstallmentAmortization,
   formatTHB,
   formatThaiMonthShort,
   getCategoryLabel,
   getInterestLabel,
 } from '../utils/debtMath';
+import { InstallmentAmortizationModal } from './InstallmentAmortizationPanel';
 import { ModalPortal } from './ModalPortal';
 
 export type LedgerFilter = 'all' | DebtCategory;
@@ -44,6 +46,7 @@ export function DebtLedger({
   onOpenAdd,
 }: DebtLedgerProps) {
   const [previewImage, setPreviewImage] = useState<{ src: string; title: string } | null>(null);
+  const [scheduleItem, setScheduleItem] = useState<DebtItem | null>(null);
 
   const cardMap = useMemo(() => {
     const map = new Map<string, CreditCardItem>();
@@ -151,9 +154,11 @@ export function DebtLedger({
             <LedgerRow
               key={entry.item.id}
               entry={entry}
+              activeMonth={summary.monthKey}
               lang={lang}
               linkedCard={entry.item.cardId ? cardMap.get(entry.item.cardId) : undefined}
               onPreviewImage={(src, title) => setPreviewImage({ src, title })}
+              onOpenSchedule={() => setScheduleItem(entry.item)}
               onTogglePaid={() => onTogglePaid(entry.item.id)}
               onEdit={() => onEditItem(entry.item)}
               onDelete={() => onDeleteItem(entry.item.id)}
@@ -222,15 +227,24 @@ export function DebtLedger({
           </div>
         </ModalPortal>
       )}
+      {/* Installment Amortization Schedule Modal */}
+      <InstallmentAmortizationModal
+        item={scheduleItem}
+        activeMonth={summary.monthKey}
+        lang={lang}
+        onClose={() => setScheduleItem(null)}
+      />
     </section>
   );
 }
 
 interface LedgerRowProps {
   entry: ActiveDebtEntry;
+  activeMonth: string;
   lang: AppLanguage;
   linkedCard?: CreditCardItem;
   onPreviewImage: (src: string, title: string) => void;
+  onOpenSchedule: () => void;
   onTogglePaid: () => void;
   onEdit: () => void;
   onDelete: () => void;
@@ -238,14 +252,23 @@ interface LedgerRowProps {
 
 function LedgerRow({
   entry,
+  activeMonth,
   lang,
   linkedCard,
   onPreviewImage,
+  onOpenSchedule,
   onTogglePaid,
   onEdit,
   onDelete,
 }: LedgerRowProps) {
   const { item, isPaid } = entry;
+  const amortization = useMemo(
+    () =>
+      item.category === 'installment'
+        ? buildInstallmentAmortization(item, activeMonth)
+        : null,
+    [item, activeMonth]
+  );
   const progressPct =
     item.category === 'installment' && entry.totalInstallments
       ? Math.min(100, ((entry.paidInstallmentCount ?? 0) / entry.totalInstallments) * 100)
@@ -317,10 +340,21 @@ function LedgerRow({
                   </span>
                 </>
               )}
-              <span aria-hidden="true" className="text-white/25">·</span>
-              <span className="tabular-nums">
-                {lang === 'en' ? 'Left' : 'คงเหลือ'} {formatTHB(entry.remainingBalance ?? 0)}
-              </span>
+              {amortization && !amortization.isCompleted && (
+                <>
+                  <span aria-hidden="true" className="text-white/25">·</span>
+                  <span className="tabular-nums text-emerald-300/90 sensitive-value">
+                    {lang === 'en' ? 'Principal' : 'ตัดต้น'}{' '}
+                    {formatTHB(amortization.currentMonthPrincipal)}/{lang === 'en' ? 'mo' : 'ด.'}
+                  </span>
+                  <span aria-hidden="true" className="text-white/25">·</span>
+                  <span className="tabular-nums text-white/80">
+                    {lang === 'en'
+                      ? `${amortization.remainingCount} mos left`
+                      : `เหลือ ${amortization.remainingCount} เดือน`}
+                  </span>
+                </>
+              )}
               {entry.endMonth && (
                 <>
                   <span aria-hidden="true" className="text-white/25">·</span>
@@ -340,18 +374,28 @@ function LedgerRow({
         </div>
 
         {item.category === 'installment' && entry.totalInstallments && (
-          <div className="mt-2.5 flex items-center gap-2.5 max-w-[260px]">
-            <div className="h-1.5 flex-1 bg-white/10 rounded-full overflow-hidden">
-              <div
-                style={{ width: `${progressPct}%` }}
-                className={`h-full rounded-full transition-all duration-200 ${
-                  progressPct >= 100 ? 'bg-emerald-400' : 'bg-[#FAF8EC]'
-                }`}
-              />
+          <div className="mt-2.5 flex flex-wrap items-center gap-3">
+            <div className="flex items-center gap-2.5 w-44 sm:w-56">
+              <div className="h-1.5 flex-1 bg-white/10 rounded-full overflow-hidden">
+                <div
+                  style={{ width: `${progressPct}%` }}
+                  className={`h-full rounded-full transition-all duration-200 ${
+                    progressPct >= 100 ? 'bg-emerald-400' : 'bg-[#FAF8EC]'
+                  }`}
+                />
+              </div>
+              <span className="font-mono tabular-nums text-[11px] text-white/50 shrink-0">
+                {Math.round(progressPct)}%
+              </span>
             </div>
-            <span className="font-mono tabular-nums text-[11px] text-white/50 shrink-0">
-              {Math.round(progressPct)}%
-            </span>
+            <button
+              type="button"
+              onClick={onOpenSchedule}
+              className="inline-flex items-center gap-1 text-[11px] font-medium text-[#FAF8EC]/85 hover:text-[#FAF8EC] hover:underline underline-offset-4 cursor-pointer whitespace-nowrap"
+            >
+              <CalendarClock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>{lang === 'en' ? 'Amortization Schedule' : 'ดูตารางผ่อน/ตัดต้น'}</span>
+            </button>
           </div>
         )}
       </div>

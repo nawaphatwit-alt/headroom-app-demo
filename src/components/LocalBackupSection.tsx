@@ -14,6 +14,7 @@ import {
   exportDebtsAsCsv,
   exportExpensesAsCsv,
   exportFinanceStateAsJson,
+  exportReceivablesAsCsv,
   parseBackupJsonText,
   ParsedBackupResult,
 } from '../utils/backupExport';
@@ -34,11 +35,23 @@ export function LocalBackupSection({
   const isEn = lang === 'en';
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [restoreSummary, setRestoreSummary] = useState<{
+    debts: number;
+    cards: number;
+    incomes: number;
+    expenses: number;
+    assets: number;
+    emergencyAssets: number;
+    goals: number;
+    receivables: number;
+    migratedFromLegacy: boolean;
+  } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pendingRestore, setPendingRestore] = useState<ParsedBackupResult | null>(null);
 
   const showTempNotice = (msg: string) => {
     setError(null);
+    setRestoreSummary(null);
     setNotice(msg);
     window.setTimeout(() => setNotice(null), 5000);
   };
@@ -68,6 +81,13 @@ export function LocalBackupSection({
     const filename = exportAssetsAsCsv(state, lang);
     showTempNotice(
       isEn ? `Exported assets CSV: ${filename}` : `ส่งออกพอร์ตสินทรัพย์ ${filename} แล้ว`
+    );
+  };
+
+  const handleExportReceivablesCsv = () => {
+    const filename = exportReceivablesAsCsv(state, lang);
+    showTempNotice(
+      isEn ? `Exported lent money CSV: ${filename}` : `ส่งออกตารางเงินให้ยืม ${filename} แล้ว`
     );
   };
 
@@ -108,13 +128,23 @@ export function LocalBackupSection({
 
   const handleConfirmRestore = () => {
     if (!pendingRestore) return;
-    onRestoreBackup(pendingRestore.state);
+    const restored = pendingRestore.state;
+    const emergencyCount = restored.assets.filter((a) => a.isEmergencyFund).length;
+    onRestoreBackup(restored);
     setPendingRestore(null);
-    showTempNotice(
-      isEn
-        ? 'Backup restored successfully to your workspace.'
-        : 'กู้คืนข้อมูลจากไฟล์สำรองเรียบร้อยแล้ว'
-    );
+    setError(null);
+    setNotice(null);
+    setRestoreSummary({
+      debts: restored.items.length,
+      cards: restored.creditCards.length,
+      incomes: restored.incomes.length,
+      expenses: restored.expenses.length,
+      assets: restored.assets.length,
+      emergencyAssets: emergencyCount,
+      goals: restored.goals.length,
+      receivables: restored.receivables?.length ?? 0,
+      migratedFromLegacy: Boolean(pendingRestore.migratedFromLegacy),
+    });
   };
 
   return (
@@ -136,11 +166,12 @@ export function LocalBackupSection({
             {state.items.length} {isEn ? 'debts' : 'หนี้'} · {state.creditCards.length}{' '}
             {isEn ? 'cards' : 'บัตร'} · {state.expenses.length} {isEn ? 'expenses' : 'รายจ่าย'} ·{' '}
             {state.assets.length} {isEn ? 'assets' : 'สินทรัพย์'} · {state.goals.length}{' '}
-            {isEn ? 'goals' : 'เป้าหมาย'}
+            {isEn ? 'goals' : 'เป้าหมาย'} · {state.receivables?.length ?? 0}{' '}
+            {isEn ? 'lent' : 'เงินให้ยืม'}
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
           <button
             type="button"
             onClick={handleExportJson}
@@ -242,6 +273,31 @@ export function LocalBackupSection({
 
           <button
             type="button"
+            onClick={handleExportReceivablesCsv}
+            disabled={(state.receivables?.length ?? 0) === 0}
+            className="glass-subpanel hover:bg-white/[0.11] disabled:opacity-40 disabled:cursor-not-allowed rounded-2xl p-4 text-left flex items-center justify-between gap-3 transition-colors cursor-pointer group"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-full bg-white/12 text-[#FAF8EC] flex items-center justify-center shrink-0">
+                <FileSpreadsheet className="w-4 h-4" aria-hidden="true" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-sm font-semibold text-white truncate">
+                  {isEn ? 'Lent Money CSV' : 'เงินให้ยืม CSV'}
+                </div>
+                <div className="text-xs text-white/55 truncate">
+                  {isEn ? 'Receivables & repayments' : 'ยอดค้างรับและประวัติคืน'}
+                </div>
+              </div>
+            </div>
+            <Download
+              className="w-4 h-4 text-white/55 group-hover:text-white shrink-0 transition-colors"
+              aria-hidden="true"
+            />
+          </button>
+
+          <button
+            type="button"
             onClick={() => fileInputRef.current?.click()}
             className="glass-subpanel hover:bg-white/[0.11] rounded-2xl p-4 text-left flex items-center justify-between gap-3 transition-colors cursor-pointer group"
           >
@@ -254,7 +310,7 @@ export function LocalBackupSection({
                   {isEn ? 'Import JSON Backup' : 'นำเข้าไฟล์สำรอง JSON'}
                 </div>
                 <div className="text-xs text-white/55 truncate">
-                  {isEn ? 'Supports v1, v2 & legacy JSON' : 'รองรับไฟล์ JSON รุ่นเก่า-ใหม่ทุกรุ่น'}
+                  {isEn ? 'Supports v1, v2, v3 & legacy' : 'รองรับไฟล์ JSON รุ่นเก่า-ใหม่ทุกรุ่น'}
                 </div>
               </div>
             </div>
@@ -272,6 +328,57 @@ export function LocalBackupSection({
             className="hidden"
           />
         </div>
+
+        {restoreSummary && (
+          <div className="rounded-2xl bg-emerald-500/12 border border-emerald-400/25 p-4 space-y-2 animate-panel-enter">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2 text-xs font-semibold text-emerald-200">
+                <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>
+                  {restoreSummary.migratedFromLegacy
+                    ? isEn
+                      ? 'Legacy JSON backup upgraded and restored successfully'
+                      : 'นำเข้าและอัปเกรดไฟล์สำรองเวอร์ชันเก่าเรียบร้อยแล้ว'
+                    : isEn
+                    ? 'Backup restored successfully'
+                    : 'กู้คืนข้อมูลจากไฟล์สำรองเรียบร้อยแล้ว'}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setRestoreSummary(null)}
+                aria-label={isEn ? 'Dismiss' : 'ปิด'}
+                className="text-emerald-200/70 hover:text-emerald-100 cursor-pointer shrink-0"
+              >
+                <X className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
+            </div>
+            <div className="text-xs text-emerald-100/90 font-mono tabular-nums flex flex-wrap items-center gap-x-2.5 gap-y-1">
+              <span>{isEn ? `Debts ${restoreSummary.debts}` : `หนี้สิน ${restoreSummary.debts}`}</span>
+              <span aria-hidden="true">·</span>
+              <span>{isEn ? `Cards ${restoreSummary.cards}` : `บัตร ${restoreSummary.cards}`}</span>
+              <span aria-hidden="true">·</span>
+              <span>{isEn ? `Incomes ${restoreSummary.incomes}` : `รายได้ ${restoreSummary.incomes}`}</span>
+              <span aria-hidden="true">·</span>
+              <span>{isEn ? `Expenses ${restoreSummary.expenses}` : `รายจ่ายวัน ${restoreSummary.expenses}`}</span>
+              <span aria-hidden="true">·</span>
+              <span>
+                {isEn
+                  ? `Assets ${restoreSummary.assets}${restoreSummary.emergencyAssets > 0 ? ` (${restoreSummary.emergencyAssets} vault)` : ''}`
+                  : `สินทรัพย์ ${restoreSummary.assets}${restoreSummary.emergencyAssets > 0 ? ` (ตู้เซฟ ${restoreSummary.emergencyAssets})` : ''}`}
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>{isEn ? `Goals ${restoreSummary.goals}` : `เป้าหมาย ${restoreSummary.goals}`}</span>
+              <span aria-hidden="true">·</span>
+              <span>{isEn ? `Lent ${restoreSummary.receivables}` : `เงินให้ยืม ${restoreSummary.receivables}`}</span>
+            </div>
+            <p className="text-[11px] text-emerald-200/80">
+              {isEn
+                ? 'Your current App Cover PIN and Secret Emergency Vault PIN were kept intact.'
+                : 'รหัสผ่านเข้าแอป (Cover PIN) และรหัสตู้เซฟเงินฉุกเฉินปัจจุบันยังคงเดิมไม่เปลี่ยนแปลง'}
+            </p>
+          </div>
+        )}
 
         {notice && (
           <div className="inline-flex items-center gap-2 text-xs font-medium text-emerald-200 bg-emerald-500/15 border border-emerald-400/25 rounded-xl px-4 py-2.5">
@@ -352,12 +459,23 @@ export function LocalBackupSection({
                 <span className="text-white/60">{isEn ? 'Assets' : 'สินทรัพย์และเงินสำรอง'}</span>
                 <span className="font-mono tabular-nums font-semibold text-white">
                   {pendingRestore.state.assets.length}
+                  {pendingRestore.state.assets.some((a) => a.isEmergencyFund)
+                    ? isEn
+                      ? ` (${pendingRestore.state.assets.filter((a) => a.isEmergencyFund).length} in Vault)`
+                      : ` (ตู้เซฟ ${pendingRestore.state.assets.filter((a) => a.isEmergencyFund).length})`
+                    : ''}
                 </span>
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-white/60">{isEn ? 'Savings goals' : 'เป้าหมายเก็บเงิน'}</span>
                 <span className="font-mono tabular-nums font-semibold text-white">
                   {pendingRestore.state.goals.length}
+                </span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-white/60">{isEn ? 'Lent money' : 'รายการเงินให้ยืม'}</span>
+                <span className="font-mono tabular-nums font-semibold text-white">
+                  {pendingRestore.state.receivables?.length ?? 0}
                 </span>
               </div>
               {(pendingRestore.state.cardPayments?.length ?? 0) > 0 && (
@@ -389,10 +507,15 @@ export function LocalBackupSection({
               {pendingRestore.migratedFromLegacy && (
                 <div className="pt-2 border-t border-white/10 text-emerald-300/90 leading-relaxed">
                   {isEn
-                    ? 'Older backup format detected — your records will be upgraded automatically with 2-decimal precision.'
-                    : 'ตรวจพบไฟล์สำรองเวอร์ชันเก่า — ระบบจะอัปเกรดโครงสร้างให้อัตโนมัติโดยข้อมูลเดิมอยู่ครบ'}
+                    ? 'Older backup format detected — your records will be upgraded automatically with full backward compatibility.'
+                    : 'ตรวจพบไฟล์สำรองเวอร์ชันเก่า — ระบบจะอัปเกรดโครงสร้างให้อัตโนมัติโดยข้อมูลเดิมอยู่ครบ 100%'}
                 </div>
               )}
+              <div className="pt-2 border-t border-white/10 text-white/55 leading-relaxed">
+                {isEn
+                  ? 'Your existing App Cover PIN and Secret Emergency Vault PIN will stay unchanged.'
+                  : 'รหัสผ่านเข้าแอป (Cover PIN) และรหัสตู้เซฟเงินฉุกเฉินที่คุณตั้งไว้ปัจจุบันจะยังคงเดิม'}
+              </div>
             </div>
 
             <div className="flex items-center justify-end gap-2.5 pt-1">

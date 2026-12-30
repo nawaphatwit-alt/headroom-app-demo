@@ -3,6 +3,7 @@ import { Printer, X } from 'lucide-react';
 import { AppLanguage, FinanceState, MonthSummary } from '../types/debt';
 import {
   buildMonthlyExpenseAnalytics,
+  buildReceivablesSummary,
   buildWealthAnalytics,
   formatTHB,
   formatThaiMonthFull,
@@ -56,15 +57,21 @@ export function MonthlyReportModal({
           state.items,
           activeMonth,
           state.expenses,
-          state.cardPayments ?? []
+          state.cardPayments ?? [],
+          state.receivables ?? []
         ),
       })),
-    [state.creditCards, state.items, state.expenses, state.cardPayments, activeMonth]
+    [state.creditCards, state.items, state.expenses, state.cardPayments, state.receivables, activeMonth]
   );
 
   const wealth = useMemo(
     () => buildWealthAnalytics(state, summary, lang),
     [state, summary, lang]
+  );
+
+  const receivablesSummary = useMemo(
+    () => buildReceivablesSummary(state.receivables ?? [], activeMonth),
+    [state.receivables, activeMonth]
   );
 
   if (!isOpen) return null;
@@ -408,19 +415,19 @@ export function MonthlyReportModal({
             </section>
           )}
 
-          {/* Section 5: Net Worth & Emergency Fund */}
-          {(state.assets.length > 0 || wealth.totalLiabilities > 0) && (
+          {/* Section 5: Net Worth & Regular Portfolio (Emergency Vault Excluded) */}
+          {(state.assets.some((a) => !a.isEmergencyFund) || wealth.totalLiabilities > 0) && (
             <section className="space-y-2.5">
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-bold text-neutral-900">
                   {isEn
-                    ? '5. Net Worth & Emergency Fund'
-                    : '5. ทรัพย์สินสุทธิและเงินสำรองฉุกเฉิน'}
+                    ? '5. Net Worth & Portfolio'
+                    : '5. ทรัพย์สินสุทธิและพอร์ตหลัก'}
                 </h3>
                 <span className="text-xs font-mono tabular-nums text-neutral-500">
                   {isEn
-                    ? `Target ${wealth.targetMonths} mos`
-                    : `เป้าสำรอง ${wealth.targetMonths} เดือน`}
+                    ? 'Emergency Vault excluded'
+                    : 'แยกตู้เซฟเงินสำรองฉุกเฉินออกแล้ว'}
                 </span>
               </div>
 
@@ -455,17 +462,15 @@ export function MonthlyReportModal({
                 </div>
                 <div className="border border-neutral-200 rounded-xl px-3.5 py-2.5">
                   <div className="text-[11px] text-neutral-500">
-                    {isEn ? 'Emergency Runway' : 'เงินสำรองฉุกเฉิน'}
+                    {isEn ? 'Emergency Vault' : 'ตู้เซฟเงินสำรอง'}
                   </div>
-                  <div className="mt-0.5 font-mono tabular-nums text-sm font-bold text-neutral-900">
-                    {wealth.monthlyEssentialBurn > 0
-                      ? `${wealth.runwayMonths.toFixed(1)} ${isEn ? 'mos' : 'ด.'}`
-                      : formatTHB(wealth.liquidEmergencyTotal)}
+                  <div className="mt-0.5 font-mono tabular-nums text-sm font-bold text-neutral-700">
+                    {isEn ? 'Hidden (Vault)' : 'ซ่อนแยกในตู้เซฟ'}
                   </div>
                 </div>
               </div>
 
-              {state.assets.length > 0 && (
+              {state.assets.some((a) => !a.isEmergencyFund) && (
                 <div className="overflow-x-auto border border-neutral-200 rounded-xl">
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
@@ -481,27 +486,67 @@ export function MonthlyReportModal({
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-neutral-100">
-                      {state.assets.map((asset) => (
-                        <tr key={asset.id}>
-                          <td className="py-2 px-3 font-medium text-neutral-900">
-                            {asset.name}
-                            {asset.isEmergencyFund ? (isEn ? ' (Emergency)' : ' (เงินสำรอง)') : ''}
-                          </td>
-                          <td className="py-2 px-3 text-neutral-600">
-                            {getAssetCategoryLabel(asset.category, lang)}
-                          </td>
-                          <td className="py-2 px-3 text-neutral-600">
-                            {asset.institution || '—'}
-                          </td>
-                          <td className="py-2 px-3 text-right font-mono tabular-nums font-semibold text-neutral-900">
-                            {formatTHB(asset.amount)}
-                          </td>
-                        </tr>
-                      ))}
+                      {state.assets
+                        .filter((asset) => !asset.isEmergencyFund)
+                        .map((asset) => (
+                          <tr key={asset.id}>
+                            <td className="py-2 px-3 font-medium text-neutral-900">
+                              {asset.name}
+                            </td>
+                            <td className="py-2 px-3 text-neutral-600">
+                              {getAssetCategoryLabel(asset.category, lang)}
+                            </td>
+                            <td className="py-2 px-3 text-neutral-600">
+                              {asset.institution || '—'}
+                            </td>
+                            <td className="py-2 px-3 text-right font-mono tabular-nums font-semibold text-neutral-900">
+                              {formatTHB(asset.amount)}
+                            </td>
+                          </tr>
+                        ))}
                     </tbody>
                   </table>
                 </div>
               )}
+            </section>
+          )}
+
+          {/* Section 6: Money Lent / Receivables (Separate from personal Net Worth) */}
+          {receivablesSummary.totalOutstanding > 0 && (
+            <section className="space-y-2.5">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-bold text-neutral-900">
+                  {isEn
+                    ? '6. Money Lent & Receivables'
+                    : '6. สรุปเงินให้ยืม (แยกจากสินทรัพย์ส่วนตัว)'}
+                </h3>
+                <span className="text-xs font-mono tabular-nums text-neutral-500">
+                  {isEn ? 'Outstanding' : 'ค้างรับรวม'}{' '}
+                  {formatTHB(receivablesSummary.totalOutstanding)}
+                </span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                <div className="border border-neutral-200 rounded-xl px-3.5 py-2.5 flex items-center justify-between">
+                  <span className="text-neutral-600">{isEn ? 'Cash Lent' : 'เงินสดให้ยืม'}</span>
+                  <span className="font-mono tabular-nums font-semibold text-neutral-900">
+                    {formatTHB(receivablesSummary.cashLentOutstanding)}
+                  </span>
+                </div>
+                <div className="border border-neutral-200 rounded-xl px-3.5 py-2.5 flex items-center justify-between">
+                  <span className="text-neutral-600">{isEn ? 'Card Limit Lent' : 'รูดบัตรให้ยืม'}</span>
+                  <span className="font-mono tabular-nums font-semibold text-amber-800">
+                    {formatTHB(receivablesSummary.cardLentOutstanding)}
+                  </span>
+                </div>
+                <div className="border border-neutral-200 rounded-xl px-3.5 py-2.5 flex items-center justify-between">
+                  <span className="text-neutral-600">
+                    {isEn ? 'Repaid This Month' : 'รับคืนเดือนนี้'}
+                  </span>
+                  <span className="font-mono tabular-nums font-semibold text-emerald-700">
+                    {formatTHB(receivablesSummary.repaidThisMonth)}
+                  </span>
+                </div>
+              </div>
             </section>
           )}
         </div>

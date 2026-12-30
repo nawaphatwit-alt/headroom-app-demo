@@ -4,6 +4,7 @@ const DICT = {
   th: {
     tabOverview: 'ภาพรวม',
     tabDebts: 'หนี้และบัตร',
+    tabReceivables: 'เงินให้ยืม',
     tabWealth: 'สินทรัพย์',
     tabSimulator: 'จำลองหนี้',
     tabGoals: 'เป้าหมาย',
@@ -55,6 +56,7 @@ const DICT = {
   en: {
     tabOverview: 'Overview',
     tabDebts: 'Ledger',
+    tabReceivables: 'Lent Money',
     tabWealth: 'Wealth',
     tabSimulator: 'Simulate',
     tabGoals: 'Goals',

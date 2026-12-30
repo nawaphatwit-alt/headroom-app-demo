@@ -27,6 +27,8 @@ export function BackupTab({
   const isEn = lang === 'en';
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
 
+  const receivablesCount = state.receivables?.length ?? 0;
+
   const totalRecords =
     state.items.length +
     state.creditCards.length +
@@ -34,6 +36,7 @@ export function BackupTab({
     state.assets.length +
     state.goals.length +
     state.incomes.length +
+    receivablesCount +
     (state.cardPayments?.length ?? 0) +
     (state.accountTransfers?.length ?? 0);
 
@@ -63,7 +66,7 @@ export function BackupTab({
                 : 'ทุกการบันทึกถูกจัดเก็บอัตโนมัติในเบราว์เซอร์ของคุณโดยไม่มีการเชื่อมต่อ API หรือขอเข้าสู่ระบบภายนอก และสามารถดาวน์โหลดไฟล์สำรอง JSON เพื่อเก็บไว้หรือย้ายเครื่องได้ทุกเมื่อ'}
             </p>
 
-            <div className="mt-6 pt-5 border-t border-white/10 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4 text-xs">
+            <div className="mt-6 pt-5 border-t border-white/10 grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-4 text-xs">
               <div>
                 <div className="text-white/50">{isEn ? 'Debts' : 'หนี้สิน'}</div>
                 <div className="mt-1 font-mono tabular-nums text-base font-semibold text-white">
@@ -98,6 +101,12 @@ export function BackupTab({
                 <div className="text-white/50">{isEn ? 'Incomes' : 'แหล่งรายได้'}</div>
                 <div className="mt-1 font-mono tabular-nums text-base font-semibold text-white">
                   {state.incomes.length}
+                </div>
+              </div>
+              <div>
+                <div className="text-white/50">{isEn ? 'Lent Money' : 'เงินให้ยืม'}</div>
+                <div className="mt-1 font-mono tabular-nums text-base font-semibold text-white">
+                  {receivablesCount}
                 </div>
               </div>
             </div>
@@ -163,8 +172,8 @@ export function BackupTab({
                     <AlertTriangle className="w-4 h-4 text-rose-700 shrink-0 mt-0.5" aria-hidden="true" />
                     <span>
                       {isEn
-                        ? 'This deletes all debts, cards, expenses, assets, and goals on this device (your cover PIN stays unchanged). Export JSON first if needed.'
-                        : 'การล้างข้อมูลจะลบหนี้ บัตร รายจ่าย สินทรัพย์ และเป้าหมายทั้งหมดในเครื่อง (รหัส PIN หน้าปกจะยังคงเดิม) แนะนำให้ส่งออกไฟล์ JSON สำรองไว้ก่อน'}
+                        ? 'This deletes all debts, cards, expenses, assets, goals, and lent money records on this device (your Cover PIN and Emergency Vault PIN stay unchanged). Export JSON first if needed.'
+                        : 'การล้างข้อมูลจะลบหนี้ บัตร รายจ่าย สินทรัพย์ เป้าหมาย และเงินให้ยืมทั้งหมดในเครื่อง (รหัส PIN หน้าปกและรหัสตู้เซฟฉุกเฉินจะยังคงเดิม) แนะนำให้ส่งออกไฟล์ JSON สำรองไว้ก่อน'}
                     </span>
                   </div>
                   <div className="flex items-center justify-end gap-2">

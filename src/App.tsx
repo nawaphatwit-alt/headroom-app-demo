@@ -5,6 +5,7 @@ import {
   ChevronRight,
   Eye,
   EyeOff,
+  HandCoins,
   HardDrive,
   Home,
   Landmark,
@@ -31,6 +32,7 @@ import { ModalPortal } from './components/ModalPortal';
 import { MonthlyReportModal } from './components/MonthlyReportModal';
 import { AppTab, OverviewTab } from './components/OverviewTab';
 import { QuickExpenseModal } from './components/QuickExpenseModal';
+import { ReceivablesTab } from './components/ReceivablesTab';
 import { SettingsTab } from './components/SettingsTab';
 import {
   SimulatedDebtPayload,
@@ -61,6 +63,8 @@ import {
   GoalItem,
   HeadroomMode,
   IncomeItem,
+  ReceivableItem,
+  ReceivableRepayment,
 } from './types/debt';
 import {
   addMonths,
@@ -68,6 +72,7 @@ import {
   formatTHB,
   formatThaiMonthFull,
   getCurrentMonthKey,
+  getReceivableMetrics,
   getTodayDateKey,
   roundCurrency,
 } from './utils/debtMath';
@@ -94,6 +99,7 @@ import {
 const TAB_TITLE_KEY: Record<AppTab, TranslationKey> = {
   overview: 'tabOverview',
   debts: 'tabDebts',
+  receivables: 'tabReceivables',
   wealth: 'tabWealth',
   simulator: 'tabSimulator',
   goals: 'tabGoals',
@@ -105,6 +111,7 @@ const TAB_TITLE_KEY: Record<AppTab, TranslationKey> = {
 const TAB_ORDER: AppTab[] = [
   'overview',
   'debts',
+  'receivables',
   'wealth',
   'simulator',
   'goals',
@@ -358,6 +365,11 @@ export default function App() {
         exp.cardId === cardId ? { ...exp, cardId: undefined } : exp
       ),
       cardPayments: (prev.cardPayments ?? []).filter((p) => p.cardId !== cardId),
+      receivables: (prev.receivables ?? []).map((rec) =>
+        rec.sourceCardId === cardId
+          ? { ...rec, sourceType: 'unlinked', sourceCardId: undefined }
+          : rec
+      ),
       isSampleData: false,
     }));
   };
@@ -590,6 +602,10 @@ export default function App() {
         ...prev,
         assets: nextAssets,
         incomes: nextIncomes,
+        defaultCashAssetId:
+          finalAsset.isEmergencyFund && prev.defaultCashAssetId === finalAsset.id
+            ? undefined
+            : prev.defaultCashAssetId,
         isSampleData: false,
       };
     });
@@ -619,6 +635,16 @@ export default function App() {
         cardPayments: (prev.cardPayments ?? []).map((pay) =>
           pay.assetId === assetId ? { ...pay, assetId: undefined } : pay
         ),
+        receivables: (prev.receivables ?? []).map((rec) => ({
+          ...rec,
+          sourceType: rec.sourceAssetId === assetId ? 'unlinked' : rec.sourceType,
+          sourceAssetId: rec.sourceAssetId === assetId ? undefined : rec.sourceAssetId,
+          repayments: rec.repayments.map((rep) =>
+            rep.receivedToAssetId === assetId
+              ? { ...rep, receivedToAssetId: undefined }
+              : rep
+          ),
+        })),
         defaultCashAssetId:
           prev.defaultCashAssetId === assetId ? undefined : prev.defaultCashAssetId,
         isSampleData: false,
@@ -776,6 +802,244 @@ export default function App() {
     }
   };
 
+  const handleSaveReceivable = (saved: ReceivableItem) => {
+    const cleanSaved: ReceivableItem = {
+      ...saved,
+      principal: roundCurrency(Math.max(0, saved.principal)),
+    };
+    const today = getTodayDateKey();
+    const prevRec = (state.receivables ?? []).find((r) => r.id === cleanSaved.id);
+
+    mutateState((prev) => {
+      const existingList = prev.receivables ?? [];
+      const existing = existingList.find((r) => r.id === cleanSaved.id);
+      const nextReceivables = existing
+        ? existingList.map((r) => (r.id === cleanSaved.id ? cleanSaved : r))
+        : [cleanSaved, ...existingList];
+
+      const deltaByAsset = new Map<string, number>();
+      // Reverse old cash deduction if editing an existing cash-linked loan
+      if (existing && existing.sourceType === 'cash' && existing.sourceAssetId) {
+        deltaByAsset.set(
+          existing.sourceAssetId,
+          roundCurrency((deltaByAsset.get(existing.sourceAssetId) ?? 0) + existing.principal)
+        );
+      }
+      // Apply new cash deduction if lending from a cash account
+      if (cleanSaved.sourceType === 'cash' && cleanSaved.sourceAssetId) {
+        deltaByAsset.set(
+          cleanSaved.sourceAssetId,
+          roundCurrency((deltaByAsset.get(cleanSaved.sourceAssetId) ?? 0) - cleanSaved.principal)
+        );
+      }
+
+      const nextAssets =
+        deltaByAsset.size > 0
+          ? prev.assets.map((asset) => {
+              const delta = deltaByAsset.get(asset.id);
+              if (delta === undefined || delta === 0) return asset;
+              return {
+                ...asset,
+                amount: roundCurrency(asset.amount + delta),
+                updatedAt: today,
+              };
+            })
+          : prev.assets;
+
+      return {
+        ...prev,
+        receivables: nextReceivables,
+        assets: nextAssets,
+        isSampleData: false,
+      };
+    });
+
+    if (!prevRec) {
+      if (cleanSaved.sourceType === 'cash' && cleanSaved.sourceAssetId) {
+        const linkedAsset = state.assets.find((a) => a.id === cleanSaved.sourceAssetId);
+        if (linkedAsset) {
+          setStatusToast(
+            isEn
+              ? `Lent ${formatTHB(cleanSaved.principal)} to ${cleanSaved.borrowerName} · Deducted from ${linkedAsset.name}`
+              : `บันทึกให้ ${cleanSaved.borrowerName} ยืม ${formatTHB(cleanSaved.principal)} · หักจาก ${linkedAsset.name} แล้ว`
+          );
+          return;
+        }
+      }
+      if (cleanSaved.sourceType === 'card' && cleanSaved.sourceCardId) {
+        const linkedCard = state.creditCards.find((c) => c.id === cleanSaved.sourceCardId);
+        if (linkedCard) {
+          setStatusToast(
+            isEn
+              ? `Lent ${formatTHB(cleanSaved.principal)} via ${linkedCard.name} · Card limit updated`
+              : `บันทึกรูด ${linkedCard.name} ให้ ${cleanSaved.borrowerName} ยืม ${formatTHB(cleanSaved.principal)} · อัปเดตวงเงินแล้ว`
+          );
+        }
+      }
+    }
+  };
+
+  const handleDeleteReceivable = (receivableId: string) => {
+    const target = (state.receivables ?? []).find((r) => r.id === receivableId);
+    if (!target) return;
+    const today = getTodayDateKey();
+
+    mutateState((prev) => {
+      const existing = (prev.receivables ?? []).find((r) => r.id === receivableId);
+      if (!existing) return prev;
+
+      const deltaByAsset = new Map<string, number>();
+      // Restore original cash deduction
+      if (existing.sourceType === 'cash' && existing.sourceAssetId) {
+        deltaByAsset.set(
+          existing.sourceAssetId,
+          roundCurrency((deltaByAsset.get(existing.sourceAssetId) ?? 0) + existing.principal)
+        );
+      }
+      // Reverse any repayments that credited cash accounts
+      for (const rep of existing.repayments) {
+        if (rep.receivedToAssetId) {
+          deltaByAsset.set(
+            rep.receivedToAssetId,
+            roundCurrency((deltaByAsset.get(rep.receivedToAssetId) ?? 0) - rep.amount)
+          );
+        }
+      }
+
+      const nextAssets =
+        deltaByAsset.size > 0
+          ? prev.assets.map((asset) => {
+              const delta = deltaByAsset.get(asset.id);
+              if (delta === undefined || delta === 0) return asset;
+              return {
+                ...asset,
+                amount: roundCurrency(asset.amount + delta),
+                updatedAt: today,
+              };
+            })
+          : prev.assets;
+
+      return {
+        ...prev,
+        receivables: (prev.receivables ?? []).filter((r) => r.id !== receivableId),
+        assets: nextAssets,
+        isSampleData: false,
+      };
+    });
+
+    setStatusToast(
+      isEn
+        ? `Deleted loan to ${target.borrowerName} and restored linked balances`
+        : `ลบรายการยืมของ ${target.borrowerName} และปรับคืนยอดบัญชีที่ผูกไว้แล้ว`
+    );
+  };
+
+  const handleAddReceivableRepayment = (
+    receivableId: string,
+    repayment: ReceivableRepayment
+  ) => {
+    const cleanRepayment: ReceivableRepayment = {
+      ...repayment,
+      amount: roundCurrency(Math.max(0, repayment.amount)),
+    };
+    if (cleanRepayment.amount <= 0) return;
+
+    const target = (state.receivables ?? []).find((r) => r.id === receivableId);
+    if (!target) return;
+    const today = getTodayDateKey();
+
+    mutateState((prev) => {
+      const nextReceivables = (prev.receivables ?? []).map((r) =>
+        r.id === receivableId
+          ? { ...r, repayments: [...r.repayments, cleanRepayment] }
+          : r
+      );
+
+      const nextAssets = cleanRepayment.receivedToAssetId
+        ? prev.assets.map((asset) =>
+            asset.id === cleanRepayment.receivedToAssetId
+              ? {
+                  ...asset,
+                  amount: roundCurrency(asset.amount + cleanRepayment.amount),
+                  updatedAt: today,
+                }
+              : asset
+          )
+        : prev.assets;
+
+      return {
+        ...prev,
+        receivables: nextReceivables,
+        assets: nextAssets,
+        isSampleData: false,
+      };
+    });
+
+    const destAsset = cleanRepayment.receivedToAssetId
+      ? state.assets.find((a) => a.id === cleanRepayment.receivedToAssetId)
+      : undefined;
+
+    if (destAsset) {
+      setStatusToast(
+        isEn
+          ? `Received ${formatTHB(cleanRepayment.amount)} from ${target.borrowerName} → Added to ${destAsset.name}`
+          : `รับคืน ${formatTHB(cleanRepayment.amount)} จาก ${target.borrowerName} → โอนเข้า ${destAsset.name} แล้ว`
+      );
+    } else if (target.sourceType === 'card') {
+      setStatusToast(
+        isEn
+          ? `Received ${formatTHB(cleanRepayment.amount)} from ${target.borrowerName} · Card limit restored`
+          : `รับคืน ${formatTHB(cleanRepayment.amount)} จาก ${target.borrowerName} · คืนวงเงินบัตรอัตโนมัติแล้ว`
+      );
+    } else {
+      setStatusToast(
+        isEn
+          ? `Recorded ${formatTHB(cleanRepayment.amount)} repayment from ${target.borrowerName}`
+          : `บันทึกการรับคืน ${formatTHB(cleanRepayment.amount)} จาก ${target.borrowerName} แล้ว`
+      );
+    }
+  };
+
+  const handleDeleteReceivableRepayment = (receivableId: string, repaymentId: string) => {
+    const target = (state.receivables ?? []).find((r) => r.id === receivableId);
+    const targetRep = target?.repayments.find((rep) => rep.id === repaymentId);
+    if (!target || !targetRep) return;
+    const today = getTodayDateKey();
+
+    mutateState((prev) => {
+      const nextReceivables = (prev.receivables ?? []).map((r) =>
+        r.id === receivableId
+          ? { ...r, repayments: r.repayments.filter((rep) => rep.id !== repaymentId) }
+          : r
+      );
+
+      const nextAssets = targetRep.receivedToAssetId
+        ? prev.assets.map((asset) =>
+            asset.id === targetRep.receivedToAssetId
+              ? {
+                  ...asset,
+                  amount: roundCurrency(asset.amount - targetRep.amount),
+                  updatedAt: today,
+                }
+              : asset
+          )
+        : prev.assets;
+
+      return {
+        ...prev,
+        receivables: nextReceivables,
+        assets: nextAssets,
+        isSampleData: false,
+      };
+    });
+
+    setStatusToast(
+      isEn
+        ? `Reversed ${formatTHB(targetRep.amount)} repayment entry`
+        : `ลบรายการรับคืน ${formatTHB(targetRep.amount)} และปรับยอดกลับแล้ว`
+    );
+  };
+
   const handleUpdateCategoryBudget = (
     category: ExpenseCategory,
     budget: number | null
@@ -797,15 +1061,23 @@ export default function App() {
 
   const handleToggleEmergencyFlag = (assetId: string) => {
     const today = getTodayDateKey();
-    mutateState((prev) => ({
-      ...prev,
-      assets: prev.assets.map((a) =>
-        a.id === assetId
-          ? { ...a, isEmergencyFund: !a.isEmergencyFund, updatedAt: today }
-          : a
-      ),
-      isSampleData: false,
-    }));
+    mutateState((prev) => {
+      const target = prev.assets.find((a) => a.id === assetId);
+      const nextIsEmergency = target ? !target.isEmergencyFund : false;
+      return {
+        ...prev,
+        assets: prev.assets.map((a) =>
+          a.id === assetId
+            ? { ...a, isEmergencyFund: nextIsEmergency, updatedAt: today }
+            : a
+        ),
+        defaultCashAssetId:
+          nextIsEmergency && prev.defaultCashAssetId === assetId
+            ? undefined
+            : prev.defaultCashAssetId,
+        isSampleData: false,
+      };
+    });
   };
 
   const handleChangeEmergencyTargetMonths = (months: number) => {
@@ -1054,6 +1326,9 @@ export default function App() {
   }
 
   const unpaidBillCount = activeSummary.entries.filter((e) => !e.isPaid).length;
+  const activeReceivableCount = (state.receivables ?? []).filter(
+    (r) => !getReceivableMetrics(r).isSettled
+  ).length;
 
   return (
     <div
@@ -1067,6 +1342,7 @@ export default function App() {
         lang={lang}
         displayName={coverConfig.displayName}
         unpaidCount={unpaidBillCount}
+        activeReceivableCount={activeReceivableCount}
         onSelectTab={navigateToTab}
         onOpenReport={() => setReportModalOpen(true)}
         onLockCover={() => setIsCoverOpen(true)}
@@ -1310,6 +1586,7 @@ export default function App() {
                 incomes={state.incomes}
                 creditCards={state.creditCards}
                 cardPayments={cardPayments}
+                receivables={state.receivables ?? []}
                 categoryBudgets={state.categoryBudgets ?? {}}
                 goals={state.goals}
                 expenses={state.expenses}
@@ -1368,6 +1645,7 @@ export default function App() {
                     defaultCashAssetId={state.defaultCashAssetId}
                     categoryBudgets={state.categoryBudgets ?? {}}
                     cardPayments={cardPayments}
+                    receivables={state.receivables ?? []}
                     livingExpense={state.livingExpense}
                     defaultExpenseDate={defaultExpenseDate}
                     ledgerFilter={ledgerFilter}
@@ -1400,11 +1678,27 @@ export default function App() {
                   />
                 )}
 
+                {activeTab === 'receivables' && (
+                  <ReceivablesTab
+                    lang={lang}
+                    activeMonth={activeMonth}
+                    receivables={state.receivables ?? []}
+                    assets={state.assets}
+                    creditCards={state.creditCards}
+                    defaultCashAssetId={state.defaultCashAssetId}
+                    onSaveReceivable={handleSaveReceivable}
+                    onDeleteReceivable={handleDeleteReceivable}
+                    onAddRepayment={handleAddReceivableRepayment}
+                    onDeleteRepayment={handleDeleteReceivableRepayment}
+                  />
+                )}
+
                 {activeTab === 'wealth' && (
                   <WealthTab
                     lang={lang}
                     state={state}
                     summary={activeSummary}
+                    coverConfig={coverConfig}
                     onSaveAsset={handleSaveAsset}
                     onDeleteAsset={handleDeleteAsset}
                     onQuickAdjustAsset={handleQuickAdjustAsset}
@@ -1629,7 +1923,9 @@ export default function App() {
             aria-expanded={mobileMoreOpen}
             className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 rounded-xl transition-colors cursor-pointer ${
               mobileMoreOpen ||
-              ['wealth', 'simulator', 'goals', 'settings', 'backup'].includes(activeTab)
+              ['receivables', 'wealth', 'simulator', 'goals', 'settings', 'backup'].includes(
+                activeTab
+              )
                 ? 'text-[#FAF8EC]'
                 : 'text-white/60 hover:text-white'
             }`}
@@ -1774,6 +2070,7 @@ export default function App() {
             <div className="grid grid-cols-2 gap-2.5">
               {(
                 [
+                  { id: 'receivables', label: t(lang, 'tabReceivables'), Icon: HandCoins },
                   { id: 'wealth', label: t(lang, 'tabWealth'), Icon: Landmark },
                   { id: 'simulator', label: t(lang, 'tabSimulator'), Icon: SlidersHorizontal },
                   { id: 'goals', label: t(lang, 'tabGoals'), Icon: Target },

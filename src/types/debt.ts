@@ -90,6 +90,49 @@ export interface AccountTransferRecord {
   note?: string;
 }
 
+export type ReceivableSourceType = 'unlinked' | 'cash' | 'card';
+
+export type ReceivableRepaymentMode = 'flexible' | 'installment';
+
+export interface ReceivableRepayment {
+  id: string;
+  amount: number;
+  /** YYYY-MM-DD */
+  date: string;
+  /** Optional regular cash/deposit asset ID credited when borrower repays */
+  receivedToAssetId?: string;
+  /** Optional installment sequence number (1-based) when repaymentMode === 'installment' */
+  installmentNumber?: number;
+  note?: string;
+}
+
+export interface ReceivableItem {
+  id: string;
+  borrowerName: string;
+  title: string;
+  principal: number;
+  /** YYYY-MM-DD date money was lent or card was swiped */
+  lendDate: string;
+  /** Optional YYYY-MM-DD target full repayment date (for flexible mode) */
+  dueDate?: string;
+  repaymentMode: ReceivableRepaymentMode;
+  /** Total monthly installments when repaymentMode === 'installment' */
+  totalInstallments?: number;
+  /** Optional monthly due day (1-31) when repaymentMode === 'installment' */
+  dueDay?: number;
+  /** Where the lent funds came from: cash account, credit card, or untracked */
+  sourceType: ReceivableSourceType;
+  /** Regular (non-emergency) cash/deposit asset ID deducted on lending */
+  sourceAssetId?: string;
+  /** Credit card ID whose used credit / limit reflects unpaid balance */
+  sourceCardId?: string;
+  /** Recorded repayments (partial, lump-sum, or per-installment) */
+  repayments: ReceivableRepayment[];
+  note?: string;
+  /** Optional compressed local slip/evidence photo */
+  imageUrl?: string;
+}
+
 export interface IncomeItem {
   id: string;
   name: string;
@@ -191,6 +234,8 @@ export interface FinanceState {
   cardPayments?: CardPaymentRecord[];
   /** Recorded internal transfers between assets/accounts (excluded from monthly income/expense) */
   accountTransfers?: AccountTransferRecord[];
+  /** Money lent to others / credit card favors owed back to you */
+  receivables?: ReceivableItem[];
   headroomMode?: HeadroomMode;
   isSampleData: boolean;
 }

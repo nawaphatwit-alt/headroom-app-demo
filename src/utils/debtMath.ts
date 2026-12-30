@@ -16,6 +16,7 @@ import {
   InterestType,
   LoanCalculation,
   MonthSummary,
+  ReceivableItem,
   UpcomingBillAlert,
   VerdictLevel,
 } from '../types/debt';
@@ -574,7 +575,8 @@ export function getCreditCardUsage(
   items: DebtItem[],
   monthKey: string,
   expenses: DailyExpenseItem[] = [],
-  cardPayments: CardPaymentRecord[] = []
+  cardPayments: CardPaymentRecord[] = [],
+  receivables: ReceivableItem[] = []
 ) {
   const linkedItems = items.filter((i) => i.cardId === card.id);
   const initialUsed = roundCurrency(Math.max(0, card.initialUsedBalance ?? 0));
@@ -611,6 +613,19 @@ export function getCreditCardUsage(
     openCycleExpenses.reduce((sum, e) => sum + Math.max(0, e.amount), 0)
   );
 
+  // Unpaid lent amounts swiped on this card occupy real card limit without inflating personal DSR
+  let receivableUsedCredit = 0;
+  let receivableCount = 0;
+  for (const rec of receivables) {
+    if (rec.sourceType !== 'card' || rec.sourceCardId !== card.id) continue;
+    const repaid = rec.repayments.reduce((s, r) => s + Math.max(0, r.amount), 0);
+    const remaining = roundCurrency(Math.max(0, rec.principal - repaid));
+    if (remaining > 0) {
+      receivableUsedCredit = roundCurrency(receivableUsedCredit + remaining);
+      receivableCount += 1;
+    }
+  }
+
   const paymentsForCard = cardPayments.filter((p) => p.cardId === card.id);
   const monthPaidAmount = roundCurrency(
     paymentsForCard
@@ -624,7 +639,11 @@ export function getCreditCardUsage(
   const rawThisMonthDue = roundCurrency(linkedDebtDue + cycleExpenseTotal);
   const thisMonthDue = roundCurrency(Math.max(0, rawThisMonthDue - monthPaidAmount));
   const rawUsedCredit = roundCurrency(
-    initialUsed + linkedUsedCredit + cycleExpenseTotal + openCycleExpenseTotal
+    initialUsed +
+      linkedUsedCredit +
+      cycleExpenseTotal +
+      openCycleExpenseTotal +
+      receivableUsedCredit
   );
   const usedCredit = roundCurrency(Math.max(0, rawUsedCredit - totalPaidAmount));
   const availableCredit = roundCurrency(Math.max(0, card.creditLimit - usedCredit));
@@ -642,6 +661,8 @@ export function getCreditCardUsage(
     cycleExpenseTotal,
     openCycleExpenses,
     openCycleExpenseTotal,
+    receivableUsedCredit,
+    receivableCount,
     monthPaidAmount,
     totalPaidAmount,
     usedCredit,
@@ -1099,7 +1120,9 @@ export interface AssetAllocationRow {
 
 export interface WealthAnalytics {
   totalAssets: number;
+  regularLiquidTotal: number;
   liquidEmergencyTotal: number;
+  emergencyAccountCount: number;
   nonLiquidTotal: number;
   installmentLiabilities: number;
   cardManualLiabilities: number;
@@ -1124,13 +1147,23 @@ export function buildWealthAnalytics(
 ): WealthAnalytics {
   const isEn = lang === 'en';
   const assets = state.assets ?? [];
-  const totalAssets = roundCurrency(assets.reduce((sum, a) => sum + a.amount, 0));
-  const liquidEmergencyTotal = roundCurrency(
-    assets
-      .filter((a) => a.isEmergencyFund)
+  const regularAssets = assets.filter((a) => !a.isEmergencyFund);
+  const emergencyAssets = assets.filter((a) => a.isEmergencyFund);
+
+  // Strictly exclude hidden Emergency Vault accounts from public Total Assets & Net Worth
+  const totalAssets = roundCurrency(regularAssets.reduce((sum, a) => sum + a.amount, 0));
+  const regularLiquidTotal = roundCurrency(
+    regularAssets
+      .filter((a) => a.category === 'cash' || a.category === 'deposit')
       .reduce((sum, a) => sum + Math.max(0, a.amount), 0)
   );
-  const nonLiquidTotal = roundCurrency(Math.max(0, totalAssets - liquidEmergencyTotal));
+  const nonLiquidTotal = roundCurrency(Math.max(0, totalAssets - regularLiquidTotal));
+
+  // Hidden Secret Emergency Vault totals (used only inside the on-demand Secret Vault view)
+  const liquidEmergencyTotal = roundCurrency(
+    emergencyAssets.reduce((sum, a) => sum + Math.max(0, a.amount), 0)
+  );
+  const emergencyAccountCount = emergencyAssets.length;
 
   // Real-time liabilities aggregated from existing installments + remaining card balances
   const installmentLiabilities = roundCurrency(
@@ -1172,11 +1205,11 @@ export function buildWealthAnalytics(
   for (const cat of ASSET_CATEGORY_ORDER) {
     catMap.set(cat, { amount: 0, liquidAmount: 0, count: 0 });
   }
-  for (const asset of assets) {
+  for (const asset of regularAssets) {
     const amt = Math.max(0, asset.amount);
     const bucket = catMap.get(asset.category) ?? { amount: 0, liquidAmount: 0, count: 0 };
     bucket.amount += amt;
-    if (asset.isEmergencyFund) bucket.liquidAmount += amt;
+    if (asset.category === 'cash' || asset.category === 'deposit') bucket.liquidAmount += amt;
     bucket.count += 1;
     catMap.set(asset.category, bucket);
   }
@@ -1243,50 +1276,61 @@ export function buildWealthAnalytics(
     });
   }
 
-  // 2. Emergency Runway Check
+  // 2. Emergency Runway Check (masked — never leaks hidden vault balances on main screen)
   if (monthlyEssentialBurn <= 0) {
     healthChecks.push({
       id: 'runway',
-      label: isEn ? 'Emergency Runway' : 'เงินสำรองฉุกเฉิน',
+      label: isEn ? 'Emergency Vault' : 'ตู้เซฟเงินสำรอง',
       valueText: '—',
       status: 'neutral',
       statusLabel: isEn ? 'Set Burn' : 'รอตั้งงบ',
       hint: isEn
-        ? 'Set living budget or debts to calculate runway months.'
+        ? 'Set living budget or debts to measure emergency runway.'
         : 'ระบุงบกินอยู่หรือหนี้เพื่อคำนวณระยะเวลารองรับ',
+    });
+  } else if (emergencyAccountCount === 0) {
+    healthChecks.push({
+      id: 'runway',
+      label: isEn ? 'Emergency Vault' : 'ตู้เซฟเงินสำรอง',
+      valueText: isEn ? 'Empty' : 'ว่างอยู่',
+      status: 'action',
+      statusLabel: isEn ? 'No Vault' : 'ยังไม่ตั้ง',
+      hint: isEn
+        ? 'Open the Secret Vault to stash emergency savings off-balance.'
+        : 'เปิดตู้เซฟลับเพื่อแยกเก็บบัญชีเงินสำรองฉุกเฉินออกจากสินทรัพย์',
     });
   } else if (runwayMonths >= targetMonths) {
     healthChecks.push({
       id: 'runway',
-      label: isEn ? 'Emergency Runway' : 'เงินสำรองฉุกเฉิน',
-      valueText: `${runwayMonths.toFixed(1)} ${isEn ? 'mos' : 'เดือน'}`,
+      label: isEn ? 'Emergency Vault' : 'ตู้เซฟเงินสำรอง',
+      valueText: isEn ? 'Hidden' : 'ซ่อนอยู่',
       status: 'healthy',
       statusLabel: isEn ? 'Funded' : 'ครบเป้า',
       hint: isEn
-        ? `Exceeds your ${targetMonths}-month emergency cushion target.`
-        : `ครอบคลุมเป้าหมาย ${targetMonths} เดือนเรียบร้อยแล้ว`,
+        ? `Target of ${targetMonths} months funded. Open Vault to inspect.`
+        : `ครอบคลุมเป้า ${targetMonths} เดือนแล้ว กดเปิดตู้เซฟเพื่อดูยอด`,
     });
   } else if (runwayMonths >= Math.min(3, targetMonths * 0.5)) {
     healthChecks.push({
       id: 'runway',
-      label: isEn ? 'Emergency Runway' : 'เงินสำรองฉุกเฉิน',
-      valueText: `${runwayMonths.toFixed(1)} ${isEn ? 'mos' : 'เดือน'}`,
+      label: isEn ? 'Emergency Vault' : 'ตู้เซฟเงินสำรอง',
+      valueText: isEn ? 'Hidden' : 'ซ่อนอยู่',
       status: 'watch',
       statusLabel: isEn ? 'Building' : 'กำลังสะสม',
       hint: isEn
-        ? `${formatTHB(shortfallAmount)} more to reach ${targetMonths} months.`
-        : `เติมอีก ${formatTHB(shortfallAmount)} จะครบเป้า ${targetMonths} เดือน`,
+        ? `Building toward ${targetMonths}-month target. Open Vault to update.`
+        : `กำลังสะสมสู่เป้า ${targetMonths} เดือน กดเปิดตู้เซฟเพื่อดูและเติมยอด`,
     });
   } else {
     healthChecks.push({
       id: 'runway',
-      label: isEn ? 'Emergency Runway' : 'เงินสำรองฉุกเฉิน',
-      valueText: `${runwayMonths.toFixed(1)} ${isEn ? 'mos' : 'เดือน'}`,
+      label: isEn ? 'Emergency Vault' : 'ตู้เซฟเงินสำรอง',
+      valueText: isEn ? 'Hidden' : 'ซ่อนอยู่',
       status: 'action',
       statusLabel: isEn ? 'Low Cushion' : 'ควรเติมเพิ่ม',
       hint: isEn
-        ? 'Aim for at least 3 months of liquid cash before taking new risk.'
-        : 'ควรสะสมเงินสดสภาพคล่องให้ได้อย่างน้อย 3 เดือนก่อนลงทุนเพิ่ม',
+        ? 'Open Secret Vault to review runway and top up your cushion.'
+        : 'เปิดตู้เซฟลับเพื่อตรวจสอบและเติมเงินสำรองให้ครบเป้าหมาย',
     });
   }
 
@@ -1311,7 +1355,8 @@ export function buildWealthAnalytics(
         state.items,
         summary.monthKey,
         state.expenses,
-        state.cardPayments ?? []
+        state.cardPayments ?? [],
+        state.receivables ?? []
       );
       totalLimit += card.creditLimit;
       totalUsed += usage.usedCredit;
@@ -1407,7 +1452,9 @@ export function buildWealthAnalytics(
 
   return {
     totalAssets,
+    regularLiquidTotal,
     liquidEmergencyTotal,
+    emergencyAccountCount,
     nonLiquidTotal,
     installmentLiabilities,
     cardManualLiabilities,
@@ -1508,5 +1555,423 @@ export function buildUpcomingBillAlerts(
 
   return alerts.sort((a, b) => a.daysUntilDue - b.daysUntilDue || b.amount - a.amount);
 }
+
+// ---------------------------------------------------------------------------
+// Installment Amortization Schedule (Principal vs Interest & Payoff Countdown)
+// ---------------------------------------------------------------------------
+
+export interface InstallmentAmortizationRow {
+  installmentNumber: number;
+  monthKey: string;
+  status: 'paid' | 'current' | 'upcoming';
+  payment: number;
+  principalPart: number;
+  interestPart: number;
+  remainingPrincipal: number;
+  cumulativePrincipalPaid: number;
+}
+
+export interface InstallmentAmortizationSchedule {
+  itemId: string;
+  name: string;
+  interestType: 'zero' | 'flat' | 'effective';
+  annualRate: number;
+  estimatedPrincipal: boolean;
+  originalPrincipal: number;
+  monthlyPayment: number;
+  totalInstallments: number;
+  initialPaidInstallments: number;
+  paidCount: number;
+  remainingCount: number;
+  isCompleted: boolean;
+  principalPaidToDate: number;
+  interestPaidToDate: number;
+  remainingPrincipal: number;
+  remainingInterest: number;
+  totalInterest: number;
+  totalPayable: number;
+  currentMonthPrincipal: number;
+  currentMonthInterest: number;
+  currentMonthPayment: number;
+  currentInstallmentNumber: number | null;
+  payoffMonthKey: string;
+  freeMonthKey: string;
+  rows: InstallmentAmortizationRow[];
+}
+
+/**
+ * Build a month-by-month amortization schedule for an installment DebtItem.
+ * Supports 0% (zero), Flat Rate (flat), and Reducing Balance (effective).
+ * Falls back cleanly to principal = amount * totalInstallments when no explicit principal was entered.
+ */
+export function buildInstallmentAmortization(
+  item: DebtItem,
+  activeMonth?: string
+): InstallmentAmortizationSchedule {
+  const total = Math.max(1, Math.round(item.totalInstallments ?? 1));
+  const initialPaid = Math.min(total - 1, Math.max(0, Math.round(item.initialPaidInstallments ?? 0)));
+  const interestType: 'zero' | 'flat' | 'effective' =
+    item.interestType === 'flat' || item.interestType === 'effective'
+      ? item.interestType
+      : 'zero';
+  const annualRate = interestType === 'zero' ? 0 : Math.max(0, item.interestRate ?? 0);
+  const monthlyPayment = roundCurrency(Math.max(0, item.amount));
+  const hasExplicitPrincipal = typeof item.principal === 'number' && Number.isFinite(item.principal) && item.principal > 0;
+  const originalPrincipal = hasExplicitPrincipal
+    ? roundCurrency(item.principal!)
+    : roundCurrency(monthlyPayment * total);
+  const estimatedPrincipal = !hasExplicitPrincipal;
+
+  const paidMonthSet = new Set(item.paidMonths ?? []);
+  const rows: InstallmentAmortizationRow[] = [];
+
+  let remainingPrincipal = originalPrincipal;
+  let cumulativePrincipal = 0;
+
+  // Determine effective calculation strategy:
+  // If user didn't enter explicit principal or rate is 0, treat as 0% principal-only breakdown.
+  const effectiveMode: 'zero' | 'flat' | 'effective' =
+    !hasExplicitPrincipal || annualRate <= 0 ? 'zero' : interestType;
+
+  const baseFlatPrincipal = roundCurrency(originalPrincipal / total);
+  const flatTotalInterest =
+    effectiveMode === 'flat'
+      ? roundCurrency(originalPrincipal * (annualRate / 100) * (total / 12))
+      : 0;
+  const flatBaseInterest =
+    effectiveMode === 'flat' ? roundCurrency(flatTotalInterest / total) : 0;
+  const monthlyEffRate = effectiveMode === 'effective' ? annualRate / 100 / 12 : 0;
+
+  for (let k = 1; k <= total; k++) {
+    const monthKey = addMonths(item.startMonth, k - 1 - initialPaid);
+    const isPaid = k <= initialPaid || paidMonthSet.has(monthKey);
+    const isCurrent = !isPaid && Boolean(activeMonth && monthKey === activeMonth);
+    const status: InstallmentAmortizationRow['status'] = isPaid
+      ? 'paid'
+      : isCurrent
+      ? 'current'
+      : 'upcoming';
+
+    let principalPart = 0;
+    let interestPart = 0;
+    let payment = monthlyPayment;
+
+    if (effectiveMode === 'zero') {
+      interestPart = 0;
+      if (k === total) {
+        principalPart = roundCurrency(remainingPrincipal);
+      } else {
+        const targetPrincipal = hasExplicitPrincipal
+          ? roundCurrency(originalPrincipal / total)
+          : monthlyPayment;
+        principalPart = roundCurrency(Math.min(remainingPrincipal, targetPrincipal));
+      }
+      payment = principalPart;
+    } else if (effectiveMode === 'flat') {
+      if (k === total) {
+        principalPart = roundCurrency(remainingPrincipal);
+        const derivedInterest =
+          monthlyPayment > principalPart
+            ? roundCurrency(monthlyPayment - principalPart)
+            : roundCurrency(Math.max(0, flatTotalInterest - flatBaseInterest * (total - 1)));
+        interestPart = derivedInterest;
+      } else {
+        principalPart = roundCurrency(Math.min(remainingPrincipal, baseFlatPrincipal));
+        const derivedInterest =
+          monthlyPayment >= principalPart
+            ? roundCurrency(monthlyPayment - principalPart)
+            : flatBaseInterest;
+        interestPart = derivedInterest;
+      }
+      payment = roundCurrency(principalPart + interestPart);
+    } else {
+      // Reducing balance (effective)
+      interestPart = roundCurrency(remainingPrincipal * monthlyEffRate);
+      if (k === total) {
+        principalPart = roundCurrency(remainingPrincipal);
+        payment = roundCurrency(principalPart + interestPart);
+      } else {
+        const rawPrincipal = Math.max(0, monthlyPayment - interestPart);
+        principalPart = roundCurrency(Math.min(remainingPrincipal, rawPrincipal));
+        payment = roundCurrency(principalPart + interestPart);
+      }
+    }
+
+    remainingPrincipal = roundCurrency(Math.max(0, remainingPrincipal - principalPart));
+    cumulativePrincipal = roundCurrency(cumulativePrincipal + principalPart);
+
+    rows.push({
+      installmentNumber: k,
+      monthKey,
+      status,
+      payment,
+      principalPart,
+      interestPart,
+      remainingPrincipal,
+      cumulativePrincipalPaid: cumulativePrincipal,
+    });
+  }
+
+  let paidCount = 0;
+  let principalPaidToDate = 0;
+  let interestPaidToDate = 0;
+  let unpaidPrincipal = 0;
+  let remainingInterest = 0;
+  let totalInterest = 0;
+  let totalPayable = 0;
+
+  for (const row of rows) {
+    totalInterest = roundCurrency(totalInterest + row.interestPart);
+    totalPayable = roundCurrency(totalPayable + row.payment);
+    if (row.status === 'paid') {
+      paidCount += 1;
+      principalPaidToDate = roundCurrency(principalPaidToDate + row.principalPart);
+      interestPaidToDate = roundCurrency(interestPaidToDate + row.interestPart);
+    } else {
+      unpaidPrincipal = roundCurrency(unpaidPrincipal + row.principalPart);
+      remainingInterest = roundCurrency(remainingInterest + row.interestPart);
+    }
+  }
+
+  const remainingCount = Math.max(0, total - paidCount);
+  const isCompleted = remainingCount === 0;
+
+  // Pick the active/representative month row for summary KPIs
+  const activeRow =
+    rows.find((r) => activeMonth && r.monthKey === activeMonth) ??
+    rows.find((r) => r.status !== 'paid') ??
+    rows[rows.length - 1];
+
+  const payoffMonthKey = rows[rows.length - 1]?.monthKey ?? item.startMonth;
+  const freeMonthKey = addMonths(payoffMonthKey, 1);
+
+  return {
+    itemId: item.id,
+    name: item.name,
+    interestType: effectiveMode,
+    annualRate: effectiveMode === 'zero' ? 0 : annualRate,
+    estimatedPrincipal,
+    originalPrincipal,
+    monthlyPayment,
+    totalInstallments: total,
+    initialPaidInstallments: initialPaid,
+    paidCount,
+    remainingCount,
+    isCompleted,
+    principalPaidToDate,
+    interestPaidToDate,
+    remainingPrincipal: unpaidPrincipal,
+    remainingInterest,
+    totalInterest,
+    totalPayable,
+    currentMonthPrincipal: isCompleted ? 0 : activeRow?.principalPart ?? 0,
+    currentMonthInterest: isCompleted ? 0 : activeRow?.interestPart ?? 0,
+    currentMonthPayment: isCompleted ? 0 : activeRow?.payment ?? monthlyPayment,
+    currentInstallmentNumber: isCompleted ? null : activeRow?.installmentNumber ?? null,
+    payoffMonthKey,
+    freeMonthKey,
+    rows,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Receivables (Money Lent to Others / Friend Card Favors)
+// ---------------------------------------------------------------------------
+
+export interface ReceivableMetrics {
+  totalRepaid: number;
+  remainingAmount: number;
+  progressPct: number;
+  isSettled: boolean;
+  isOverdue: boolean;
+  daysOverdue: number;
+  status: 'settled' | 'overdue' | 'active';
+  totalInstallments: number | null;
+  paidInstallments: number;
+  remainingInstallments: number;
+  perInstallmentAmount: number | null;
+  nextDueDate: string | null;
+}
+
+export interface BorrowerSummaryRow {
+  borrowerName: string;
+  totalRemaining: number;
+  totalPrincipal: number;
+  activeItemCount: number;
+  hasOverdue: boolean;
+}
+
+export interface ReceivablesSummary {
+  totalOutstanding: number;
+  cashLentOutstanding: number;
+  cardLentOutstanding: number;
+  unlinkedOutstanding: number;
+  repaidThisMonth: number;
+  totalRepaidAllTime: number;
+  activeCount: number;
+  overdueCount: number;
+  settledCount: number;
+  borrowers: BorrowerSummaryRow[];
+}
+
+export function getReceivableMetrics(
+  item: ReceivableItem,
+  todayKey: string = getTodayDateKey()
+): ReceivableMetrics {
+  const principal = roundCurrency(Math.max(0, item.principal));
+  const totalRepaid = roundCurrency(
+    item.repayments.reduce((sum, r) => sum + Math.max(0, r.amount), 0)
+  );
+  const remainingAmount = roundCurrency(Math.max(0, principal - totalRepaid));
+  const progressPct =
+    principal > 0 ? Math.min(100, (totalRepaid / principal) * 100) : 100;
+  const isSettled = remainingAmount <= 0;
+
+  let totalInstallments: number | null = null;
+  let paidInstallments = 0;
+  let remainingInstallments = 0;
+  let perInstallmentAmount: number | null = null;
+  let nextDueDate: string | null = item.dueDate ?? null;
+
+  if (item.repaymentMode === 'installment') {
+    totalInstallments = Math.max(2, Math.round(item.totalInstallments ?? 3));
+    perInstallmentAmount = roundCurrency(principal / totalInstallments);
+    paidInstallments = isSettled
+      ? totalInstallments
+      : Math.min(totalInstallments - 1, item.repayments.length);
+    remainingInstallments = isSettled
+      ? 0
+      : Math.max(1, totalInstallments - paidInstallments);
+
+    if (!isSettled) {
+      const startMonthKey = item.lendDate.slice(0, 7);
+      const nextMonthKey = addMonths(startMonthKey, paidInstallments + 1);
+      const { year, month } = parseMonthKey(nextMonthKey);
+      const fallbackDay = Number(item.lendDate.slice(8, 10)) || 1;
+      const targetDay = clampDayInMonth(year, month, item.dueDay ?? fallbackDay);
+      nextDueDate = formatDateKey(year, month, targetDay);
+    }
+  }
+
+  let isOverdue = false;
+  let daysOverdue = 0;
+  if (!isSettled && nextDueDate && nextDueDate < todayKey) {
+    isOverdue = true;
+    const [dy, dm, dd] = nextDueDate.split('-').map(Number);
+    const [ty, tm, td] = todayKey.split('-').map(Number);
+    const diffMs =
+      new Date(ty, tm - 1, td).getTime() - new Date(dy, dm - 1, dd).getTime();
+    daysOverdue = Math.max(1, Math.round(diffMs / 86400000));
+  }
+
+  const status: ReceivableMetrics['status'] = isSettled
+    ? 'settled'
+    : isOverdue
+    ? 'overdue'
+    : 'active';
+
+  return {
+    totalRepaid,
+    remainingAmount,
+    progressPct,
+    isSettled,
+    isOverdue,
+    daysOverdue,
+    status,
+    totalInstallments,
+    paidInstallments,
+    remainingInstallments,
+    perInstallmentAmount,
+    nextDueDate,
+  };
+}
+
+export function buildReceivablesSummary(
+  receivables: ReceivableItem[] = [],
+  activeMonth: string,
+  todayKey: string = getTodayDateKey()
+): ReceivablesSummary {
+  let totalOutstanding = 0;
+  let cashLentOutstanding = 0;
+  let cardLentOutstanding = 0;
+  let unlinkedOutstanding = 0;
+  let repaidThisMonth = 0;
+  let totalRepaidAllTime = 0;
+  let activeCount = 0;
+  let overdueCount = 0;
+  let settledCount = 0;
+
+  const borrowerMap = new Map<
+    string,
+    {
+      borrowerName: string;
+      totalRemaining: number;
+      totalPrincipal: number;
+      activeItemCount: number;
+      hasOverdue: boolean;
+    }
+  >();
+
+  for (const item of receivables) {
+    const m = getReceivableMetrics(item, todayKey);
+    totalRepaidAllTime = roundCurrency(totalRepaidAllTime + m.totalRepaid);
+
+    for (const rep of item.repayments) {
+      if (rep.date.startsWith(activeMonth)) {
+        repaidThisMonth = roundCurrency(repaidThisMonth + Math.max(0, rep.amount));
+      }
+    }
+
+    if (m.isSettled) {
+      settledCount += 1;
+      continue;
+    }
+
+    activeCount += 1;
+    if (m.isOverdue) overdueCount += 1;
+
+    totalOutstanding = roundCurrency(totalOutstanding + m.remainingAmount);
+    if (item.sourceType === 'cash') {
+      cashLentOutstanding = roundCurrency(cashLentOutstanding + m.remainingAmount);
+    } else if (item.sourceType === 'card') {
+      cardLentOutstanding = roundCurrency(cardLentOutstanding + m.remainingAmount);
+    } else {
+      unlinkedOutstanding = roundCurrency(unlinkedOutstanding + m.remainingAmount);
+    }
+
+    const key = item.borrowerName.trim().toLowerCase();
+    const existing = borrowerMap.get(key) ?? {
+      borrowerName: item.borrowerName.trim(),
+      totalRemaining: 0,
+      totalPrincipal: 0,
+      activeItemCount: 0,
+      hasOverdue: false,
+    };
+    existing.totalRemaining = roundCurrency(existing.totalRemaining + m.remainingAmount);
+    existing.totalPrincipal = roundCurrency(existing.totalPrincipal + item.principal);
+    existing.activeItemCount += 1;
+    if (m.isOverdue) existing.hasOverdue = true;
+    borrowerMap.set(key, existing);
+  }
+
+  const borrowers = Array.from(borrowerMap.values()).sort(
+    (a, b) => b.totalRemaining - a.totalRemaining || a.borrowerName.localeCompare(b.borrowerName)
+  );
+
+  return {
+    totalOutstanding,
+    cashLentOutstanding,
+    cardLentOutstanding,
+    unlinkedOutstanding,
+    repaidThisMonth,
+    totalRepaidAllTime,
+    activeCount,
+    overdueCount,
+    settledCount,
+    borrowers,
+  };
+}
+
+
 
 
