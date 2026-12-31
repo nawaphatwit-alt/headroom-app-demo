@@ -53,7 +53,10 @@ import { t } from '../utils/i18n';
 import { DailyExpensePanel } from './DailyExpensePanel';
 import { DebtLedger, LedgerFilter } from './DebtLedger';
 import { EarlyPayoffModal } from './EarlyPayoffModal';
-import { InstallmentLoansPanel } from './InstallmentLoansPanel';
+import {
+  InstallmentLoansPanel,
+  LoanInstallmentPaymentOptions,
+} from './InstallmentLoansPanel';
 import { ModalPortal } from './ModalPortal';
 import { ThaiDatePicker } from './ThaiDatePicker';
 
@@ -101,7 +104,10 @@ interface DebtsAndCardsTabProps {
   onSaveLoanDrawdown?: (item: DebtItem) => void;
   onAddExtraPrepayment?: (itemId: string, prepayment: LoanExtraPrepayment) => void;
   onDeleteExtraPrepayment?: (itemId: string, prepaymentId: string) => void;
-  onPayLoanInstallments?: (payment: LoanPaymentRecord) => void;
+  onPayLoanInstallments?: (
+    payment: LoanPaymentRecord,
+    options?: LoanInstallmentPaymentOptions
+  ) => void;
   onConfirmEarlyPayoff?: (itemId: string, payoff: InstallmentEarlyPayoff) => void;
   onUndoEarlyPayoff?: (itemId: string) => void;
   onSaveIncome: (income: IncomeItem) => void;

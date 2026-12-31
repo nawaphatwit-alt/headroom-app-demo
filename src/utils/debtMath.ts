@@ -14,6 +14,7 @@ import {
   HeadroomMode,
   IncomeItem,
   InstallmentLoanLine,
+  InstallmentLoanType,
   InterestType,
   LoanCalculation,
   LoanPaymentRecord,
@@ -649,6 +650,105 @@ export function resolveCardTransactionBilling(
   };
 }
 
+export function getLoanTypeLabel(
+  loanType: InstallmentLoanType | undefined,
+  lang: AppLanguage = 'th'
+): string {
+  const isEn = lang === 'en';
+  switch (loanType ?? 'personal') {
+    case 'revolving':
+      return isEn ? 'Revolving / Cash Line' : 'วงเงินหมุนเวียน';
+    case 'asset':
+      return isEn ? 'Auto / Home Loan' : 'สินเชื่อรถ / บ้าน';
+    case 'goods':
+      return isEn ? 'Installment Finance' : 'ผ่อนสินค้า';
+    case 'personal':
+    default:
+      return isEn ? 'Personal Loan' : 'สินเชื่อส่วนบุคคล';
+  }
+}
+
+export interface LoanDrawdownBillingInfo {
+  rolloverEnabled: boolean;
+  rolledOver: boolean;
+  clampedStatementDay: number | null;
+  statementCutoffDate: string | null;
+  statementMonth: string;
+  dueMonth: string;
+  firstPaymentDate: string;
+}
+
+export function isLoanRolloverEnabled(
+  line: Pick<InstallmentLoanLine, 'statementDay' | 'rolloverAfterStatement'>
+): boolean {
+  return Boolean(line.statementDay && line.statementDay >= 1) && line.rolloverAfterStatement !== false;
+}
+
+/**
+ * Resolve the first billing month and first payment date for a loan drawdown taken on `loanDateKey` (YYYY-MM-DD),
+ * mirroring Credit Card / Cash Card statement-date rollover logic.
+ */
+export function resolveLoanDrawdownBilling(
+  line: Pick<InstallmentLoanLine, 'statementDay' | 'dueDay' | 'rolloverAfterStatement'>,
+  loanDateKey: string
+): LoanDrawdownBillingInfo {
+  const safeDate = /^\d{4}-\d{2}-\d{2}$/.test(loanDateKey)
+    ? loanDateKey
+    : `${loanDateKey.slice(0, 7)}-01`;
+  const [yStr, mStr, dStr] = safeDate.split('-');
+  const year = Number(yStr) || 2026;
+  const month = Number(mStr) || 1;
+  const txDay = Number(dStr) || 1;
+  const txMonth = `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}`;
+  const safeDueDay = Math.min(31, Math.max(1, Math.round(line.dueDay) || 25));
+
+  if (!isLoanRolloverEnabled(line)) {
+    const dueMonth = txDay <= safeDueDay ? txMonth : addMonths(txMonth, 1);
+    const dueParts = parseMonthKey(dueMonth);
+    const firstPaymentDate = formatDateKey(
+      dueParts.year,
+      dueParts.month,
+      clampDayInMonth(dueParts.year, dueParts.month, safeDueDay)
+    );
+    return {
+      rolloverEnabled: false,
+      rolledOver: false,
+      clampedStatementDay: line.statementDay
+        ? clampDayInMonth(year, month, line.statementDay)
+        : null,
+      statementCutoffDate: line.statementDay
+        ? formatDateKey(year, month, clampDayInMonth(year, month, line.statementDay))
+        : null,
+      statementMonth: txMonth,
+      dueMonth,
+      firstPaymentDate,
+    };
+  }
+
+  const stmtDay = line.statementDay!;
+  const clampedStatementDay = clampDayInMonth(year, month, stmtDay);
+  const statementCutoffDate = formatDateKey(year, month, clampedStatementDay);
+  const rolledOver = txDay > clampedStatementDay;
+  const statementMonth = rolledOver ? addMonths(txMonth, 1) : txMonth;
+  const dueMonth = safeDueDay > stmtDay ? statementMonth : addMonths(statementMonth, 1);
+  const dueParts = parseMonthKey(dueMonth);
+  const firstPaymentDate = formatDateKey(
+    dueParts.year,
+    dueParts.month,
+    clampDayInMonth(dueParts.year, dueParts.month, safeDueDay)
+  );
+
+  return {
+    rolloverEnabled: true,
+    rolledOver,
+    clampedStatementDay,
+    statementCutoffDate,
+    statementMonth,
+    dueMonth,
+    firstPaymentDate,
+  };
+}
+
 /**
  * Compute the statement billing period whose balance falls due in `dueMonthKey`,
  * plus the currently open unbilled period immediately following `periodEnd`.
@@ -1160,7 +1260,8 @@ export function buildMonthlyBillsIcs(
   monthKey: string,
   entries: ActiveDebtEntry[],
   creditCards: CreditCardItem[],
-  lang: AppLanguage
+  lang: AppLanguage,
+  loanLines: InstallmentLoanLine[] = []
 ): string {
   const { year, month } = parseMonthKey(monthKey);
   const daysInMonth = new Date(year, month, 0).getDate();
@@ -1227,6 +1328,18 @@ export function buildMonthlyBillsIcs(
         ? `${getCardTypeLabel(card.cardType, lang)} · Limit ${formatTHB(card.creditLimit)}`
         : `${getCardTypeLabel(card.cardType, lang)} · วงเงิน ${formatTHB(card.creditLimit)}`;
     pushAllDayEvent(`card-due-${card.id}-${monthKey}`, card.dueDay, dueSummary, dueDesc);
+  }
+
+  for (const line of loanLines) {
+    const dueSummary =
+      lang === 'en'
+        ? `Loan Due Date: ${line.name}`
+        : `ครบกำหนดชำระสินเชื่อ: ${line.name}`;
+    const dueDesc =
+      lang === 'en'
+        ? `${getLoanTypeLabel(line.loanType, lang)} · Limit ${formatTHB(line.creditLimit)}`
+        : `${getLoanTypeLabel(line.loanType, lang)} · วงเงิน ${formatTHB(line.creditLimit)}`;
+    pushAllDayEvent(`loan-due-${line.id}-${monthKey}`, line.dueDay, dueSummary, dueDesc);
   }
 
   lines.push('END:VCALENDAR');
@@ -1648,9 +1761,9 @@ export function buildWealthAnalytics(
 }
 
 /**
- * Scan credit & cash cards with an unpaid balance due from the due date through
- * `windowDays` (default 7) days AFTER the due date (`0 <= daysSinceDue <= windowDays`).
- * Individual debt items are excluded so payment alerts stay strictly card-only.
+ * Scan credit/cash cards AND installment loan lines with an unpaid balance due from the due date
+ * through `windowDays` (default 7) days AFTER the due date (`0 <= daysSinceDue <= windowDays`).
+ * Individual unlinked debt items are excluded so payment alerts stay cleanly card & loan-line focused.
  */
 export function buildUpcomingBillAlerts(
   summary: MonthSummary,
@@ -1661,7 +1774,9 @@ export function buildUpcomingBillAlerts(
   lang: AppLanguage = 'th',
   windowDays = 7,
   receivables: ReceivableItem[] = [],
-  referenceDateKey?: string
+  referenceDateKey?: string,
+  loanLines: InstallmentLoanLine[] = [],
+  loanPayments: LoanPaymentRecord[] = []
 ): UpcomingBillAlert[] {
   const isEn = lang === 'en';
   const todayKey =
@@ -1673,7 +1788,7 @@ export function buildUpcomingBillAlerts(
   const todayMonth = todayKey.slice(0, 7);
 
   // Inspect active month; if viewing the current calendar month during its first
-  // `windowDays` days, also inspect the previous month so end-of-month card dues
+  // `windowDays` days, also inspect the previous month so end-of-month card/loan dues
   // within the last `windowDays` days are not dropped across the month boundary.
   const monthsToInspect: string[] = [summary.monthKey];
   if (summary.monthKey === todayMonth && td <= windowDays) {
@@ -1682,6 +1797,7 @@ export function buildUpcomingBillAlerts(
 
   const alerts: UpcomingBillAlert[] = [];
   const seenCardIds = new Set<string>();
+  const seenLoanIds = new Set<string>();
 
   for (const monthKey of monthsToInspect) {
     const { year, month } = parseMonthKey(monthKey);
@@ -1722,6 +1838,43 @@ export function buildUpcomingBillAlerts(
           kind: 'card',
           sourceId: card.id,
           name: card.name,
+          amount: roundCurrency(dueAmount),
+          dueDate,
+          daysUntilDue,
+          urgency,
+          subtitle: isEn ? `${typeLabel} Bill` : `บิล${typeLabel}`,
+        });
+      }
+    }
+
+    for (const line of loanLines) {
+      if (seenLoanIds.has(line.id)) continue;
+
+      const usage = getLoanLineUsage(line, items, monthKey, loanPayments);
+      const dueAmount =
+        usage.thisMonthDue > 0
+          ? usage.thisMonthDue
+          : usage.thisMonthScheduled === 0 && usage.thisMonthPaid === 0
+          ? usage.initialUsed
+          : 0;
+      if (dueAmount <= 0) continue;
+
+      const safeDay = clampDayInMonth(year, month, line.dueDay);
+      const dueDate = formatDateKey(year, month, safeDay);
+      const dueMs = new Date(year, month - 1, safeDay).getTime();
+      const daysSinceDue = Math.round((todayMs - dueMs) / 86400000);
+
+      if (daysSinceDue >= 0 && daysSinceDue <= windowDays) {
+        seenLoanIds.add(line.id);
+        const daysUntilDue = daysSinceDue === 0 ? 0 : -daysSinceDue;
+        const urgency: UpcomingBillAlert['urgency'] =
+          daysSinceDue > 0 ? 'overdue' : 'today';
+        const typeLabel = getLoanTypeLabel(line.loanType, lang);
+        alerts.push({
+          id: `loan-${line.id}-${monthKey}`,
+          kind: 'loan',
+          sourceId: line.id,
+          name: line.name,
           amount: roundCurrency(dueAmount),
           dueDate,
           daysUntilDue,
@@ -2019,9 +2172,12 @@ export function buildInstallmentAmortization(
       if (k === total) {
         principalPart = roundCurrency(remainingPrincipal);
       } else {
-        const targetPrincipal = hasExplicitPrincipal
-          ? roundCurrency(originalPrincipal / total)
-          : monthlyPayment;
+        const targetPrincipal =
+          item.customMonthlyPayment && monthlyPayment > 0
+            ? monthlyPayment
+            : hasExplicitPrincipal
+            ? roundCurrency(originalPrincipal / total)
+            : monthlyPayment;
         principalPart = roundCurrency(Math.min(remainingPrincipal, targetPrincipal));
       }
       payment = principalPart;
@@ -2203,16 +2359,24 @@ export function getLoanLineUsage(
   line: InstallmentLoanLine,
   items: DebtItem[],
   activeMonth: string,
-  _loanPayments: LoanPaymentRecord[] = []
+  loanPayments: LoanPaymentRecord[] = []
 ): LoanLineUsageSummary {
   const drawdowns = items.filter(
     (i) => i.category === 'installment' && i.loanLineId === line.id
   );
-  const initialUsed = roundCurrency(Math.max(0, line.initialUsedBalance ?? 0));
+  const linePayments = loanPayments.filter((p) => p.loanLineId === line.id);
+  const allTimeInitialPayments = roundCurrency(
+    linePayments
+      .filter((p) => p.kind === 'installment' && (p.debtItemIds?.length ?? 0) === 0)
+      .reduce((sum, p) => sum + Math.max(0, p.amount), 0)
+  );
+  const initialUsed = roundCurrency(
+    Math.max(0, Math.max(0, line.initialUsedBalance ?? 0) - allTimeInitialPayments)
+  );
 
   let usedFromDrawdowns = 0;
   let thisMonthScheduled = 0;
-  let thisMonthPaid = 0;
+  let markedPaidThisMonth = 0;
   let totalRemainingInterest = 0;
   let totalExtraPrepaid = 0;
   let totalInterestSaved = 0;
@@ -2220,6 +2384,7 @@ export function getLoanLineUsage(
   let latestPayoffDate: string | null = null;
   const activeDrawdowns: DebtItem[] = [];
   const unpaidDrawdownsThisMonth: DebtItem[] = [];
+  const paidItemIdsThisMonth = new Set<string>();
 
   for (const item of drawdowns) {
     const sched = buildInstallmentAmortization(item, activeMonth);
@@ -2240,13 +2405,30 @@ export function getLoanLineUsage(
     if (rowForMonth) {
       thisMonthScheduled = roundCurrency(thisMonthScheduled + rowForMonth.payment);
       if (rowForMonth.status === 'paid') {
-        thisMonthPaid = roundCurrency(thisMonthPaid + rowForMonth.payment);
+        markedPaidThisMonth = roundCurrency(markedPaidThisMonth + rowForMonth.payment);
+        paidItemIdsThisMonth.add(item.id);
       } else {
         unpaidDrawdownsThisMonth.push(item);
       }
     }
   }
 
+  // Count partial / unlinked installment payments recorded for activeMonth without double-counting items already marked paid
+  let partialPaymentsThisMonth = 0;
+  for (const p of linePayments) {
+    if (p.kind !== 'installment' || p.monthKey !== activeMonth) continue;
+    const ids = p.debtItemIds ?? [];
+    if (ids.length === 0) {
+      partialPaymentsThisMonth = roundCurrency(partialPaymentsThisMonth + Math.max(0, p.amount));
+    } else {
+      const allMarkedPaid = ids.every((id) => paidItemIdsThisMonth.has(id));
+      if (!allMarkedPaid) {
+        partialPaymentsThisMonth = roundCurrency(partialPaymentsThisMonth + Math.max(0, p.amount));
+      }
+    }
+  }
+
+  const thisMonthPaid = roundCurrency(markedPaidThisMonth + partialPaymentsThisMonth);
   const usedPrincipal = roundCurrency(initialUsed + usedFromDrawdowns);
   const availableLimit = roundCurrency(Math.max(0, line.creditLimit - usedPrincipal));
   const utilizationPct =

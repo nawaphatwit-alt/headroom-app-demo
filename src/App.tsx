@@ -30,6 +30,7 @@ import { LedgerFilter } from './components/DebtLedger';
 import { DebtModal } from './components/DebtModal';
 import { DebtsAndCardsTab, DebtsSubTab } from './components/DebtsAndCardsTab';
 import { GoalsTab } from './components/GoalsTab';
+import { LoanInstallmentPaymentOptions } from './components/InstallmentLoansPanel';
 import { ModalPortal } from './components/ModalPortal';
 import { MonthlyReportModal } from './components/MonthlyReportModal';
 import { AppTab, OverviewTab } from './components/OverviewTab';
@@ -1203,12 +1204,24 @@ export default function App() {
     );
   };
 
-  const handlePayLoanInstallments = (payment: LoanPaymentRecord) => {
+  const handlePayLoanInstallments = (
+    payment: LoanPaymentRecord,
+    options?: LoanInstallmentPaymentOptions
+  ) => {
     const cleanPayment: LoanPaymentRecord = {
       ...payment,
       amount: roundCurrency(payment.amount),
     };
-    if (cleanPayment.amount <= 0) return;
+    const overpayAmount = roundCurrency(Math.max(0, options?.overpayAmount ?? 0));
+    const overpayTargetId = options?.overpayTargetItemId;
+    const isPurePrepayment =
+      cleanPayment.kind === 'prepayment' && overpayAmount > 0 && Boolean(overpayTargetId);
+    const hasInstallmentPortion = !isPurePrepayment && cleanPayment.amount > 0;
+    const hasOverpayPortion = overpayAmount > 0 && Boolean(overpayTargetId);
+    const totalCashDeducted = roundCurrency(
+      (hasInstallmentPortion ? cleanPayment.amount : 0) + (hasOverpayPortion ? overpayAmount : 0)
+    );
+    if (totalCashDeducted <= 0) return;
 
     const line = (state.loanLines ?? []).find((l) => l.id === cleanPayment.loanLineId);
     const asset = cleanPayment.assetId
@@ -1216,55 +1229,127 @@ export default function App() {
       : undefined;
     const today = getTodayDateKey();
     const itemIdSet = new Set(cleanPayment.debtItemIds ?? []);
+    const shouldMarkPaid =
+      options?.markDrawdownsPaid !== undefined
+        ? options.markDrawdownsPaid
+        : hasInstallmentPortion && itemIdSet.size > 0;
+
+    const preId = hasOverpayPortion
+      ? typeof crypto !== 'undefined' && 'randomUUID' in crypto
+        ? `pre-${crypto.randomUUID()}`
+        : `pre-${Date.now()}-${Math.floor(Math.random() * 1000)}`
+      : undefined;
+
+    const extraPrepayment: LoanExtraPrepayment | undefined =
+      hasOverpayPortion && preId
+        ? {
+            id: preId,
+            date: cleanPayment.date || today,
+            monthKey: cleanPayment.monthKey,
+            amount: overpayAmount,
+            assetId: cleanPayment.assetId,
+            note:
+              cleanPayment.note ||
+              (isEn ? 'Extra principal from bill overpayment' : 'ยอดจ่ายเกินบิล (ตัดเงินต้นเพิ่ม)'),
+          }
+        : undefined;
+
+    const extraPrepayLog: LoanPaymentRecord | undefined =
+      hasOverpayPortion && preId && overpayTargetId
+        ? {
+            id: `lpay-pre-${preId}`,
+            loanLineId: cleanPayment.loanLineId,
+            debtItemIds: [overpayTargetId],
+            monthKey: cleanPayment.monthKey,
+            amount: overpayAmount,
+            date: cleanPayment.date || today,
+            assetId: cleanPayment.assetId,
+            kind: 'prepayment',
+            note: extraPrepayment?.note,
+          }
+        : undefined;
 
     mutateState((prev) => {
-      const nextItems =
-        itemIdSet.size > 0
-          ? prev.items.map((item) => {
-              if (!itemIdSet.has(item.id)) return item;
-              if (item.paidMonths.includes(cleanPayment.monthKey)) return item;
-              return {
-                ...item,
-                paidMonths: [...item.paidMonths, cleanPayment.monthKey].sort(),
-              };
-            })
-          : prev.items;
+      const nextItems = prev.items.map((item) => {
+        let updated = item;
+        if (shouldMarkPaid && itemIdSet.has(item.id) && !item.paidMonths.includes(cleanPayment.monthKey)) {
+          updated = {
+            ...updated,
+            paidMonths: [...updated.paidMonths, cleanPayment.monthKey].sort(),
+          };
+        }
+        if (extraPrepayment && overpayTargetId && item.id === overpayTargetId) {
+          updated = {
+            ...updated,
+            extraPrepayments: [...(updated.extraPrepayments ?? []), extraPrepayment].sort((a, b) =>
+              a.date.localeCompare(b.date)
+            ),
+          };
+        }
+        return updated;
+      });
 
       const nextAssets = cleanPayment.assetId
         ? prev.assets.map((a) =>
             a.id === cleanPayment.assetId
               ? {
                   ...a,
-                  amount: roundCurrency(a.amount - cleanPayment.amount),
+                  amount: roundCurrency(a.amount - totalCashDeducted),
                   updatedAt: today,
                 }
               : a
           )
         : prev.assets;
 
+      const addedRecords: LoanPaymentRecord[] = [];
+      if (extraPrepayLog) addedRecords.push(extraPrepayLog);
+      if (hasInstallmentPortion) addedRecords.push(cleanPayment);
+
       return {
         ...prev,
         items: nextItems,
         assets: nextAssets,
-        loanPayments: [cleanPayment, ...(prev.loanPayments ?? [])],
+        loanPayments: [...addedRecords, ...(prev.loanPayments ?? [])],
         defaultCashAssetId: cleanPayment.assetId ?? prev.defaultCashAssetId,
         isSampleData: false,
       };
     });
 
-    if (line && asset) {
-      const nextBal = roundCurrency(asset.amount - cleanPayment.amount);
-      setStatusToast(
-        isEn
-          ? `Paid ${formatTHB(cleanPayment.amount)} for "${line.name}" from ${asset.name} · Bal ${formatTHB(nextBal)}`
-          : `ชำระงวดสินเชื่อ "${line.name}" ${formatTHB(cleanPayment.amount)} จาก ${asset.name} · คงเหลือ ${formatTHB(nextBal)}`
-      );
-    } else if (line) {
-      setStatusToast(
-        isEn
-          ? `Recorded ${formatTHB(cleanPayment.amount)} installment payment for "${line.name}"`
-          : `บันทึกชำระงวดสินเชื่อ "${line.name}" จำนวน ${formatTHB(cleanPayment.amount)} แล้ว`
-      );
+    if (line) {
+      const nextBal = asset ? roundCurrency(asset.amount - totalCashDeducted) : null;
+      if (hasInstallmentPortion && hasOverpayPortion) {
+        setStatusToast(
+          asset && nextBal !== null
+            ? isEn
+              ? `Paid "${line.name}" ${formatTHB(cleanPayment.amount)} + ${formatTHB(overpayAmount)} extra principal from ${asset.name} · Bal ${formatTHB(nextBal)}`
+              : `ชำระบิล "${line.name}" ${formatTHB(cleanPayment.amount)} + โปะต้น ${formatTHB(overpayAmount)} จาก ${asset.name} · คงเหลือ ${formatTHB(nextBal)}`
+            : isEn
+            ? `Paid "${line.name}" ${formatTHB(cleanPayment.amount)} + ${formatTHB(overpayAmount)} extra principal`
+            : `ชำระบิล "${line.name}" ${formatTHB(cleanPayment.amount)} + โปะเงินต้นเพิ่ม ${formatTHB(overpayAmount)} แล้ว`
+        );
+      } else if (!shouldMarkPaid && hasInstallmentPortion && itemIdSet.size > 0) {
+        setStatusToast(
+          asset && nextBal !== null
+            ? isEn
+              ? `Partial payment ${formatTHB(cleanPayment.amount)} for "${line.name}" from ${asset.name} · Bal ${formatTHB(nextBal)}`
+              : `บันทึกชำระบางส่วน "${line.name}" ${formatTHB(cleanPayment.amount)} จาก ${asset.name} · คงเหลือ ${formatTHB(nextBal)}`
+            : isEn
+            ? `Recorded partial payment ${formatTHB(cleanPayment.amount)} for "${line.name}"`
+            : `บันทึกชำระบางส่วน "${line.name}" จำนวน ${formatTHB(cleanPayment.amount)} แล้ว`
+        );
+      } else if (asset && nextBal !== null) {
+        setStatusToast(
+          isEn
+            ? `Paid ${formatTHB(totalCashDeducted)} for "${line.name}" from ${asset.name} · Bal ${formatTHB(nextBal)}`
+            : `ชำระงวดสินเชื่อ "${line.name}" ${formatTHB(totalCashDeducted)} จาก ${asset.name} · คงเหลือ ${formatTHB(nextBal)}`
+        );
+      } else {
+        setStatusToast(
+          isEn
+            ? `Recorded ${formatTHB(totalCashDeducted)} payment for "${line.name}"`
+            : `บันทึกชำระสินเชื่อ "${line.name}" จำนวน ${formatTHB(totalCashDeducted)} แล้ว`
+        );
+      }
     }
   };
 
@@ -1692,6 +1777,11 @@ export default function App() {
 
   const handleOpenCardManager = () => {
     setDebtsSubTab('cards');
+    navigateToTab('debts');
+  };
+
+  const handleOpenLoanManager = () => {
+    setDebtsSubTab('loans');
     navigateToTab('debts');
   };
 
@@ -2233,6 +2323,8 @@ export default function App() {
                 incomes={state.incomes}
                 creditCards={state.creditCards}
                 cardPayments={cardPayments}
+                loanLines={state.loanLines ?? []}
+                loanPayments={state.loanPayments ?? []}
                 receivables={state.receivables ?? []}
                 assets={state.assets}
                 defaultCashAssetId={state.defaultCashAssetId}
@@ -2265,6 +2357,7 @@ export default function App() {
                   navigateToTab('debts');
                 }}
                 onOpenCardManager={handleOpenCardManager}
+                onOpenLoanManager={handleOpenLoanManager}
                 onOpenExpenseManager={() => handleOpenExpenseManager()}
                 onOpenQuickExpense={() => {
                   setQuickExpenseCardId(undefined);
@@ -2410,6 +2503,8 @@ export default function App() {
                     items={state.items}
                     creditCards={state.creditCards}
                     cardPayments={state.cardPayments}
+                    loanLines={state.loanLines ?? []}
+                    loanPayments={state.loanPayments ?? []}
                     receivables={state.receivables}
                     expenses={state.expenses}
                     activeMonth={activeMonth}

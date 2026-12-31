@@ -180,10 +180,16 @@ export interface CreditCardItem {
   tone: CardTone;
 }
 
+export type InstallmentLoanType = 'personal' | 'revolving' | 'asset' | 'goods';
+
 export interface InstallmentLoanLine {
   id: string;
   name: string;
   lender?: string;
+  /** Loan category for card-style filtering */
+  loanType?: InstallmentLoanType;
+  /** Optional last 4 digits of loan account / card */
+  last4?: string;
   /** Approved total loan credit limit in THB */
   creditLimit: number;
   /** Optional existing / manual principal currently used outside individual drawdowns */
@@ -192,8 +198,12 @@ export interface InstallmentLoanLine {
   defaultInterestType: InterestType;
   /** Default annual interest rate (% APR) */
   defaultInterestRate: number;
+  /** Optional monthly statement closing day (1-31) */
+  statementDay?: number;
   /** Monthly payment due day (1-31) */
   dueDay: number;
+  /** Roll over drawdowns made after statementDay to next billing cycle (defaults to true) */
+  rolloverAfterStatement?: boolean;
   tone: CardTone;
   note?: string;
 }
@@ -285,6 +295,8 @@ export interface DebtItem {
   cardId?: string;
   /** Optional linked installment loan line ID */
   loanLineId?: string;
+  /** True when user manually overrode the auto-calculated monthly payment to match actual bank bill */
+  customMonthlyPayment?: boolean;
   /** Optional recorded extra principal prepayments (shortens term with fixed payment) */
   extraPrepayments?: LoanExtraPrepayment[];
   /** Optional early lump-sum payoff record (remaining principal + 1 month next interest) */
@@ -334,7 +346,7 @@ export interface FinanceState {
 
 export interface UpcomingBillAlert {
   id: string;
-  kind: 'debt' | 'card';
+  kind: 'debt' | 'card' | 'loan';
   sourceId: string;
   name: string;
   amount: number;

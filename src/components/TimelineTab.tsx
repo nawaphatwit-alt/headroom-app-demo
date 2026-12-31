@@ -14,6 +14,8 @@ import {
   DailyExpenseItem,
   DebtCategory,
   DebtItem,
+  InstallmentLoanLine,
+  LoanPaymentRecord,
   MonthSummary,
   ReceivableItem,
 } from '../types/debt';
@@ -44,6 +46,8 @@ interface TimelineTabProps {
   items: DebtItem[];
   creditCards: CreditCardItem[];
   cardPayments?: CardPaymentRecord[];
+  loanLines?: InstallmentLoanLine[];
+  loanPayments?: LoanPaymentRecord[];
   receivables?: ReceivableItem[];
   expenses: DailyExpenseItem[];
   activeMonth: string;
@@ -65,6 +69,8 @@ export function TimelineTab({
   items,
   creditCards,
   cardPayments = [],
+  loanLines = [],
+  loanPayments = [],
   receivables = [],
   expenses,
   activeMonth,
@@ -216,6 +222,8 @@ export function TimelineTab({
           items={items}
           creditCards={creditCards}
           cardPayments={cardPayments}
+          loanLines={loanLines}
+          loanPayments={loanPayments}
           receivables={receivables}
           expenses={expenses}
           onSelectMonth={onSelectMonth}

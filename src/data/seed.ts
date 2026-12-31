@@ -19,6 +19,7 @@ import {
   IncomeItem,
   InstallmentEarlyPayoff,
   InstallmentLoanLine,
+  InstallmentLoanType,
   InterestType,
   LoanExtraPrepayment,
   LoanPaymentRecord,
@@ -39,6 +40,7 @@ const PRIVACY_MODE_KEY = 'headroom_privacy_mode_v1';
 const VALID_DEBT_CATEGORIES: DebtCategory[] = ['fixed', 'installment', 'oneoff'];
 const VALID_INTEREST_TYPES: InterestType[] = ['zero', 'flat', 'effective'];
 const VALID_CARD_TYPES: CreditCardType[] = ['credit', 'cash', 'paylater', 'loan'];
+const VALID_LOAN_TYPES: InstallmentLoanType[] = ['personal', 'revolving', 'asset', 'goods'];
 const VALID_CARD_NETWORKS: CardNetwork[] = ['visa', 'mastercard', 'jcb', 'unionpay', 'other'];
 const VALID_CARD_TONES: CardTone[] = ['charcoal', 'ivory', 'forest', 'slate'];
 const VALID_EXPENSE_CATEGORIES: ExpenseCategory[] = [
@@ -560,6 +562,7 @@ export function normalizeFinanceState(
         principal: principalVal && principalVal > 0 ? principalVal : undefined,
         cardId,
         loanLineId: !cardId ? rawLoanLineId : undefined,
+        customMonthlyPayment: entry.customMonthlyPayment === true ? true : undefined,
         extraPrepayments,
         earlyPayoff,
         imageUrl: typeof entry.imageUrl === 'string' ? entry.imageUrl : undefined,
@@ -866,6 +869,17 @@ export function normalizeFinanceState(
         ? (entry.defaultInterestType as InterestType)
         : 'effective';
       const initUsed = toNonNegativeCurrency(entry.initialUsedBalance, 0);
+      const loanType = VALID_LOAN_TYPES.includes(entry.loanType as InstallmentLoanType)
+        ? (entry.loanType as InstallmentLoanType)
+        : 'personal';
+      const last4Raw =
+        typeof entry.last4 === 'string'
+          ? entry.last4.replace(/\D/g, '').slice(-4)
+          : undefined;
+      const statementDay =
+        entry.statementDay !== undefined && entry.statementDay !== null && entry.statementDay !== ''
+          ? toSafeDay(entry.statementDay, 15)
+          : undefined;
       return {
         id:
           typeof entry.id === 'string' && entry.id.trim()
@@ -881,6 +895,8 @@ export function normalizeFinanceState(
           typeof entry.lender === 'string' && entry.lender.trim()
             ? entry.lender.trim()
             : undefined,
+        loanType,
+        last4: last4Raw && last4Raw.length > 0 ? last4Raw : undefined,
         creditLimit: toNonNegativeCurrency(entry.creditLimit, 0),
         initialUsedBalance: initUsed > 0 ? initUsed : undefined,
         defaultInterestType,
@@ -888,7 +904,9 @@ export function normalizeFinanceState(
           defaultInterestType === 'zero'
             ? 0
             : Math.max(0, toFiniteNumber(entry.defaultInterestRate, 0)),
+        statementDay,
         dueDay: toSafeDay(entry.dueDay, 25),
+        rolloverAfterStatement: entry.rolloverAfterStatement !== false,
         tone,
         note: typeof entry.note === 'string' && entry.note.trim() ? entry.note.trim() : undefined,
       };

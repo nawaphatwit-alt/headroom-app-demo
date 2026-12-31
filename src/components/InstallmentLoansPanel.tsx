@@ -7,6 +7,7 @@ import {
   Layers,
   Pencil,
   Plus,
+  RotateCcw,
   Scissors,
   Sparkles,
   Trash2,
@@ -20,6 +21,7 @@ import {
   CardTone,
   DebtItem,
   InstallmentLoanLine,
+  InstallmentLoanType,
   InterestType,
   LoanExtraPrepayment,
   LoanPaymentRecord,
@@ -36,15 +38,24 @@ import {
   formatThaiMonthFull,
   formatThaiMonthShort,
   getLoanLineUsage,
+  getLoanTypeLabel,
   getTodayDateKey,
+  isLoanRolloverEnabled,
   monthDiff,
   parseCurrencyInput,
+  resolveLoanDrawdownBilling,
   roundCurrency,
   sanitizeDecimalInput,
 } from '../utils/debtMath';
 import { getInterestRateLabel } from './InstallmentAmortizationPanel';
 import { ModalPortal } from './ModalPortal';
 import { ThaiDatePicker } from './ThaiDatePicker';
+
+export interface LoanInstallmentPaymentOptions {
+  markDrawdownsPaid?: boolean;
+  overpayTargetItemId?: string;
+  overpayAmount?: number;
+}
 
 interface InstallmentLoansPanelProps {
   lang: AppLanguage;
@@ -60,10 +71,15 @@ interface InstallmentLoansPanelProps {
   onDeleteDrawdown: (itemId: string) => void;
   onAddExtraPrepayment: (itemId: string, prepayment: LoanExtraPrepayment) => void;
   onDeleteExtraPrepayment: (itemId: string, prepaymentId: string) => void;
-  onPayLoanInstallments: (payment: LoanPaymentRecord) => void;
+  onPayLoanInstallments: (
+    payment: LoanPaymentRecord,
+    options?: LoanInstallmentPaymentOptions
+  ) => void;
   onOpenEarlyPayoff: (item: DebtItem) => void;
   openAddTrigger?: number;
 }
+
+const LOAN_TYPES: InstallmentLoanType[] = ['personal', 'revolving', 'asset', 'goods'];
 
 const LOAN_TONES: { value: CardTone; labelTh: string; labelEn: string; className: string }[] = [
   {
@@ -207,25 +223,35 @@ export function InstallmentLoansPanel({
     return { totalLimit, totalUsed, totalAvailable, totalThisMonthDue, totalInterestSaved, utilizationPct };
   }, [lineSummaries]);
 
-  // Selected loan line & drawdown for Amortization Table panel
+  // Loan Type Filter & Selected Loan Line for Amortization Table panel
+  const [loanTypeFilter, setLoanTypeFilter] = useState<'all' | InstallmentLoanType>('all');
   const [selectedLineId, setSelectedLineId] = useState<string>(() => loanLines[0]?.id ?? '');
   const [selectedScheduleMode, setSelectedScheduleMode] = useState<string>('combined');
   const [tableFilter, setTableFilter] = useState<'all' | 'remaining'>('all');
   const [simExtraRaw, setSimExtraRaw] = useState<string>('');
 
+  const filteredLineSummaries = useMemo(() => {
+    if (loanTypeFilter === 'all') return lineSummaries;
+    return lineSummaries.filter((s) => (s.line.loanType ?? 'personal') === loanTypeFilter);
+  }, [lineSummaries, loanTypeFilter]);
+
   useEffect(() => {
-    if (loanLines.length === 0) {
-      if (selectedLineId) setSelectedLineId('');
+    if (filteredLineSummaries.length === 0) {
+      if (loanLines.length === 0 && selectedLineId) setSelectedLineId('');
       return;
     }
-    if (!loanLines.some((l) => l.id === selectedLineId)) {
-      setSelectedLineId(loanLines[0].id);
+    if (!filteredLineSummaries.some((s) => s.line.id === selectedLineId)) {
+      setSelectedLineId(filteredLineSummaries[0].line.id);
     }
-  }, [loanLines, selectedLineId]);
+  }, [filteredLineSummaries, loanLines.length, selectedLineId]);
 
   const selectedLineSummary = useMemo(
-    () => lineSummaries.find((s) => s.line.id === selectedLineId) ?? lineSummaries[0] ?? null,
-    [lineSummaries, selectedLineId]
+    () =>
+      filteredLineSummaries.find((s) => s.line.id === selectedLineId) ??
+      filteredLineSummaries[0] ??
+      lineSummaries[0] ??
+      null,
+    [filteredLineSummaries, lineSummaries, selectedLineId]
   );
 
   useEffect(() => {
@@ -252,13 +278,17 @@ export function InstallmentLoansPanel({
   // ---------------- Modal 1: Add / Edit Loan Line (with optional instant first drawdown) ----------------
   const [lineModalOpen, setLineModalOpen] = useState(false);
   const [editingLine, setEditingLine] = useState<InstallmentLoanLine | null>(null);
+  const [lineType, setLineType] = useState<InstallmentLoanType>('personal');
   const [lineName, setLineName] = useState('');
   const [lineLender, setLineLender] = useState('');
+  const [lineLast4, setLineLast4] = useState('');
   const [lineLimit, setLineLimit] = useState('');
   const [lineInitialUsed, setLineInitialUsed] = useState('');
   const [lineInterestType, setLineInterestType] = useState<InterestType>('effective');
   const [lineInterestRate, setLineInterestRate] = useState('18');
+  const [lineStatementDay, setLineStatementDay] = useState('15');
   const [lineDueDay, setLineDueDay] = useState('25');
+  const [lineRolloverAfterStatement, setLineRolloverAfterStatement] = useState(true);
   const [lineTone, setLineTone] = useState<CardTone>('slate');
   const [lineNote, setLineNote] = useState('');
 
@@ -274,6 +304,8 @@ export function InstallmentLoansPanel({
   const [initTotalMonths, setInitTotalMonths] = useState('24');
   const [initEndMonth, setInitEndMonth] = useState(() => addMonths(activeMonth, 24));
   const [initAlreadyPaid, setInitAlreadyPaid] = useState('0');
+  const [initCustomMonthly, setInitCustomMonthly] = useState(false);
+  const [initMonthlyRaw, setInitMonthlyRaw] = useState('');
   const [lineError, setLineError] = useState('');
 
   // ---------------- Modal 2: Add / Edit Drawdown inside a Loan Line ----------------
@@ -288,6 +320,8 @@ export function InstallmentLoansPanel({
   const [ddTotalMonths, setDdTotalMonths] = useState('12');
   const [ddEndMonth, setDdEndMonth] = useState(() => addMonths(activeMonth, 11));
   const [ddAlreadyPaid, setDdAlreadyPaid] = useState('0');
+  const [ddCustomMonthly, setDdCustomMonthly] = useState(false);
+  const [ddMonthlyRaw, setDdMonthlyRaw] = useState('');
   const [ddNote, setDdNote] = useState('');
   const [ddError, setDdError] = useState('');
 
@@ -299,35 +333,47 @@ export function InstallmentLoansPanel({
   const [prepayNote, setPrepayNote] = useState('');
   const [prepayError, setPrepayError] = useState('');
 
-  // ---------------- Modal 4: Pay Monthly Loan Installments ("ชำระงวดเดือนนี้") ----------------
+  // ---------------- Modal 4: Flexible Pay Loan Bill ("ชำระบิล") ----------------
   const [payLineTarget, setPayLineTarget] = useState<InstallmentLoanLine | null>(null);
+  const [payAmountRaw, setPayAmountRaw] = useState('');
+  const [payOverpayTargetId, setPayOverpayTargetId] = useState('');
   const [payDate, setPayDate] = useState(todayKey);
   const [payAssetId, setPayAssetId] = useState('');
   const [payNote, setPayNote] = useState('');
+  const [payError, setPayError] = useState('');
 
   // ---------------- Modal 5: Delete Loan Line Confirmation ----------------
   const [deletingLine, setDeletingLine] = useState<InstallmentLoanLine | null>(null);
 
   const openAddLineModal = () => {
     setEditingLine(null);
+    setLineType('personal');
     setLineName('');
     setLineLender('');
+    setLineLast4('');
     setLineLimit('');
     setLineInitialUsed('');
     setLineInterestType('effective');
     setLineInterestRate('18');
+    setLineStatementDay('15');
     setLineDueDay('25');
+    setLineRolloverAfterStatement(true);
     setLineTone('slate');
     setLineNote('');
     setCreateInitialDrawdown(true);
     setInitTitle('');
     setInitPrincipal('');
     setInitLoanDate(todayKey);
-    const defaultFirst = `${activeMonth}-25`;
-    setInitFirstPayDate(defaultFirst);
+    const billing = resolveLoanDrawdownBilling(
+      { statementDay: 15, dueDay: 25, rolloverAfterStatement: true },
+      todayKey
+    );
+    setInitFirstPayDate(billing.firstPaymentDate);
     setInitTotalMonths('24');
     setInitAlreadyPaid('0');
-    setInitEndMonth(computeEndMonthFromStartAndTerm(activeMonth, 24, 0));
+    setInitEndMonth(computeEndMonthFromStartAndTerm(billing.dueMonth, 24, 0));
+    setInitCustomMonthly(false);
+    setInitMonthlyRaw('');
     setLineError('');
     setLineModalOpen(true);
   };
@@ -341,15 +387,19 @@ export function InstallmentLoansPanel({
 
   const openEditLineModal = (line: InstallmentLoanLine) => {
     setEditingLine(line);
+    setLineType(line.loanType ?? 'personal');
     setLineName(line.name);
     setLineLender(line.lender ?? '');
+    setLineLast4(line.last4 ?? '');
     setLineLimit(formatCurrencyInputValue(line.creditLimit));
     setLineInitialUsed(
       line.initialUsedBalance ? formatCurrencyInputValue(line.initialUsedBalance) : ''
     );
     setLineInterestType(line.defaultInterestType);
     setLineInterestRate(String(line.defaultInterestRate));
+    setLineStatementDay(line.statementDay ? String(line.statementDay) : '');
     setLineDueDay(String(line.dueDay));
+    setLineRolloverAfterStatement(line.rolloverAfterStatement !== false);
     setLineTone(line.tone);
     setLineNote(line.note ?? '');
     setCreateInitialDrawdown(false);
@@ -360,17 +410,18 @@ export function InstallmentLoansPanel({
   const openAddDrawdownModal = (line: InstallmentLoanLine) => {
     setDrawdownLine(line);
     setEditingDrawdown(null);
-    const safeDay = String(Math.min(28, Math.max(1, line.dueDay))).padStart(2, '0');
-    const firstPay = `${activeMonth}-${safeDay}`;
+    const billing = resolveLoanDrawdownBilling(line, todayKey);
     setDdTitle('');
     setDdPrincipal('');
     setDdInterestType(line.defaultInterestType);
     setDdInterestRate(String(line.defaultInterestRate));
     setDdLoanDate(todayKey);
-    setDdFirstPayDate(firstPay);
+    setDdFirstPayDate(billing.firstPaymentDate);
     setDdTotalMonths('12');
     setDdAlreadyPaid('0');
-    setDdEndMonth(computeEndMonthFromStartAndTerm(activeMonth, 12, 0));
+    setDdEndMonth(computeEndMonthFromStartAndTerm(billing.dueMonth, 12, 0));
+    setDdCustomMonthly(false);
+    setDdMonthlyRaw('');
     setDdNote('');
     setDdError('');
   };
@@ -384,17 +435,25 @@ export function InstallmentLoansPanel({
     const firstPay = item.startDate ?? `${item.startMonth}-${safeDay}`;
     const total = Math.max(1, item.totalInstallments ?? 12);
     const paid = Math.max(0, item.initialPaidInstallments ?? 0);
+    const principalVal = item.principal ?? roundCurrency(item.amount * total);
+    const iType = item.interestType ?? line.defaultInterestType;
+    const iRate = item.interestRate ?? line.defaultInterestRate;
+    const autoCalc = calculateLoan(principalVal, iType === 'zero' ? 0 : iRate, total, iType);
+    const isCustom =
+      Boolean(item.customMonthlyPayment) ||
+      Math.abs(roundCurrency(item.amount) - roundCurrency(autoCalc.monthlyPayment)) > 0.05;
+
     setDdTitle(item.name);
-    setDdPrincipal(
-      formatCurrencyInputValue(item.principal ?? roundCurrency(item.amount * total))
-    );
-    setDdInterestType(item.interestType ?? line.defaultInterestType);
-    setDdInterestRate(String(item.interestRate ?? line.defaultInterestRate));
+    setDdPrincipal(formatCurrencyInputValue(principalVal));
+    setDdInterestType(iType);
+    setDdInterestRate(String(iRate));
     setDdLoanDate(item.loanDate ?? firstPay);
     setDdFirstPayDate(firstPay);
     setDdTotalMonths(String(total));
     setDdAlreadyPaid(String(paid));
     setDdEndMonth(computeEndMonthFromStartAndTerm(item.startMonth, total, paid));
+    setDdCustomMonthly(isCustom);
+    setDdMonthlyRaw(formatCurrencyInputValue(item.amount));
     setDdNote(item.note ?? '');
     setDdError('');
   };
@@ -413,7 +472,21 @@ export function InstallmentLoansPanel({
   };
 
   const openPayLineModal = (line: InstallmentLoanLine) => {
+    const summary = lineSummaries.find((s) => s.line.id === line.id);
+    const suggested = summary
+      ? summary.thisMonthDue > 0
+        ? summary.thisMonthDue
+        : summary.initialUsed > 0
+        ? summary.initialUsed
+        : summary.usedPrincipal
+      : 0;
+    const highestRateDrawdown = summary?.activeDrawdowns
+      .slice()
+      .sort((a, b) => (b.interestRate ?? 0) - (a.interestRate ?? 0) || b.amount - a.amount)[0];
+
     setPayLineTarget(line);
+    setPayAmountRaw(suggested > 0 ? formatCurrencyInputValue(suggested) : '');
+    setPayOverpayTargetId(highestRateDrawdown?.id ?? '');
     setPayDate(todayKey);
     setPayAssetId(
       defaultCashAssetId && cashAccounts.some((a) => a.id === defaultCashAssetId)
@@ -421,25 +494,130 @@ export function InstallmentLoansPanel({
         : cashAccounts[0]?.id ?? ''
     );
     setPayNote('');
+    setPayError('');
   };
 
-  // Live previews for Add Line (initial drawdown)
+  // Rollover info for Add Loan Line (initial drawdown)
+  const initBillingInfo = useMemo(() => {
+    const stmtNum = Number(lineStatementDay);
+    const dueNum = Math.min(31, Math.max(1, Math.round(Number(lineDueDay) || 25)));
+    return resolveLoanDrawdownBilling(
+      {
+        statementDay: stmtNum >= 1 && stmtNum <= 31 ? Math.round(stmtNum) : undefined,
+        dueDay: dueNum,
+        rolloverAfterStatement: lineRolloverAfterStatement,
+      },
+      initLoanDate || todayKey
+    );
+  }, [lineStatementDay, lineDueDay, lineRolloverAfterStatement, initLoanDate, todayKey]);
+
+  // Live previews for Add Line (initial drawdown) — supports auto + custom monthly payment override
   const initPreview = useMemo(() => {
     const p = parseCurrencyInput(initPrincipal);
     const rate = lineInterestType === 'zero' ? 0 : Math.max(0, Number(lineInterestRate) || 0);
     const months = Math.max(1, Math.round(Number(initTotalMonths) || 1));
     if (p <= 0) return null;
-    return calculateLoan(p, rate, months, lineInterestType);
-  }, [initPrincipal, lineInterestType, lineInterestRate, initTotalMonths]);
+    const autoCalc = calculateLoan(p, rate, months, lineInterestType);
+    const customAmt = parseCurrencyInput(initMonthlyRaw);
+    const effectiveMonthly =
+      initCustomMonthly && customAmt > 0 ? roundCurrency(customAmt) : autoCalc.monthlyPayment;
+    const minEffectiveMonthly =
+      lineInterestType === 'effective' && rate > 0
+        ? roundCurrency(p * (rate / 100 / 12) + 1)
+        : 1;
+    const previewSched = buildInstallmentAmortization({
+      id: 'preview-init',
+      name: 'preview',
+      category: 'installment',
+      amount: effectiveMonthly,
+      principal: p,
+      interestType: lineInterestType,
+      interestRate: rate,
+      totalInstallments: months,
+      initialPaidInstallments: Math.max(0, Math.round(Number(initAlreadyPaid) || 0)),
+      startMonth: (initFirstPayDate || todayKey).slice(0, 7),
+      startDate: initFirstPayDate || todayKey,
+      customMonthlyPayment: initCustomMonthly,
+      paidMonths: [],
+    });
+    return {
+      autoMonthlyPayment: autoCalc.monthlyPayment,
+      monthlyPayment: effectiveMonthly,
+      totalInterest: previewSched.totalInterest,
+      totalPayment: previewSched.totalPayable,
+      payoffMonth: previewSched.payoffMonthKey,
+      minEffectiveMonthly,
+      tooLowForInterest:
+        lineInterestType === 'effective' && rate > 0 && effectiveMonthly < minEffectiveMonthly,
+    };
+  }, [
+    initPrincipal,
+    lineInterestType,
+    lineInterestRate,
+    initTotalMonths,
+    initCustomMonthly,
+    initMonthlyRaw,
+    initAlreadyPaid,
+    initFirstPayDate,
+    todayKey,
+  ]);
 
-  // Live preview for Add / Edit Drawdown
+  // Rollover info for Modal 2 (Add/Edit Drawdown)
+  const ddBillingInfo = useMemo(() => {
+    if (!drawdownLine) return null;
+    return resolveLoanDrawdownBilling(drawdownLine, ddLoanDate || todayKey);
+  }, [drawdownLine, ddLoanDate, todayKey]);
+
+  // Live preview for Add / Edit Drawdown — supports auto + custom monthly payment override
   const ddPreview = useMemo(() => {
     const p = parseCurrencyInput(ddPrincipal);
     const rate = ddInterestType === 'zero' ? 0 : Math.max(0, Number(ddInterestRate) || 0);
     const months = Math.max(1, Math.round(Number(ddTotalMonths) || 1));
     if (p <= 0) return null;
-    return calculateLoan(p, rate, months, ddInterestType);
-  }, [ddPrincipal, ddInterestType, ddInterestRate, ddTotalMonths]);
+    const autoCalc = calculateLoan(p, rate, months, ddInterestType);
+    const customAmt = parseCurrencyInput(ddMonthlyRaw);
+    const effectiveMonthly =
+      ddCustomMonthly && customAmt > 0 ? roundCurrency(customAmt) : autoCalc.monthlyPayment;
+    const minEffectiveMonthly =
+      ddInterestType === 'effective' && rate > 0
+        ? roundCurrency(p * (rate / 100 / 12) + 1)
+        : 1;
+    const previewSched = buildInstallmentAmortization({
+      id: 'preview-dd',
+      name: 'preview',
+      category: 'installment',
+      amount: effectiveMonthly,
+      principal: p,
+      interestType: ddInterestType,
+      interestRate: rate,
+      totalInstallments: months,
+      initialPaidInstallments: Math.max(0, Math.round(Number(ddAlreadyPaid) || 0)),
+      startMonth: (ddFirstPayDate || todayKey).slice(0, 7),
+      startDate: ddFirstPayDate || todayKey,
+      customMonthlyPayment: ddCustomMonthly,
+      paidMonths: [],
+    });
+    return {
+      autoMonthlyPayment: autoCalc.monthlyPayment,
+      monthlyPayment: effectiveMonthly,
+      totalInterest: previewSched.totalInterest,
+      totalPayment: previewSched.totalPayable,
+      payoffMonth: previewSched.payoffMonthKey,
+      minEffectiveMonthly,
+      tooLowForInterest:
+        ddInterestType === 'effective' && rate > 0 && effectiveMonthly < minEffectiveMonthly,
+    };
+  }, [
+    ddPrincipal,
+    ddInterestType,
+    ddInterestRate,
+    ddTotalMonths,
+    ddCustomMonthly,
+    ddMonthlyRaw,
+    ddAlreadyPaid,
+    ddFirstPayDate,
+    todayKey,
+  ]);
 
   // Live impact preview for Extra Prepayment Modal
   const prepayBaseSchedule = useMemo(
@@ -485,8 +663,14 @@ export function InstallmentLoansPanel({
     const trimmedName = lineName.trim();
     const limitVal = parseCurrencyInput(lineLimit);
     const dueVal = Math.min(31, Math.max(1, Math.round(Number(lineDueDay) || 25)));
+    const stmtRaw = Number(lineStatementDay);
+    const stmtVal =
+      lineStatementDay.trim() !== '' && Number.isFinite(stmtRaw) && stmtRaw >= 1 && stmtRaw <= 31
+        ? Math.round(stmtRaw)
+        : undefined;
     const rateVal = lineInterestType === 'zero' ? 0 : Math.max(0, Number(lineInterestRate) || 0);
     const initUsedVal = parseCurrencyInput(lineInitialUsed);
+    const cleanLast4 = lineLast4.replace(/\D/g, '').slice(-4);
 
     if (!trimmedName) {
       setLineError(isEn ? 'Please enter a loan line name.' : 'กรุณาระบุชื่อวงเงินสินเชื่อ');
@@ -502,11 +686,15 @@ export function InstallmentLoansPanel({
       id: newLineId,
       name: trimmedName,
       lender: lineLender.trim() || undefined,
+      loanType: lineType,
+      last4: cleanLast4 || undefined,
       creditLimit: roundCurrency(limitVal),
       initialUsedBalance: initUsedVal > 0 ? roundCurrency(initUsedVal) : undefined,
       defaultInterestType: lineInterestType,
       defaultInterestRate: rateVal,
+      statementDay: stmtVal,
       dueDay: dueVal,
+      rolloverAfterStatement: lineRolloverAfterStatement,
       tone: lineTone,
       note: lineNote.trim() || undefined,
     };
@@ -521,12 +709,29 @@ export function InstallmentLoansPanel({
         const firstPayMonth = firstPay.slice(0, 7);
         const firstPayDay = Number(firstPay.slice(8, 10)) || dueVal;
         const calc = calculateLoan(pVal, rateVal, months, lineInterestType);
+        const customVal = parseCurrencyInput(initMonthlyRaw);
+        const finalMonthly =
+          initCustomMonthly && customVal > 0 ? roundCurrency(customVal) : calc.monthlyPayment;
+
+        if (
+          lineInterestType === 'effective' &&
+          rateVal > 0 &&
+          finalMonthly <= roundCurrency(pVal * (rateVal / 100 / 12))
+        ) {
+          setLineError(
+            isEn
+              ? `Monthly payment must exceed first-month interest (${formatTHB(pVal * (rateVal / 100 / 12))}).`
+              : `ค่างวดต่อเดือนต้องมากกว่าดอกเบี้ยเดือนแรก (${formatTHB(pVal * (rateVal / 100 / 12))})`
+          );
+          return;
+        }
 
         initialDrawdown = {
           id: `debt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           name: initTitle.trim() || trimmedName,
           category: 'installment',
-          amount: calc.monthlyPayment,
+          amount: finalMonthly,
+          customMonthlyPayment: initCustomMonthly && customVal > 0 ? true : undefined,
           startMonth: firstPayMonth,
           startDate: firstPay,
           loanDate: initLoanDate || todayKey,
@@ -573,12 +778,29 @@ export function InstallmentLoansPanel({
     const firstPayMonth = firstPay.slice(0, 7);
     const firstPayDay = Number(firstPay.slice(8, 10)) || drawdownLine.dueDay;
     const calc = calculateLoan(pVal, rateVal, months, ddInterestType);
+    const customVal = parseCurrencyInput(ddMonthlyRaw);
+    const finalMonthly =
+      ddCustomMonthly && customVal > 0 ? roundCurrency(customVal) : calc.monthlyPayment;
+
+    if (
+      ddInterestType === 'effective' &&
+      rateVal > 0 &&
+      finalMonthly <= roundCurrency(pVal * (rateVal / 100 / 12))
+    ) {
+      setDdError(
+        isEn
+          ? `Monthly payment must exceed first-month interest (${formatTHB(pVal * (rateVal / 100 / 12))}).`
+          : `ค่างวดต่อเดือนต้องมากกว่าดอกเบี้ยเดือนแรก (${formatTHB(pVal * (rateVal / 100 / 12))})`
+      );
+      return;
+    }
 
     const payload: DebtItem = {
       id: editingDrawdown?.id ?? `debt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       name: trimmed,
       category: 'installment',
-      amount: calc.monthlyPayment,
+      amount: finalMonthly,
+      customMonthlyPayment: ddCustomMonthly && customVal > 0 ? true : undefined,
       startMonth: firstPayMonth,
       startDate: firstPay,
       loanDate: ddLoanDate || todayKey,
@@ -623,7 +845,7 @@ export function InstallmentLoansPanel({
     setPrepayItem(null);
   };
 
-  // Submit: Pay Monthly Installments for a Loan Line
+  // Submit: Flexible Pay Loan Bill (Full / Partial / Overpay-to-Principal)
   const payLineSummary = useMemo(
     () =>
       payLineTarget
@@ -632,24 +854,70 @@ export function InstallmentLoansPanel({
     [payLineTarget, lineSummaries]
   );
 
+  const payBreakdown = useMemo(() => {
+    if (!payLineSummary) return null;
+    const entered = roundCurrency(Math.max(0, parseCurrencyInput(payAmountRaw)));
+    const due = payLineSummary.thisMonthDue;
+    const hasDrawdownsDue = due > 0 && payLineSummary.unpaidDrawdownsThisMonth.length > 0;
+    if (hasDrawdownsDue) {
+      const installmentPart = roundCurrency(Math.min(entered, due));
+      const overpayAmount = roundCurrency(Math.max(0, entered - due));
+      const isFull = entered + 0.01 >= due;
+      return {
+        entered,
+        due,
+        installmentPart,
+        overpayAmount,
+        remainingAfterPay: roundCurrency(Math.max(0, due - entered)),
+        isFull,
+        mode: overpayAmount > 0 ? ('overpay' as const) : isFull ? ('full' as const) : ('partial' as const),
+      };
+    }
+    // No scheduled drawdowns due this month (either already paid or initial balance only)
+    const canPrepayActive = payLineSummary.activeDrawdowns.length > 0 && payLineSummary.initialUsed <= 0;
+    return {
+      entered,
+      due: 0,
+      installmentPart: canPrepayActive ? 0 : entered,
+      overpayAmount: canPrepayActive ? entered : 0,
+      remainingAfterPay: 0,
+      isFull: true,
+      mode: canPrepayActive ? ('overpay' as const) : ('full' as const),
+    };
+  }, [payLineSummary, payAmountRaw]);
+
   const handlePayLineSubmit = (e: FormEvent) => {
     e.preventDefault();
-    if (!payLineTarget || !payLineSummary) return;
-    const dueIds = payLineSummary.unpaidDrawdownsThisMonth.map((d) => d.id);
-    const amount = payLineSummary.thisMonthDue;
-    if (dueIds.length === 0 || amount <= 0) return;
+    if (!payLineTarget || !payLineSummary || !payBreakdown) return;
+    if (payBreakdown.entered <= 0) {
+      setPayError(isEn ? 'Enter a payment amount > 0.' : 'กรุณาระบุจำนวนเงินที่ชำระมากกว่า 0 บาท');
+      return;
+    }
 
-    onPayLoanInstallments({
-      id: `lpay-${Date.now()}`,
-      loanLineId: payLineTarget.id,
-      debtItemIds: dueIds,
-      monthKey: activeMonth,
-      amount: roundCurrency(amount),
-      date: payDate || todayKey,
-      assetId: payAssetId || undefined,
-      kind: 'installment',
-      note: payNote.trim() || undefined,
-    });
+    const dueIds = payLineSummary.unpaidDrawdownsThisMonth.map((d) => d.id);
+    const fallbackTargetId =
+      payOverpayTargetId ||
+      payLineSummary.activeDrawdowns[0]?.id ||
+      payLineSummary.unpaidDrawdownsThisMonth[0]?.id;
+
+    onPayLoanInstallments(
+      {
+        id: `lpay-${Date.now()}`,
+        loanLineId: payLineTarget.id,
+        debtItemIds: payBreakdown.installmentPart > 0 ? dueIds : [],
+        monthKey: activeMonth,
+        amount: payBreakdown.installmentPart > 0 ? payBreakdown.installmentPart : payBreakdown.entered,
+        date: payDate || todayKey,
+        assetId: payAssetId || undefined,
+        kind: payBreakdown.installmentPart > 0 ? 'installment' : 'prepayment',
+        note: payNote.trim() || undefined,
+      },
+      {
+        markDrawdownsPaid: payBreakdown.isFull && dueIds.length > 0,
+        overpayTargetItemId: payBreakdown.overpayAmount > 0 ? fallbackTargetId : undefined,
+        overpayAmount: payBreakdown.overpayAmount > 0 ? payBreakdown.overpayAmount : 0,
+      }
+    );
     setPayLineTarget(null);
   };
 
@@ -825,14 +1093,48 @@ export function InstallmentLoansPanel({
             </div>
           </section>
 
+          {/* Loan Type Filter Bar (Card-style segmented controls) */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(['all', ...LOAN_TYPES] as const).map((typeKey) => {
+              const active = loanTypeFilter === typeKey;
+              const count =
+                typeKey === 'all'
+                  ? lineSummaries.length
+                  : lineSummaries.filter((s) => (s.line.loanType ?? 'personal') === typeKey).length;
+              if (typeKey !== 'all' && count === 0 && !active) return null;
+              return (
+                <button
+                  key={typeKey}
+                  type="button"
+                  onClick={() => setLoanTypeFilter(typeKey)}
+                  className={`px-3.5 py-1.5 text-xs font-medium rounded-full transition-colors cursor-pointer whitespace-nowrap inline-flex items-center gap-1.5 ${
+                    active
+                      ? 'bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#181816]'
+                      : 'bg-slate-900/[0.05] dark:bg-white/[0.06] text-slate-700 dark:text-white/75 border border-slate-900/10 dark:border-white/10 hover:bg-slate-900/10 dark:hover:bg-white/[0.12]'
+                  }`}
+                >
+                  <span>
+                    {typeKey === 'all'
+                      ? isEn
+                        ? 'All Loans'
+                        : 'ทั้งหมด'
+                      : getLoanTypeLabel(typeKey, lang)}
+                  </span>
+                  <span className="font-mono tabular-nums text-[11px] opacity-70">{count}</span>
+                </button>
+              );
+            })}
+          </div>
+
           {/* Loan Line Cards Grid */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-            {lineSummaries.map((summary) => {
+            {filteredLineSummaries.map((summary) => {
               const { line } = summary;
               const toneObj =
                 LOAN_TONES.find((t) => t.value === line.tone) ?? LOAN_TONES[3];
               const isIvory = line.tone === 'ivory';
               const isSelectedLine = selectedLineSummary?.line.id === line.id;
+              const rolloverOn = isLoanRolloverEnabled(line);
 
               return (
                 <article
@@ -852,13 +1154,23 @@ export function InstallmentLoansPanel({
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
                         <div
-                          className={`text-[11px] flex flex-wrap items-center gap-1.5 ${
+                          className={`text-[11px] flex flex-wrap items-center gap-x-1.5 gap-y-0.5 ${
                             isIvory ? 'text-[#57564F]' : 'text-white/60'
                           }`}
                         >
-                          <span>
-                            {line.lender || (isEn ? 'Installment Loan Line' : 'สินเชื่อผ่อนแบบวงเงิน')}
-                          </span>
+                          <span>{getLoanTypeLabel(line.loanType, lang)}</span>
+                          {line.lender && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span>{line.lender}</span>
+                            </>
+                          )}
+                          {line.last4 && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span className="font-mono tabular-nums">•••• {line.last4}</span>
+                            </>
+                          )}
                           <span aria-hidden="true">·</span>
                           <span>
                             {getInterestRateLabel(
@@ -867,12 +1179,26 @@ export function InstallmentLoansPanel({
                               lang
                             )}
                           </span>
-                          <span aria-hidden="true">·</span>
-                          <span className="font-mono tabular-nums">
-                            {isEn ? `Due day ${line.dueDay}` : `จ่ายวันที่ ${line.dueDay}`}
-                          </span>
                         </div>
                         <h3 className="mt-1 text-lg font-semibold truncate">{line.name}</h3>
+                        <div
+                          className={`mt-0.5 text-[11px] font-mono tabular-nums flex flex-wrap items-center gap-x-1.5 gap-y-0.5 ${
+                            isIvory ? 'text-[#57564F]' : 'text-white/55'
+                          }`}
+                        >
+                          {line.statementDay && (
+                            <>
+                              <span>
+                                {isEn ? `Stmt day ${line.statementDay}` : `สรุปยอดวันที่ ${line.statementDay}`}
+                                {rolloverOn ? (isEn ? ' (Auto-roll)' : ' (ยกยอดอัตโนมัติ)') : ''}
+                              </span>
+                              <span aria-hidden="true">·</span>
+                            </>
+                          )}
+                          <span>
+                            {isEn ? `Due day ${line.dueDay}` : `ครบกำหนดวันที่ ${line.dueDay}`}
+                          </span>
+                        </div>
                       </div>
 
                       <div className="flex items-center gap-1 shrink-0">
@@ -1168,7 +1494,7 @@ export function InstallmentLoansPanel({
                     </div>
 
                     <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                      {summary.thisMonthDue > 0 && (
+                      {(summary.thisMonthDue > 0 || summary.usedPrincipal > 0) && (
                         <button
                           type="button"
                           onClick={() => openPayLineModal(line)}
@@ -1179,7 +1505,7 @@ export function InstallmentLoansPanel({
                           }`}
                         >
                           <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
-                          {isEn ? 'Pay Month' : 'ชำระงวดเดือนนี้'}
+                          {isEn ? 'Pay Bill' : 'ชำระบิล'}
                         </button>
                       )}
                       <button
@@ -1211,7 +1537,7 @@ export function InstallmentLoansPanel({
                         }`}
                       >
                         <Plus className="w-3 h-3" aria-hidden="true" />
-                        {isEn ? 'Drawdown' : 'เบิกผ่อนเพิ่ม'}
+                        {isEn ? 'Draw Cash' : 'เบิกวงเงิน'}
                       </button>
                     </div>
                   </div>
@@ -1707,8 +2033,31 @@ export function InstallmentLoansPanel({
                   </div>
                 )}
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                  <label className="block">
+                {/* Loan Type Selector */}
+                <div>
+                  <span className="block text-xs text-slate-600 dark:text-white/65 mb-1.5">
+                    {isEn ? 'Loan Type' : 'ประเภทสินเชื่อ'}
+                  </span>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                    {LOAN_TYPES.map((lt) => (
+                      <button
+                        key={lt}
+                        type="button"
+                        onClick={() => setLineType(lt)}
+                        className={`px-2.5 py-2 text-[11px] font-medium rounded-xl border transition-colors cursor-pointer whitespace-nowrap ${
+                          lineType === lt
+                            ? 'bg-sky-600 dark:bg-[#FAF8EC] text-white dark:text-[#181816] border-sky-600 dark:border-[#FAF8EC]'
+                            : 'bg-white/70 dark:bg-white/[0.05] text-slate-700 dark:text-white/75 border-slate-900/12 dark:border-white/12'
+                        }`}
+                      >
+                        {getLoanTypeLabel(lt, lang)}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                  <label className="block sm:col-span-2">
                     <span className="block text-xs text-slate-600 dark:text-white/65 mb-1.5">
                       {isEn ? 'Loan Line Name' : 'ชื่อวงเงินสินเชื่อ'}
                     </span>
@@ -1722,6 +2071,23 @@ export function InstallmentLoansPanel({
                   </label>
                   <label className="block">
                     <span className="block text-xs text-slate-600 dark:text-white/65 mb-1.5">
+                      {isEn ? 'Last 4 Digits' : 'เลขท้าย 4 หลัก'}
+                    </span>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={4}
+                      value={lineLast4}
+                      onChange={(e) => setLineLast4(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                      placeholder="4821"
+                      className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums text-slate-900 dark:text-white bg-white/85 dark:bg-white/[0.06] border border-slate-900/12 dark:border-white/14 rounded-2xl focus:outline-none focus:border-sky-500"
+                    />
+                  </label>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <label className="block">
+                    <span className="block text-xs text-slate-600 dark:text-white/65 mb-1.5">
                       {isEn ? 'Bank / Lender (optional)' : 'ธนาคาร / ผู้ให้บริการ (ไม่บังคับ)'}
                     </span>
                     <input
@@ -1732,10 +2098,7 @@ export function InstallmentLoansPanel({
                       className="w-full px-3.5 py-2.5 text-sm text-slate-900 dark:text-white bg-white/85 dark:bg-white/[0.06] border border-slate-900/12 dark:border-white/14 rounded-2xl focus:outline-none focus:border-sky-500"
                     />
                   </label>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-                  <label className="block sm:col-span-2">
+                  <label className="block">
                     <span className="block text-xs text-slate-600 dark:text-white/65 mb-1.5">
                       {isEn ? 'Approved Credit Limit (THB)' : 'วงเงินสินเชื่ออนุมัติ (บาท)'}
                     </span>
@@ -1748,9 +2111,27 @@ export function InstallmentLoansPanel({
                       className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums text-slate-900 dark:text-white bg-white/85 dark:bg-white/[0.06] border border-slate-900/12 dark:border-white/14 rounded-2xl focus:outline-none focus:border-sky-500"
                     />
                   </label>
+                </div>
+
+                {/* Statement Day, Due Day, Existing Balance & Auto-Rollover Toggle */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
                   <label className="block">
                     <span className="block text-xs text-slate-600 dark:text-white/65 mb-1.5">
-                      {isEn ? 'Due Day (1-31)' : 'วันจ่ายประจำเดือน'}
+                      {isEn ? 'Statement Day (1-31)' : 'วันสรุปยอด (1-31)'}
+                    </span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={31}
+                      value={lineStatementDay}
+                      onChange={(e) => setLineStatementDay(e.target.value)}
+                      placeholder="15"
+                      className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums text-slate-900 dark:text-white bg-white/85 dark:bg-white/[0.06] border border-slate-900/12 dark:border-white/14 rounded-2xl focus:outline-none focus:border-sky-500"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="block text-xs text-slate-600 dark:text-white/65 mb-1.5">
+                      {isEn ? 'Due Day (1-31)' : 'วันครบกำหนดจ่าย'}
                     </span>
                     <input
                       type="number"
@@ -1761,7 +2142,41 @@ export function InstallmentLoansPanel({
                       className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums text-slate-900 dark:text-white bg-white/85 dark:bg-white/[0.06] border border-slate-900/12 dark:border-white/14 rounded-2xl focus:outline-none focus:border-sky-500"
                     />
                   </label>
+                  <label className="block">
+                    <span className="block text-xs text-slate-600 dark:text-white/65 mb-1.5">
+                      {isEn ? 'Prior Balance (optional)' : 'ยอดใช้ค้างเดิม (ไม่บังคับ)'}
+                    </span>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      value={lineInitialUsed}
+                      onChange={(e) => setLineInitialUsed(sanitizeDecimalInput(e.target.value))}
+                      placeholder="0"
+                      className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums text-slate-900 dark:text-white bg-white/85 dark:bg-white/[0.06] border border-slate-900/12 dark:border-white/14 rounded-2xl focus:outline-none focus:border-sky-500"
+                    />
+                  </label>
                 </div>
+
+                <label className="flex items-center justify-between gap-3 rounded-2xl bg-slate-900/[0.03] dark:bg-white/[0.04] border border-slate-900/10 dark:border-white/10 px-3.5 py-2.5 cursor-pointer">
+                  <div>
+                    <div className="text-xs font-medium text-slate-900 dark:text-white">
+                      {isEn
+                        ? 'Auto-rollover after statement closing day'
+                        : 'ยกยอดเบิกไปรอบบิลถัดไปอัตโนมัติเมื่อเลยวันสรุปยอด'}
+                    </div>
+                    <div className="text-[11px] text-slate-500 dark:text-white/50">
+                      {isEn
+                        ? 'Same billing behavior as Credit & Cash Cards.'
+                        : 'ทำงานเหมือนบัตรเครดิตและบัตรกดเงินสด ตัดวงเงินทันทีและเริ่มงวดแรกในรอบบิลถัดไป'}
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={lineRolloverAfterStatement}
+                    onChange={(e) => setLineRolloverAfterStatement(e.target.checked)}
+                    className="w-4 h-4 accent-sky-600 shrink-0"
+                  />
+                </label>
 
                 {/* Default Interest Type & Rate */}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
@@ -1890,7 +2305,24 @@ export function InstallmentLoansPanel({
                             </span>
                             <ThaiDatePicker
                               value={initLoanDate}
-                              onChange={(d) => d && setInitLoanDate(d)}
+                              onChange={(d) => {
+                                if (!d) return;
+                                setInitLoanDate(d);
+                                const stmtNum = Number(lineStatementDay);
+                                const dueNum = Math.min(31, Math.max(1, Math.round(Number(lineDueDay) || 25)));
+                                const billing = resolveLoanDrawdownBilling(
+                                  {
+                                    statementDay: stmtNum >= 1 && stmtNum <= 31 ? Math.round(stmtNum) : undefined,
+                                    dueDay: dueNum,
+                                    rolloverAfterStatement: lineRolloverAfterStatement,
+                                  },
+                                  d
+                                );
+                                setInitFirstPayDate(billing.firstPaymentDate);
+                                const term = Math.max(1, Math.round(Number(initTotalMonths) || 12));
+                                const paid = Math.max(0, Math.round(Number(initAlreadyPaid) || 0));
+                                setInitEndMonth(computeEndMonthFromStartAndTerm(billing.dueMonth, term, paid));
+                              }}
                               lang={lang}
                               allowClear={false}
                             />
@@ -1916,6 +2348,14 @@ export function InstallmentLoansPanel({
                             />
                           </div>
                         </div>
+
+                        {initBillingInfo.rolledOver && (
+                          <div className="rounded-xl bg-amber-500/10 border border-amber-500/25 px-3 py-2 text-[11px] text-amber-800 dark:text-amber-200">
+                            {isEn
+                              ? `Loan date is after statement day ${initBillingInfo.clampedStatementDay} — first installment auto-rolled to ${formatThaiMonthShort(initBillingInfo.dueMonth, lang)}.`
+                              : `วันที่กู้เลยวันสรุปยอดวันที่ ${initBillingInfo.clampedStatementDay} — ยกงวดแรกไปเริ่ม ${formatThaiMonthShort(initBillingInfo.dueMonth, lang)} อัตโนมัติ`}
+                          </div>
+                        )}
 
                         {/* Payoff Month <-> Total Installments 2-way Sync */}
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -2001,20 +2441,66 @@ export function InstallmentLoansPanel({
                           </label>
                         </div>
 
+                        {/* Monthly Payment Calculator (Auto + Editable Override) */}
                         {initPreview && (
-                          <div className="rounded-xl bg-sky-500/[0.08] dark:bg-[#FAF8EC]/[0.07] border border-sky-500/20 dark:border-[#FAF8EC]/20 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-                            <span className="text-slate-700 dark:text-white/80">
-                              {isEn ? 'Monthly payment:' : 'ค่างวดต่อเดือน:'}{' '}
-                              <strong className="font-mono tabular-nums text-slate-900 dark:text-white">
-                                {formatTHB(initPreview.monthlyPayment)}
-                              </strong>
-                            </span>
-                            <span className="font-mono tabular-nums text-slate-600 dark:text-white/65">
-                              {isEn ? 'Total interest:' : 'ดอกเบี้ยรวม:'}{' '}
-                              {formatTHB(initPreview.totalInterest)} ·{' '}
-                              {isEn ? 'Ends' : 'หมด'}{' '}
-                              {formatThaiMonthShort(initEndMonth, lang)}
-                            </span>
+                          <div className="rounded-xl bg-sky-500/[0.08] dark:bg-[#FAF8EC]/[0.07] border border-sky-500/20 dark:border-[#FAF8EC]/20 p-3.5 space-y-2.5 text-xs">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="font-medium text-slate-800 dark:text-white">
+                                {isEn
+                                  ? 'Monthly Installment (Editable)'
+                                  : 'ยอดผ่อนรายเดือน (คำนวณอัตโนมัติ · แก้ไขให้ตรงบิลจริงได้)'}
+                              </span>
+                              {initCustomMonthly && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setInitCustomMonthly(false);
+                                    setInitMonthlyRaw('');
+                                  }}
+                                  className="inline-flex items-center gap-1 text-[11px] font-medium text-sky-700 dark:text-[#FAF8EC] hover:underline cursor-pointer"
+                                >
+                                  <RotateCcw className="w-3 h-3" aria-hidden="true" />
+                                  {isEn
+                                    ? `Reset auto (${formatTHB(initPreview.autoMonthlyPayment)})`
+                                    : `ใช้ยอดอัตโนมัติ (${formatTHB(initPreview.autoMonthlyPayment)})`}
+                                </button>
+                              )}
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 items-center">
+                              <input
+                                type="text"
+                                inputMode="decimal"
+                                value={
+                                  initCustomMonthly
+                                    ? initMonthlyRaw
+                                    : formatCurrencyInputValue(initPreview.autoMonthlyPayment)
+                                }
+                                onChange={(e) => {
+                                  setInitCustomMonthly(true);
+                                  setInitMonthlyRaw(sanitizeDecimalInput(e.target.value));
+                                }}
+                                className="w-full px-3 py-2 text-sm font-mono tabular-nums font-semibold text-slate-900 dark:text-white bg-white/90 dark:bg-black/30 border border-slate-900/15 dark:border-white/15 rounded-xl focus:outline-none focus:border-sky-500"
+                              />
+                              <div className="font-mono tabular-nums text-[11px] text-slate-600 dark:text-white/70 space-y-0.5">
+                                <div>
+                                  {isEn ? 'Total interest:' : 'ดอกเบี้ยรวม:'}{' '}
+                                  <strong className="text-amber-700 dark:text-amber-300">
+                                    {formatTHB(initPreview.totalInterest)}
+                                  </strong>
+                                </div>
+                                <div>
+                                  {isEn ? 'Payoff:' : 'หมดงวด:'}{' '}
+                                  <strong>{formatThaiMonthShort(initPreview.payoffMonth, lang)}</strong>
+                                </div>
+                              </div>
+                            </div>
+                            {initPreview.tooLowForInterest && (
+                              <p className="text-[11px] text-rose-700 dark:text-rose-300 font-medium">
+                                {isEn
+                                  ? `Must exceed monthly interest (${formatTHB(initPreview.minEffectiveMonthly)}).`
+                                  : `ค่างวดต้องมากกว่าดอกเบี้ยต่อเดือน (อย่างน้อย ${formatTHB(initPreview.minEffectiveMonthly)})`}
+                              </p>
+                            )}
                           </div>
                         )}
                       </div>
@@ -2172,7 +2658,17 @@ export function InstallmentLoansPanel({
                     </span>
                     <ThaiDatePicker
                       value={ddLoanDate}
-                      onChange={(d) => d && setDdLoanDate(d)}
+                      onChange={(d) => {
+                        if (!d) return;
+                        setDdLoanDate(d);
+                        if (drawdownLine && !editingDrawdown) {
+                          const billing = resolveLoanDrawdownBilling(drawdownLine, d);
+                          setDdFirstPayDate(billing.firstPaymentDate);
+                          const term = Math.max(1, Math.round(Number(ddTotalMonths) || 12));
+                          const paid = Math.max(0, Math.round(Number(ddAlreadyPaid) || 0));
+                          setDdEndMonth(computeEndMonthFromStartAndTerm(billing.dueMonth, term, paid));
+                        }
+                      }}
                       lang={lang}
                       allowClear={false}
                     />
@@ -2195,6 +2691,14 @@ export function InstallmentLoansPanel({
                     />
                   </div>
                 </div>
+
+                {ddBillingInfo?.rolledOver && !editingDrawdown && (
+                  <div className="rounded-xl bg-amber-500/10 border border-amber-500/25 px-3.5 py-2 text-[11px] text-amber-800 dark:text-amber-200">
+                    {isEn
+                      ? `Loan date is after statement day ${ddBillingInfo.clampedStatementDay} — first installment auto-rolled to ${formatThaiMonthShort(ddBillingInfo.dueMonth, lang)} (limit deducted immediately).`
+                      : `วันที่เบิกเลยวันสรุปยอดวันที่ ${ddBillingInfo.clampedStatementDay} — ยกงวดแรกไปเริ่ม ${formatThaiMonthShort(ddBillingInfo.dueMonth, lang)} อัตโนมัติ (ตัดวงเงินทันที)`}
+                  </div>
+                )}
 
                 {/* Payoff Month <-> Term 2-way Sync */}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -2287,20 +2791,65 @@ export function InstallmentLoansPanel({
                 </div>
 
                 {ddPreview && (
-                  <div className="rounded-2xl bg-sky-500/[0.08] dark:bg-[#FAF8EC]/[0.07] border border-sky-500/20 dark:border-[#FAF8EC]/20 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <div>
-                      <span className="text-slate-600 dark:text-white/65">
-                        {isEn ? 'Monthly installment:' : 'ค่างวดรายเดือน:'}{' '}
+                  <div className="rounded-2xl bg-sky-500/[0.08] dark:bg-[#FAF8EC]/[0.07] border border-sky-500/20 dark:border-[#FAF8EC]/20 p-4 space-y-2.5 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-medium text-slate-800 dark:text-white">
+                        {isEn
+                          ? 'Monthly Installment (Editable)'
+                          : 'ยอดผ่อนรายเดือน (คำนวณอัตโนมัติ · แก้ไขให้ตรงบิลจริงได้)'}
                       </span>
-                      <strong className="font-mono tabular-nums text-sm text-slate-900 dark:text-white">
-                        {formatTHB(ddPreview.monthlyPayment)}
-                      </strong>
+                      {ddCustomMonthly && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDdCustomMonthly(false);
+                            setDdMonthlyRaw('');
+                          }}
+                          className="inline-flex items-center gap-1 text-[11px] font-medium text-sky-700 dark:text-[#FAF8EC] hover:underline cursor-pointer"
+                        >
+                          <RotateCcw className="w-3 h-3" aria-hidden="true" />
+                          {isEn
+                            ? `Reset auto (${formatTHB(ddPreview.autoMonthlyPayment)})`
+                            : `ใช้ยอดอัตโนมัติ (${formatTHB(ddPreview.autoMonthlyPayment)})`}
+                        </button>
+                      )}
                     </div>
-                    <div className="font-mono tabular-nums text-slate-600 dark:text-white/65">
-                      {isEn ? 'Total interest:' : 'ดอกเบี้ยรวม:'}{' '}
-                      {formatTHB(ddPreview.totalInterest)} · {isEn ? 'Ends' : 'หมด'}{' '}
-                      {formatThaiMonthShort(ddEndMonth, lang)}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        value={
+                          ddCustomMonthly
+                            ? ddMonthlyRaw
+                            : formatCurrencyInputValue(ddPreview.autoMonthlyPayment)
+                        }
+                        onChange={(e) => {
+                          setDdCustomMonthly(true);
+                          setDdMonthlyRaw(sanitizeDecimalInput(e.target.value));
+                        }}
+                        className="w-full px-3.5 py-2 text-sm font-mono tabular-nums font-semibold text-slate-900 dark:text-white bg-white/90 dark:bg-black/30 border border-slate-900/15 dark:border-white/15 rounded-xl focus:outline-none focus:border-sky-500"
+                      />
+                      <div className="font-mono tabular-nums text-[11px] text-slate-600 dark:text-white/70 space-y-0.5">
+                        <div>
+                          {isEn ? 'Total interest:' : 'ดอกเบี้ยรวม:'}{' '}
+                          <strong className="text-amber-700 dark:text-amber-300">
+                            {formatTHB(ddPreview.totalInterest)}
+                          </strong>
+                        </div>
+                        <div>
+                          {isEn ? 'Ends:' : 'หมดงวด:'}{' '}
+                          <strong>{formatThaiMonthShort(ddPreview.payoffMonth, lang)}</strong> ·{' '}
+                          {isEn ? 'Total' : 'รวม'} {formatTHB(ddPreview.totalPayment)}
+                        </div>
+                      </div>
                     </div>
+                    {ddPreview.tooLowForInterest && (
+                      <p className="text-[11px] text-rose-700 dark:text-rose-300 font-medium">
+                        {isEn
+                          ? `Must exceed monthly interest (${formatTHB(ddPreview.minEffectiveMonthly)}).`
+                          : `ค่างวดต้องมากกว่าดอกเบี้ยต่อเดือน (อย่างน้อย ${formatTHB(ddPreview.minEffectiveMonthly)})`}
+                      </p>
+                    )}
                   </div>
                 )}
 
@@ -2511,15 +3060,15 @@ export function InstallmentLoansPanel({
         </ModalPortal>
       )}
 
-      {/* ==================== MODAL 4: PAY MONTHLY INSTALLMENT ==================== */}
-      {payLineTarget && payLineSummary && (
+      {/* ==================== MODAL 4: FLEXIBLE PAY LOAN BILL ==================== */}
+      {payLineTarget && payLineSummary && payBreakdown && (
         <ModalPortal onClose={() => setPayLineTarget(null)}>
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-md animate-panel-enter">
-            <div className="glass-window rounded-[28px] w-full max-w-md shadow-2xl">
+            <div className="glass-window rounded-[28px] w-full max-w-md max-h-[92vh] overflow-y-auto shadow-2xl">
               <div className="px-6 py-5 border-b border-slate-900/10 dark:border-white/10 flex items-center justify-between gap-3">
                 <div>
                   <h2 className="text-base font-semibold text-slate-900 dark:text-white">
-                    {isEn ? 'Pay Monthly Loan Installment' : 'ชำระค่างวดสินเชื่อเดือนนี้'}
+                    {isEn ? 'Pay Loan Bill' : 'ชำระบิลสินเชื่อผ่อน'}
                   </h2>
                   <p className="text-xs text-slate-500 dark:text-white/55">
                     {payLineTarget.name} · {formatThaiMonthFull(activeMonth, lang)}
@@ -2535,19 +3084,160 @@ export function InstallmentLoansPanel({
               </div>
 
               <form onSubmit={handlePayLineSubmit} className="p-6 space-y-4">
-                <div className="rounded-2xl bg-white/70 dark:bg-white/[0.04] border border-slate-900/10 dark:border-white/10 p-4 flex items-center justify-between">
+                {payError && (
+                  <div className="rounded-xl bg-rose-500/12 border border-rose-500/25 px-3.5 py-2 text-xs text-rose-700 dark:text-rose-200">
+                    {payError}
+                  </div>
+                )}
+
+                <div className="rounded-2xl bg-white/70 dark:bg-white/[0.04] border border-slate-900/10 dark:border-white/10 p-4 flex items-center justify-between gap-3">
                   <div>
                     <div className="text-xs text-slate-500 dark:text-white/55">
-                      {isEn
-                        ? `Unpaid drawdowns (${payLineSummary.unpaidDrawdownsThisMonth.length})`
-                        : `ยอดค่างวดรอจ่าย (${payLineSummary.unpaidDrawdownsThisMonth.length} ก้อน)`}
+                      {payLineSummary.thisMonthDue > 0
+                        ? isEn
+                          ? `Remaining due this month (${payLineSummary.unpaidDrawdownsThisMonth.length})`
+                          : `ยอดค้างชำระเดือนนี้ (${payLineSummary.unpaidDrawdownsThisMonth.length} ก้อน)`
+                        : isEn
+                        ? 'Total remaining principal'
+                        : 'เงินต้นคงเหลือทั้งหมด'}
                     </div>
                     <div className="mt-1 font-mono tabular-nums text-xl font-semibold text-slate-900 dark:text-white sensitive-value">
-                      {formatTHB(payLineSummary.thisMonthDue)}
+                      {formatTHB(
+                        payLineSummary.thisMonthDue > 0
+                          ? payLineSummary.thisMonthDue
+                          : payLineSummary.usedPrincipal
+                      )}
                     </div>
+                    {payLineSummary.thisMonthPaid > 0 && (
+                      <div className="mt-0.5 text-[11px] font-mono text-emerald-700 dark:text-emerald-300">
+                        {isEn ? 'Already paid this mo:' : 'จ่ายแล้วเดือนนี้:'}{' '}
+                        {formatTHB(payLineSummary.thisMonthPaid)}
+                      </div>
+                    )}
                   </div>
-                  <Wallet className="w-5 h-5 text-emerald-600 dark:text-emerald-300" aria-hidden="true" />
+                  <Wallet className="w-5 h-5 text-emerald-600 dark:text-emerald-300 shrink-0" aria-hidden="true" />
                 </div>
+
+                {/* Flexible Payment Amount + Quick-Fill Buttons */}
+                <div className="space-y-2">
+                  <label className="block">
+                    <span className="block text-xs text-slate-600 dark:text-white/65 mb-1.5">
+                      {isEn ? 'Payment Amount (THB)' : 'จำนวนเงินที่ชำระ (บาท)'}
+                    </span>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      value={payAmountRaw}
+                      onChange={(e) => {
+                        setPayAmountRaw(sanitizeDecimalInput(e.target.value));
+                        setPayError('');
+                      }}
+                      placeholder="0.00"
+                      className="w-full px-3.5 py-2.5 text-base font-mono tabular-nums font-semibold text-slate-900 dark:text-white bg-white/85 dark:bg-white/[0.06] border border-slate-900/12 dark:border-white/14 rounded-2xl focus:outline-none focus:border-sky-500"
+                    />
+                  </label>
+
+                  {payLineSummary.thisMonthDue > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPayAmountRaw(formatCurrencyInputValue(payLineSummary.thisMonthDue))
+                        }
+                        className="px-2.5 py-1 text-[11px] font-medium rounded-full bg-slate-900/[0.06] dark:bg-white/[0.08] text-slate-800 dark:text-white/85 hover:bg-slate-900/12 dark:hover:bg-white/15 cursor-pointer whitespace-nowrap"
+                      >
+                        {isEn ? 'Full Due' : 'เต็มงวดค้าง'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPayAmountRaw(
+                            formatCurrencyInputValue(roundCurrency(payLineSummary.thisMonthDue / 2))
+                          )
+                        }
+                        className="px-2.5 py-1 text-[11px] font-medium rounded-full bg-slate-900/[0.06] dark:bg-white/[0.08] text-slate-800 dark:text-white/85 hover:bg-slate-900/12 dark:hover:bg-white/15 cursor-pointer whitespace-nowrap"
+                      >
+                        {isEn ? 'Half (Partial)' : 'จ่ายครึ่งหนึ่ง'}
+                      </button>
+                      {payLineSummary.activeDrawdowns.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPayAmountRaw(
+                              formatCurrencyInputValue(
+                                roundCurrency(payLineSummary.thisMonthDue + 2000)
+                              )
+                            )
+                          }
+                          className="px-2.5 py-1 text-[11px] font-medium rounded-full bg-emerald-500/12 text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/20 cursor-pointer whitespace-nowrap"
+                        >
+                          {isEn ? '+2,000 Extra Principal' : '+โปะต้น 2,000'}
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {/* Smart Split Preview (Full / Partial / Overpay-to-Principal) */}
+                {payBreakdown.entered > 0 && (
+                  <div
+                    className={`rounded-2xl p-3 text-xs border space-y-1.5 ${
+                      payBreakdown.mode === 'overpay'
+                        ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-900 dark:text-emerald-200'
+                        : payBreakdown.mode === 'partial'
+                        ? 'bg-amber-500/10 border-amber-500/25 text-amber-900 dark:text-amber-200'
+                        : 'bg-sky-500/10 border-sky-500/25 text-sky-900 dark:text-sky-200'
+                    }`}
+                  >
+                    {payBreakdown.mode === 'overpay' ? (
+                      <>
+                        <div className="font-medium">
+                          {payBreakdown.installmentPart > 0
+                            ? isEn
+                              ? `Covers full monthly due (${formatTHB(payBreakdown.installmentPart)}) + ${formatTHB(payBreakdown.overpayAmount)} extra principal prepayment.`
+                              : `จ่ายครบงวดเดือนนี้ (${formatTHB(payBreakdown.installmentPart)}) + ส่วนเกิน ${formatTHB(payBreakdown.overpayAmount)} จะโปะตัดเงินต้นอัตโนมัติ`
+                            : isEn
+                            ? `Applies ${formatTHB(payBreakdown.overpayAmount)} directly as extra principal prepayment.`
+                            : `นำยอด ${formatTHB(payBreakdown.overpayAmount)} ไปโปะตัดเงินต้นอัตโนมัติ (งวดสั้นลงและประหยัดดอกเบี้ย)`}
+                        </div>
+                        {payLineSummary.activeDrawdowns.length > 1 && (
+                          <label className="block pt-1">
+                            <span className="block text-[11px] opacity-80 mb-1">
+                              {isEn ? 'Apply extra principal to:' : 'เลือกก้อนผ่อนที่ต้องการโปะส่วนเกิน:'}
+                            </span>
+                            <select
+                              value={payOverpayTargetId}
+                              onChange={(e) => setPayOverpayTargetId(e.target.value)}
+                              className="w-full px-3 py-1.5 text-xs text-slate-900 dark:text-white bg-white/90 dark:bg-black/35 border border-slate-900/15 dark:border-white/15 rounded-xl"
+                            >
+                              {payLineSummary.activeDrawdowns.map((dd) => (
+                                <option
+                                  key={dd.id}
+                                  value={dd.id}
+                                  className="bg-white dark:bg-[#1B1A18] text-slate-900 dark:text-white"
+                                >
+                                  {dd.name} ({dd.interestRate ?? 0}%)
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                        )}
+                      </>
+                    ) : payBreakdown.mode === 'partial' ? (
+                      <div>
+                        {isEn
+                          ? `Partial payment recorded — remaining due this month will be ${formatTHB(payBreakdown.remainingAfterPay)}.`
+                          : `บันทึกจ่ายบางส่วน — ยอดค้างเดือนนี้จะลดลงเหลือ ${formatTHB(payBreakdown.remainingAfterPay)} (ยังไม่ปิดงวด)`}
+                      </div>
+                    ) : (
+                      <div>
+                        {isEn
+                          ? 'Full monthly installment — marks drawdowns paid for this month.'
+                          : 'ชำระครบงวดเดือนนี้ — ติ๊กจ่ายแล้วให้รายการผ่อนอัตโนมัติ'}
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 <div>
                   <span className="block text-xs text-slate-600 dark:text-white/65 mb-1.5">
@@ -2573,7 +3263,7 @@ export function InstallmentLoansPanel({
                     className="w-full px-3.5 py-2.5 text-sm text-slate-900 dark:text-white bg-white/85 dark:bg-white/[0.06] border border-slate-900/12 dark:border-white/14 rounded-2xl"
                   >
                     <option value="" className="bg-white dark:bg-[#1B1A18] text-slate-900 dark:text-white">
-                      {isEn ? 'Mark paid without deducting account' : 'ติ๊กจ่ายแล้วโดยไม่หักบัญชีเงินสด'}
+                      {isEn ? 'Record without deducting account' : 'บันทึกโดยไม่หักบัญชีเงินสด'}
                     </option>
                     {cashAccounts.map((acc) => (
                       <option
@@ -2613,7 +3303,7 @@ export function InstallmentLoansPanel({
                     className="inline-flex items-center gap-1.5 px-5 py-2.5 text-xs font-semibold bg-emerald-600 dark:bg-emerald-400 text-white dark:text-[#121210] hover:bg-emerald-700 dark:hover:bg-emerald-300 rounded-full cursor-pointer"
                   >
                     <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
-                    {isEn ? 'Confirm Payment' : 'ยืนยันชำระค่างวด'}
+                    {isEn ? 'Confirm Payment' : 'ยืนยันชำระบิล'}
                   </button>
                 </div>
               </form>

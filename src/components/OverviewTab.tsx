@@ -36,6 +36,8 @@ import {
   GoalItem,
   HeadroomMode,
   IncomeItem,
+  InstallmentLoanLine,
+  LoanPaymentRecord,
   MonthSummary,
   ReceivableItem,
   VerdictLevel,
@@ -84,6 +86,8 @@ interface OverviewTabProps {
   incomes: IncomeItem[];
   creditCards: CreditCardItem[];
   cardPayments?: CardPaymentRecord[];
+  loanLines?: InstallmentLoanLine[];
+  loanPayments?: LoanPaymentRecord[];
   receivables?: ReceivableItem[];
   assets: AssetItem[];
   defaultCashAssetId?: string;
@@ -103,6 +107,7 @@ interface OverviewTabProps {
   onChangeCautionLimit: (value: number) => void;
   onOpenIncomeManager: () => void;
   onOpenCardManager: () => void;
+  onOpenLoanManager?: () => void;
   onOpenExpenseManager: () => void;
   onOpenQuickExpense: () => void;
   onOpenBillCalendar: () => void;
@@ -163,6 +168,8 @@ export function OverviewTab({
   incomes,
   creditCards,
   cardPayments = [],
+  loanLines = [],
+  loanPayments = [],
   receivables = [],
   assets,
   defaultCashAssetId,
@@ -182,6 +189,7 @@ export function OverviewTab({
   onChangeCautionLimit,
   onOpenIncomeManager,
   onOpenCardManager,
+  onOpenLoanManager,
   onOpenExpenseManager,
   onOpenQuickExpense,
   onOpenBillCalendar,
@@ -291,9 +299,12 @@ export function OverviewTab({
         cardPayments,
         lang,
         7,
-        receivables
+        receivables,
+        undefined,
+        loanLines,
+        loanPayments
       ),
-    [summary, creditCards, items, expenses, cardPayments, lang, receivables]
+    [summary, creditCards, items, expenses, cardPayments, lang, receivables, loanLines, loanPayments]
   );
 
   const sixMonthSummaries = useMemo(() => {
@@ -1254,6 +1265,20 @@ export function OverviewTab({
                   {creditCards.length} {isEn ? 'cards' : 'ใบ'}
                 </button>
               </div>
+              {loanLines.length > 0 && (
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-slate-500 dark:text-white/50">
+                    {isEn ? 'Installment loans' : 'วงเงินสินเชื่อผ่อน'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={onOpenLoanManager ?? onOpenCardManager}
+                    className="font-mono tabular-nums text-slate-800 dark:text-white/85 hover:text-sky-700 dark:hover:text-[#FAF8EC] cursor-pointer"
+                  >
+                    {loanLines.length} {isEn ? 'lines' : 'วงเงิน'}
+                  </button>
+                </div>
+              )}
             </div>
 
             <button
@@ -1525,7 +1550,7 @@ export function OverviewTab({
           aria-label={isEn ? 'Upcoming bills and due calendar' : 'แจ้งเตือนบิลและปฏิทินวันจ่าย'}
           className="xl:col-span-5 glass-panel rounded-2xl p-5 flex flex-col justify-between gap-5"
         >
-          {/* Top Half: Card-Only 7-Day Post-Due Alerts */}
+          {/* Top Half: Unified Card & Installment Loan 7-Day Post-Due Alerts */}
           <div className="space-y-3">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
@@ -1537,8 +1562,8 @@ export function OverviewTab({
                 />
                 <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
                   {isEn
-                    ? 'Card Bills Due (7d After Due)'
-                    : 'บิลบัตรต้องชำระ (หลังครบกำหนด 7 วัน)'}
+                    ? 'Card & Loan Bills Due (7d After Due)'
+                    : 'บิลบัตรและสินเชื่อต้องชำระ (หลังครบกำหนด 7 วัน)'}
                 </h2>
               </div>
               {upcomingAlerts.length > 0 && (
@@ -1553,14 +1578,15 @@ export function OverviewTab({
                 <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>
                   {isEn
-                    ? 'All clear — no card bills due or within 7 days after due date.'
-                    : 'เรียบร้อยดี ไม่มีบัตรที่ครบกำหนดหรือหลังครบกำหนดใน 7 วันนี้'}
+                    ? 'All clear — no card or loan bills due or within 7 days after due date.'
+                    : 'เรียบร้อยดี ไม่มีบิลบัตรหรือสินเชื่อที่ครบกำหนดหรือหลังครบกำหนดใน 7 วันนี้'}
                 </span>
               </div>
             ) : (
               <div className="divide-y divide-slate-900/[0.07] dark:divide-white/[0.06] border-t border-slate-900/[0.08] dark:border-white/[0.07]">
-                {upcomingAlerts.slice(0, 4).map((alert) => {
+                {upcomingAlerts.slice(0, 5).map((alert) => {
                   const daysPast = Math.abs(alert.daysUntilDue);
+                  const isLoan = alert.kind === 'loan';
                   const statusTone =
                     alert.urgency === 'overdue'
                       ? 'text-rose-600 dark:text-rose-400'
@@ -1582,6 +1608,17 @@ export function OverviewTab({
                     >
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5">
+                          {isLoan ? (
+                            <Landmark
+                              className="w-3.5 h-3.5 text-sky-700 dark:text-sky-300 shrink-0"
+                              aria-hidden="true"
+                            />
+                          ) : (
+                            <CreditCard
+                              className="w-3.5 h-3.5 text-slate-500 dark:text-white/55 shrink-0"
+                              aria-hidden="true"
+                            />
+                          )}
                           <span className="text-xs font-medium text-slate-900 dark:text-white truncate">
                             {alert.name}
                           </span>
@@ -1600,7 +1637,9 @@ export function OverviewTab({
                         </span>
                         <button
                           type="button"
-                          onClick={onOpenCardManager}
+                          onClick={
+                            isLoan && onOpenLoanManager ? onOpenLoanManager : onOpenCardManager
+                          }
                           className="px-2.5 py-1 text-[11px] font-medium rounded-lg bg-slate-900/[0.06] dark:bg-white/[0.08] hover:bg-slate-900/12 dark:hover:bg-white/[0.15] text-sky-700 dark:text-[#FAF8EC] border border-slate-900/12 dark:border-white/12 transition-colors whitespace-nowrap cursor-pointer"
                         >
                           {isEn ? 'Pay' : 'ชำระบิล'}

@@ -6,6 +6,7 @@ import {
   ChevronLeft,
   ChevronRight,
   CreditCard,
+  Landmark,
   Plus,
   Receipt,
   Wallet,
@@ -18,6 +19,8 @@ import {
   DailyExpenseItem,
   DebtCategory,
   DebtItem,
+  InstallmentLoanLine,
+  LoanPaymentRecord,
   MonthSummary,
   ReceivableItem,
 } from '../types/debt';
@@ -43,6 +46,8 @@ interface MonthlyBillCalendarProps {
   items?: DebtItem[];
   creditCards: CreditCardItem[];
   cardPayments?: CardPaymentRecord[];
+  loanLines?: InstallmentLoanLine[];
+  loanPayments?: LoanPaymentRecord[];
   receivables?: ReceivableItem[];
   expenses: DailyExpenseItem[];
   onSelectMonth: (monthKey: string) => void;
@@ -60,6 +65,8 @@ interface DayBucket {
   debts: ActiveDebtEntry[];
   cardStatements: CreditCardItem[];
   cardDues: CreditCardItem[];
+  loanStatements: InstallmentLoanLine[];
+  loanDues: InstallmentLoanLine[];
   expenses: DailyExpenseItem[];
   debtTotal: number;
   expenseTotal: number;
@@ -73,6 +80,8 @@ export function MonthlyBillCalendar({
   items = [],
   creditCards,
   cardPayments = [],
+  loanLines = [],
+  loanPayments = [],
   receivables = [],
   expenses,
   onSelectMonth,
@@ -106,6 +115,8 @@ export function MonthlyBillCalendar({
         debts: [],
         cardStatements: [],
         cardDues: [],
+        loanStatements: [],
+        loanDues: [],
         expenses: [],
         debtTotal: 0,
         expenseTotal: 0,
@@ -129,6 +140,15 @@ export function MonthlyBillCalendar({
       map.get(dueDay)?.cardDues.push(card);
     }
 
+    for (const loan of loanLines) {
+      if (loan.statementDay) {
+        const stmtDay = Math.min(daysInMonth, Math.max(1, loan.statementDay));
+        map.get(stmtDay)?.loanStatements.push(loan);
+      }
+      const dueDay = Math.min(daysInMonth, Math.max(1, loan.dueDay));
+      map.get(dueDay)?.loanDues.push(loan);
+    }
+
     for (const exp of expenses) {
       if (!exp.date.startsWith(activeMonth)) continue;
       const d = Number(exp.date.slice(8, 10));
@@ -139,9 +159,9 @@ export function MonthlyBillCalendar({
     }
 
     return map;
-  }, [activeMonth, daysInMonth, summary.entries, creditCards, expenses]);
+  }, [activeMonth, daysInMonth, summary.entries, creditCards, loanLines, expenses]);
 
-  // Card-only alerts from due date through 7 days AFTER due date (0..7 days post-due)
+  // Unified card & installment loan alerts from due date through 7 days AFTER due date (0..7 days post-due)
   const urgentCardAlerts = useMemo(
     () =>
       buildUpcomingBillAlerts(
@@ -152,16 +172,19 @@ export function MonthlyBillCalendar({
         cardPayments,
         lang,
         7,
-        receivables
+        receivables,
+        undefined,
+        loanLines,
+        loanPayments
       ),
-    [summary, creditCards, items, expenses, cardPayments, lang, receivables]
+    [summary, creditCards, items, expenses, cardPayments, lang, receivables, loanLines, loanPayments]
   );
 
   const selectedBucket = dayBuckets.get(selectedDay);
   const weekdays = isEn ? WEEKDAYS_EN : WEEKDAYS_TH;
 
   const handleExportIcs = () => {
-    const ics = buildMonthlyBillsIcs(activeMonth, summary.entries, creditCards, lang);
+    const ics = buildMonthlyBillsIcs(activeMonth, summary.entries, creditCards, lang, loanLines);
     const filename = downloadIcsFile(activeMonth, ics);
     setIcsNotice(
       isEn
@@ -210,7 +233,7 @@ export function MonthlyBillCalendar({
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-sky-300" aria-hidden="true" />
-                {isEn ? 'Card cycle' : 'รอบบัตร'}
+                {isEn ? 'Card / Loan cycle' : 'รอบบัตร / สินเชื่อ'}
               </span>
             </div>
           </div>
@@ -219,7 +242,9 @@ export function MonthlyBillCalendar({
             <button
               type="button"
               onClick={handleExportIcs}
-              disabled={summary.entries.length === 0 && creditCards.length === 0}
+              disabled={
+                summary.entries.length === 0 && creditCards.length === 0 && loanLines.length === 0
+              }
               className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#181816] hover:bg-slate-800 dark:hover:bg-white disabled:opacity-40 rounded-full transition-colors cursor-pointer whitespace-nowrap"
             >
               <CalendarPlus className="w-3.5 h-3.5" aria-hidden="true" />
@@ -234,15 +259,15 @@ export function MonthlyBillCalendar({
           </div>
         )}
 
-        {/* Card-Only Post-Due Alert Strip (0–7 days after due date) */}
+        {/* Unified Card & Loan Post-Due Alert Strip (0–7 days after due date) */}
         {urgentCardAlerts.length > 0 && (
           <div className="glass-subpanel rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2 text-xs text-amber-800 dark:text-amber-200">
               <Bell className="w-4 h-4 shrink-0 text-amber-700 dark:text-amber-300" aria-hidden="true" />
               <span className="font-medium">
                 {isEn
-                  ? `${urgentCardAlerts.length} card bill(s) due (0–7d after due):`
-                  : `มีบัตรต้องชำระ ${urgentCardAlerts.length} ใบ (หลังครบกำหนดไม่เกิน 7 วัน):`}
+                  ? `${urgentCardAlerts.length} card / loan bill(s) due (0–7d after due):`
+                  : `มีบิลบัตร/สินเชื่อต้องชำระ ${urgentCardAlerts.length} รายการ (หลังครบกำหนดไม่เกิน 7 วัน):`}
               </span>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -315,6 +340,8 @@ export function MonthlyBillCalendar({
                   (bucket.debts.length > 0 ||
                     bucket.cardDues.length > 0 ||
                     bucket.cardStatements.length > 0 ||
+                    bucket.loanDues.length > 0 ||
+                    bucket.loanStatements.length > 0 ||
                     bucket.expenses.length > 0)
               );
 
@@ -363,7 +390,10 @@ export function MonthlyBillCalendar({
                         />
                       )}
                       {bucket &&
-                        (bucket.cardDues.length > 0 || bucket.cardStatements.length > 0) && (
+                        (bucket.cardDues.length > 0 ||
+                          bucket.cardStatements.length > 0 ||
+                          bucket.loanDues.length > 0 ||
+                          bucket.loanStatements.length > 0) && (
                           <span
                             className={`w-1.5 h-1.5 rounded-full ${
                               isSelected ? 'bg-sky-300 dark:bg-sky-700' : 'bg-sky-500 dark:bg-sky-300'
@@ -401,13 +431,23 @@ export function MonthlyBillCalendar({
                     {bucket &&
                       bucket.debtTotal === 0 &&
                       bucket.expenseTotal === 0 &&
-                      bucket.cardDues.length > 0 && (
+                      (bucket.cardDues.length > 0 || bucket.loanDues.length > 0) && (
                         <div
                           className={`text-[10px] truncate ${
                             isSelected ? 'text-white/75 dark:text-[#57564F]' : 'text-sky-700 dark:text-sky-300/85'
                           }`}
                         >
-                          {isEn ? 'Card due' : 'จ่ายบัตร'}
+                          {bucket.cardDues.length > 0 && bucket.loanDues.length > 0
+                            ? isEn
+                              ? 'Card & loan'
+                              : 'จ่ายบัตร/สินเชื่อ'
+                            : bucket.loanDues.length > 0
+                            ? isEn
+                              ? 'Loan due'
+                              : 'จ่ายสินเชื่อ'
+                            : isEn
+                            ? 'Card due'
+                            : 'จ่ายบัตร'}
                         </div>
                       )}
                   </div>
@@ -528,6 +568,45 @@ export function MonthlyBillCalendar({
                         className="glass-subpanel rounded-xl px-3 py-2 flex items-center justify-between"
                       >
                         <span className="text-slate-800 dark:text-white/85 truncate">{c.name}</span>
+                        <span className="text-amber-700 dark:text-amber-300 shrink-0">
+                          {isEn ? 'Payment due' : 'วันครบกำหนดจ่าย'}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Installment Loan Statement / Due Dates */}
+              {(selectedBucket.loanStatements.length > 0 ||
+                selectedBucket.loanDues.length > 0) && (
+                <div className="space-y-2 pt-3 border-t border-slate-900/10 dark:border-white/10">
+                  <div className="text-xs text-slate-600 dark:text-white/60 inline-flex items-center gap-1.5">
+                    <Landmark className="w-3.5 h-3.5 text-sky-700 dark:text-sky-300" aria-hidden="true" />
+                    {isEn ? 'Installment Loan Dates' : 'รอบบัญชีสินเชื่อผ่อน'}
+                  </div>
+                  <div className="space-y-1.5 text-xs">
+                    {selectedBucket.loanStatements.map((loan) => (
+                      <div
+                        key={`loan-stmt-${loan.id}`}
+                        className="glass-subpanel rounded-xl px-3 py-2 flex items-center justify-between gap-2"
+                      >
+                        <span className="text-slate-800 dark:text-white/85 truncate">
+                          {loan.name}
+                        </span>
+                        <span className="text-sky-700 dark:text-sky-300 shrink-0">
+                          {isEn ? 'Statement close' : 'วันสรุปยอด'}
+                        </span>
+                      </div>
+                    ))}
+                    {selectedBucket.loanDues.map((loan) => (
+                      <div
+                        key={`loan-due-${loan.id}`}
+                        className="glass-subpanel rounded-xl px-3 py-2 flex items-center justify-between gap-2"
+                      >
+                        <span className="text-slate-800 dark:text-white/85 truncate">
+                          {loan.name}
+                        </span>
                         <span className="text-amber-700 dark:text-amber-300 shrink-0">
                           {isEn ? 'Payment due' : 'วันครบกำหนดจ่าย'}
                         </span>
