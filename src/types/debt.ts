@@ -180,6 +180,71 @@ export interface CreditCardItem {
   tone: CardTone;
 }
 
+export interface InstallmentLoanLine {
+  id: string;
+  name: string;
+  lender?: string;
+  /** Approved total loan credit limit in THB */
+  creditLimit: number;
+  /** Optional existing / manual principal currently used outside individual drawdowns */
+  initialUsedBalance?: number;
+  /** Default interest calculation method for drawdowns */
+  defaultInterestType: InterestType;
+  /** Default annual interest rate (% APR) */
+  defaultInterestRate: number;
+  /** Monthly payment due day (1-31) */
+  dueDay: number;
+  tone: CardTone;
+  note?: string;
+}
+
+export interface LoanExtraPrepayment {
+  id: string;
+  /** YYYY-MM-DD date of extra principal prepayment */
+  date: string;
+  /** YYYY-MM billing month where extra principal is deducted */
+  monthKey: string;
+  /** Extra principal paid in THB */
+  amount: number;
+  /** Optional regular cash/deposit asset ID deducted */
+  assetId?: string;
+  note?: string;
+}
+
+export interface InstallmentEarlyPayoff {
+  /** YYYY-MM-DD date early payoff was executed */
+  date: string;
+  /** YYYY-MM billing month where payoff is settled */
+  monthKey: string;
+  /** Remaining principal closed */
+  principalClosed: number;
+  /** Next-month interest (1 month only) included in payoff */
+  nextMonthInterest: number;
+  /** Total lump-sum closing amount = principalClosed + nextMonthInterest */
+  totalAmount: number;
+  /** Total future interest saved by closing early */
+  interestSaved: number;
+  /** True if settled immediately (e.g. cash account); false if billed to card for monthKey */
+  settledImmediately: boolean;
+  /** Optional cash/deposit asset ID deducted when settledImmediately is true */
+  assetId?: string;
+  note?: string;
+}
+
+export interface LoanPaymentRecord {
+  id: string;
+  loanLineId: string;
+  debtItemIds: string[];
+  monthKey: string;
+  amount: number;
+  /** YYYY-MM-DD */
+  date: string;
+  /** Optional cash/deposit asset ID deducted */
+  assetId?: string;
+  kind: 'installment' | 'prepayment';
+  note?: string;
+}
+
 export interface GoalItem {
   id: string;
   name: string;
@@ -200,8 +265,10 @@ export interface DebtItem {
   amount: number;
   /** YYYY-MM when the item starts (for fixed/installment) or occurs (for oneoff) */
   startMonth: string;
-  /** Full YYYY-MM-DD date picked from calendar */
+  /** Full YYYY-MM-DD date picked from calendar (first payment date for installments) */
   startDate?: string;
+  /** Optional YYYY-MM-DD borrow / contract loan date (distinct from first payment date) */
+  loanDate?: string;
   /** Optional billing day of month (1-31) */
   dueDay?: number;
   /** Total number of installments (only for category === 'installment') */
@@ -216,6 +283,12 @@ export interface DebtItem {
   principal?: number;
   /** Optional linked credit card ID */
   cardId?: string;
+  /** Optional linked installment loan line ID */
+  loanLineId?: string;
+  /** Optional recorded extra principal prepayments (shortens term with fixed payment) */
+  extraPrepayments?: LoanExtraPrepayment[];
+  /** Optional early lump-sum payoff record (remaining principal + 1 month next interest) */
+  earlyPayoff?: InstallmentEarlyPayoff;
   /** Optional compressed base64 photo or slip */
   imageUrl?: string;
   /** YYYY-MM keys marked as paid */
@@ -235,6 +308,8 @@ export interface FinanceState {
   language: AppLanguage;
   incomes: IncomeItem[];
   creditCards: CreditCardItem[];
+  /** Installment loan credit lines (single contract or multi-drawdown revolving lines) */
+  loanLines?: InstallmentLoanLine[];
   goals: GoalItem[];
   items: DebtItem[];
   expenses: DailyExpenseItem[];
@@ -247,6 +322,8 @@ export interface FinanceState {
   defaultCashAssetId?: string;
   /** Recorded credit card bill settlements */
   cardPayments?: CardPaymentRecord[];
+  /** Recorded installment loan monthly & prepayment settlements */
+  loanPayments?: LoanPaymentRecord[];
   /** Recorded internal transfers between assets/accounts (excluded from monthly income/expense) */
   accountTransfers?: AccountTransferRecord[];
   /** Money lent to others / credit card favors owed back to you */

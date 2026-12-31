@@ -13,8 +13,10 @@ import {
   FinanceState,
   HeadroomMode,
   IncomeItem,
+  InstallmentLoanLine,
   InterestType,
   LoanCalculation,
+  LoanPaymentRecord,
   MonthSummary,
   ReceivableItem,
   UpcomingBillAlert,
@@ -448,6 +450,36 @@ export function getMonthlyIncomeTotal(
 }
 
 export function getInstallmentMetrics(item: DebtItem) {
+  const hasPrepayments = Boolean(item.extraPrepayments && item.extraPrepayments.length > 0);
+  const hasEarlyPayoff = Boolean(item.earlyPayoff);
+
+  if (hasPrepayments || hasEarlyPayoff) {
+    const sched = buildInstallmentAmortization(item);
+    const total = Math.max(1, sched.rows.length);
+    const initialPaid = sched.initialPaidInstallments;
+    const remainingScheduled = Math.max(1, total - initialPaid);
+    const endMonth = sched.payoffMonthKey;
+    const paidCount = sched.paidCount;
+    const remainingCount = sched.remainingCount;
+    const remainingBalance = item.earlyPayoff?.settledImmediately
+      ? 0
+      : roundCurrency(sched.remainingPrincipal + sched.remainingInterest);
+    return {
+      total,
+      initialPaid,
+      remainingScheduled,
+      endMonth,
+      paidCount,
+      remainingCount,
+      remainingBalance,
+      remainingPrincipal: sched.remainingPrincipal,
+      totalInterest: sched.totalInterest,
+      monthsSaved: sched.monthsSaved,
+      interestSaved: sched.interestSaved,
+      isEarlyClosed: sched.isEarlyClosed,
+    };
+  }
+
   const total = Math.max(1, item.totalInstallments ?? 1);
   const initialPaid = Math.min(total - 1, Math.max(0, item.initialPaidInstallments ?? 0));
   const remainingScheduled = total - initialPaid;
@@ -481,16 +513,48 @@ export function getInstallmentMetrics(item: DebtItem) {
     paidCount,
     remainingCount,
     remainingBalance,
+    remainingPrincipal:
+      item.principal && item.principal > 0
+        ? roundCurrency((item.principal * remainingCount) / total)
+        : remainingBalance,
     totalInterest,
+    monthsSaved: 0,
+    interestSaved: 0,
+    isEarlyClosed: false,
   };
+}
+
+/**
+ * Effective monthly payment for a DebtItem in a given monthKey, respecting
+ * early lump-sum payoff (remainingPrincipal + 1 month next interest) and
+ * extra principal prepayments that shorten the final installment.
+ */
+export function getEffectiveItemAmountInMonth(item: DebtItem, monthKey: string): number {
+  if (item.category !== 'installment') return roundCurrency(item.amount);
+  if (item.earlyPayoff) {
+    if (monthKey === item.earlyPayoff.monthKey) {
+      return roundCurrency(item.earlyPayoff.totalAmount);
+    }
+    if (monthKey > item.earlyPayoff.monthKey) return 0;
+  }
+  if (item.extraPrepayments && item.extraPrepayments.length > 0) {
+    const sched = buildInstallmentAmortization(item, monthKey);
+    const row = sched.rows.find((r) => r.monthKey === monthKey);
+    return row ? roundCurrency(row.payment) : 0;
+  }
+  return roundCurrency(item.amount);
 }
 
 export function isItemActiveInMonth(item: DebtItem, monthKey: string): boolean {
   const diff = monthDiff(item.startMonth, monthKey);
   if (item.category === 'oneoff') return diff === 0;
   if (item.category === 'fixed') return diff >= 0;
-  const { remainingScheduled } = getInstallmentMetrics(item);
-  return diff >= 0 && diff < remainingScheduled;
+  if (item.earlyPayoff) {
+    if (monthKey > item.earlyPayoff.monthKey) return false;
+    if (monthKey === item.earlyPayoff.monthKey) return true;
+  }
+  const metrics = getInstallmentMetrics(item);
+  return diff >= 0 && monthKey <= metrics.endMonth;
 }
 
 function clampDayInMonth(year: number, month: number, day: number): number {
@@ -654,14 +718,38 @@ export function getCreditCardUsage(
 
   for (const item of linkedItems) {
     const active = isItemActiveInMonth(item, monthKey);
+    const effectiveAmt = getEffectiveItemAmountInMonth(item, monthKey);
+
+    if (item.category === 'installment' && item.earlyPayoff) {
+      if (item.earlyPayoff.settledImmediately) {
+        // Already paid off immediately (e.g. via cash account) -> limit released & no card bill due
+        continue;
+      }
+      // Billed to card in earlyPayoff.monthKey only; once settled or past that month, 0 used
+      if (monthKey === item.earlyPayoff.monthKey) {
+        activeCount += 1;
+        linkedDebtDue = roundCurrency(linkedDebtDue + item.earlyPayoff.totalAmount);
+        if (!item.paidMonths.includes(monthKey)) {
+          linkedUsedCredit = roundCurrency(linkedUsedCredit + item.earlyPayoff.totalAmount);
+        }
+      } else if (monthKey < item.earlyPayoff.monthKey && active) {
+        activeCount += 1;
+        linkedDebtDue = roundCurrency(linkedDebtDue + effectiveAmt);
+        linkedUsedCredit = roundCurrency(linkedUsedCredit + item.earlyPayoff.totalAmount);
+      }
+      continue;
+    }
+
     if (active) {
       activeCount += 1;
-      linkedDebtDue = roundCurrency(linkedDebtDue + item.amount);
+      linkedDebtDue = roundCurrency(linkedDebtDue + effectiveAmt);
     }
     if (item.category === 'installment') {
-      linkedUsedCredit = roundCurrency(linkedUsedCredit + getInstallmentMetrics(item).remainingBalance);
+      linkedUsedCredit = roundCurrency(
+        linkedUsedCredit + getInstallmentMetrics(item).remainingBalance
+      );
     } else if (active && !item.paidMonths.includes(monthKey)) {
-      linkedUsedCredit = roundCurrency(linkedUsedCredit + item.amount);
+      linkedUsedCredit = roundCurrency(linkedUsedCredit + effectiveAmt);
     }
   }
 
@@ -777,25 +865,34 @@ export function buildMonthSummary(
   for (const item of items) {
     if (!isItemActiveInMonth(item, monthKey)) continue;
 
-    const isPaid = item.paidMonths.includes(monthKey);
-    if (isPaid) paidTotal = roundCurrency(paidTotal + item.amount);
+    const effectiveAmt = getEffectiveItemAmountInMonth(item, monthKey);
+    const isEarlyClosingMonth = Boolean(
+      item.category === 'installment' &&
+        item.earlyPayoff &&
+        monthKey === item.earlyPayoff.monthKey
+    );
+    const isPaid =
+      (isEarlyClosingMonth && Boolean(item.earlyPayoff?.settledImmediately)) ||
+      item.paidMonths.includes(monthKey);
+
+    if (isPaid) paidTotal = roundCurrency(paidTotal + effectiveAmt);
 
     if (item.category === 'fixed') {
-      fixedTotal = roundCurrency(fixedTotal + item.amount);
+      fixedTotal = roundCurrency(fixedTotal + effectiveAmt);
       entries.push({ item, isPaid });
     } else if (item.category === 'oneoff') {
-      oneOffTotal = roundCurrency(oneOffTotal + item.amount);
+      oneOffTotal = roundCurrency(oneOffTotal + effectiveAmt);
       entries.push({ item, isPaid });
     } else {
-      installmentTotal = roundCurrency(installmentTotal + item.amount);
+      installmentTotal = roundCurrency(installmentTotal + effectiveAmt);
       const metrics = getInstallmentMetrics(item);
       const diff = monthDiff(item.startMonth, monthKey);
-      const currentInstallment = metrics.initialPaid + diff + 1;
-      const isFinalMonth = currentInstallment === metrics.total;
+      const currentInstallment = Math.min(metrics.total, Math.max(1, metrics.initialPaid + diff + 1));
+      const isFinalMonth = monthKey === metrics.endMonth || isEarlyClosingMonth;
       if (isFinalMonth) endingItems.push(item);
 
       entries.push({
-        item,
+        item: effectiveAmt !== item.amount ? { ...item, amount: effectiveAmt } : item,
         isPaid,
         currentInstallment,
         totalInstallments: metrics.total,
@@ -1645,12 +1742,17 @@ export function buildUpcomingBillAlerts(
 export interface InstallmentAmortizationRow {
   installmentNumber: number;
   monthKey: string;
+  /** Exact scheduled payment date (YYYY-MM-DD) rolling continuously month-by-month from first payment date */
+  paymentDate: string;
   status: 'paid' | 'current' | 'upcoming';
   payment: number;
+  /** Extra principal prepayment applied in this month (real + simulated) */
+  extraPrepayment: number;
   principalPart: number;
   interestPart: number;
   remainingPrincipal: number;
   cumulativePrincipalPaid: number;
+  isEarlyPayoffRow?: boolean;
 }
 
 export interface InstallmentAmortizationSchedule {
@@ -1661,34 +1763,151 @@ export interface InstallmentAmortizationSchedule {
   estimatedPrincipal: boolean;
   originalPrincipal: number;
   monthlyPayment: number;
+  /** Effective total installments (may be shorter than baseline when prepaid or closed early) */
   totalInstallments: number;
+  /** Original scheduled installment count before prepayments / early payoff */
+  baselineTotalInstallments: number;
   initialPaidInstallments: number;
   paidCount: number;
   remainingCount: number;
   isCompleted: boolean;
+  isEarlyClosed: boolean;
   principalPaidToDate: number;
   interestPaidToDate: number;
   remainingPrincipal: number;
   remainingInterest: number;
   totalInterest: number;
+  baselineTotalInterest: number;
+  totalExtraPrepaid: number;
+  monthsSaved: number;
+  interestSaved: number;
   totalPayable: number;
   currentMonthPrincipal: number;
   currentMonthInterest: number;
   currentMonthPayment: number;
   currentInstallmentNumber: number | null;
+  loanDate?: string;
+  firstPaymentDate: string;
   payoffMonthKey: string;
+  payoffDate: string;
   freeMonthKey: string;
   rows: InstallmentAmortizationRow[];
 }
 
+export interface EarlyPayoffQuote {
+  itemId: string;
+  remainingPrincipal: number;
+  /** Interest of ONLY the next single unpaid month (0 for 0% or completed items) */
+  nextMonthInterest: number;
+  /** Total lump-sum closing amount = remainingPrincipal + nextMonthInterest */
+  totalPayoff: number;
+  /** Future interest saved by paying off early (= remainingInterest - nextMonthInterest) */
+  interestSaved: number;
+  remainingInstallmentsCleared: number;
+  nextUnpaidMonthKey: string | null;
+  isAlreadyCompleted: boolean;
+}
+
+export interface CombinedLoanScheduleRow {
+  monthKey: string;
+  paymentDate: string;
+  payment: number;
+  extraPrepayment: number;
+  principalPart: number;
+  interestPart: number;
+  remainingPrincipal: number;
+  activeLoanCount: number;
+  status: 'paid' | 'current' | 'upcoming';
+}
+
+export interface LoanLineUsageSummary {
+  line: InstallmentLoanLine;
+  drawdowns: DebtItem[];
+  activeDrawdowns: DebtItem[];
+  initialUsed: number;
+  usedPrincipal: number;
+  availableLimit: number;
+  utilizationPct: number;
+  thisMonthScheduled: number;
+  thisMonthPaid: number;
+  thisMonthDue: number;
+  totalRemainingInterest: number;
+  totalExtraPrepaid: number;
+  totalInterestSaved: number;
+  latestPayoffMonth: string | null;
+  latestPayoffDate: string | null;
+  unpaidDrawdownsThisMonth: DebtItem[];
+}
+
+function getAnchorDueDay(item: DebtItem): number {
+  if (item.startDate && /^\d{4}-\d{2}-\d{2}$/.test(item.startDate)) {
+    const d = Number(item.startDate.slice(8, 10));
+    if (d >= 1 && d <= 31) return d;
+  }
+  if (item.dueDay && item.dueDay >= 1 && item.dueDay <= 31) return Math.round(item.dueDay);
+  return 1;
+}
+
+function buildPaymentDateForMonth(monthKey: string, anchorDay: number): string {
+  const { year, month } = parseMonthKey(monthKey);
+  return formatDateKey(year, month, clampDayInMonth(year, month, anchorDay));
+}
+
+function runBaselineInterest(
+  originalPrincipal: number,
+  total: number,
+  effectiveMode: 'zero' | 'flat' | 'effective',
+  annualRate: number,
+  monthlyPayment: number
+): number {
+  if (effectiveMode === 'zero' || originalPrincipal <= 0) return 0;
+  if (effectiveMode === 'flat') {
+    const flatTotalInterest = roundCurrency(originalPrincipal * (annualRate / 100) * (total / 12));
+    const basePrincipal = roundCurrency(originalPrincipal / total);
+    const flatBaseInterest = roundCurrency(flatTotalInterest / total);
+    let rem = originalPrincipal;
+    let sumInt = 0;
+    for (let k = 1; k <= total; k++) {
+      const p = k === total ? roundCurrency(rem) : roundCurrency(Math.min(rem, basePrincipal));
+      const i =
+        k === total
+          ? monthlyPayment > p
+            ? roundCurrency(monthlyPayment - p)
+            : roundCurrency(Math.max(0, flatTotalInterest - flatBaseInterest * (total - 1)))
+          : monthlyPayment >= p
+          ? roundCurrency(monthlyPayment - p)
+          : flatBaseInterest;
+      sumInt = roundCurrency(sumInt + i);
+      rem = roundCurrency(Math.max(0, rem - p));
+    }
+    return sumInt;
+  }
+  const monthlyRate = annualRate / 100 / 12;
+  let rem = originalPrincipal;
+  let sumInt = 0;
+  for (let k = 1; k <= total && rem > 0.005; k++) {
+    const i = roundCurrency(rem * monthlyRate);
+    const p =
+      k === total
+        ? roundCurrency(rem)
+        : roundCurrency(Math.min(rem, Math.max(0, monthlyPayment - i)));
+    sumInt = roundCurrency(sumInt + i);
+    rem = roundCurrency(Math.max(0, rem - p));
+  }
+  return sumInt;
+}
+
 /**
  * Build a month-by-month amortization schedule for an installment DebtItem.
- * Supports 0% (zero), Flat Rate (flat), and Reducing Balance (effective).
- * Falls back cleanly to principal = amount * totalInstallments when no explicit principal was entered.
+ * Supports 0% (zero), Flat Rate (flat), and Reducing Balance (effective),
+ * continuous payment date rolling from firstPaymentDate (`startDate`) to payoff month,
+ * recorded real `extraPrepayments[]` (fixed monthly payment, shortened term),
+ * optional live `simulatedExtraMonthly` preview, and `earlyPayoff` closing cutoff.
  */
 export function buildInstallmentAmortization(
   item: DebtItem,
-  activeMonth?: string
+  activeMonth?: string,
+  simulatedExtraMonthly = 0
 ): InstallmentAmortizationSchedule {
   const total = Math.max(1, Math.round(item.totalInstallments ?? 1));
   const initialPaid = Math.min(total - 1, Math.max(0, Math.round(item.initialPaidInstallments ?? 0)));
@@ -1698,22 +1917,40 @@ export function buildInstallmentAmortization(
       : 'zero';
   const annualRate = interestType === 'zero' ? 0 : Math.max(0, item.interestRate ?? 0);
   const monthlyPayment = roundCurrency(Math.max(0, item.amount));
-  const hasExplicitPrincipal = typeof item.principal === 'number' && Number.isFinite(item.principal) && item.principal > 0;
+  const hasExplicitPrincipal =
+    typeof item.principal === 'number' && Number.isFinite(item.principal) && item.principal > 0;
   const originalPrincipal = hasExplicitPrincipal
     ? roundCurrency(item.principal!)
     : roundCurrency(monthlyPayment * total);
   const estimatedPrincipal = !hasExplicitPrincipal;
+  const safeSimExtra = roundCurrency(Math.max(0, simulatedExtraMonthly));
 
   const paidMonthSet = new Set(item.paidMonths ?? []);
-  const rows: InstallmentAmortizationRow[] = [];
+  const anchorDay = getAnchorDueDay(item);
+  const firstScheduledMonth = addMonths(item.startMonth, -initialPaid);
+  const firstPaymentDate = buildPaymentDateForMonth(item.startMonth, anchorDay);
 
-  let remainingPrincipal = originalPrincipal;
-  let cumulativePrincipal = 0;
+  // Map real extra prepayments by monthKey (any prepayment earlier than startMonth folds into startMonth)
+  const realPrepayMap = new Map<string, number>();
+  for (const prep of item.extraPrepayments ?? []) {
+    if (!prep || prep.amount <= 0) continue;
+    const targetMonth = prep.monthKey < item.startMonth ? item.startMonth : prep.monthKey;
+    realPrepayMap.set(
+      targetMonth,
+      roundCurrency((realPrepayMap.get(targetMonth) ?? 0) + prep.amount)
+    );
+  }
 
-  // Determine effective calculation strategy:
-  // If user didn't enter explicit principal or rate is 0, treat as 0% principal-only breakdown.
   const effectiveMode: 'zero' | 'flat' | 'effective' =
     !hasExplicitPrincipal || annualRate <= 0 ? 'zero' : interestType;
+
+  const baselineTotalInterest = runBaselineInterest(
+    originalPrincipal,
+    total,
+    effectiveMode,
+    annualRate,
+    monthlyPayment
+  );
 
   const baseFlatPrincipal = roundCurrency(originalPrincipal / total);
   const flatTotalInterest =
@@ -1724,8 +1961,47 @@ export function buildInstallmentAmortization(
     effectiveMode === 'flat' ? roundCurrency(flatTotalInterest / total) : 0;
   const monthlyEffRate = effectiveMode === 'effective' ? annualRate / 100 / 12 : 0;
 
+  const rows: InstallmentAmortizationRow[] = [];
+  let remainingPrincipal = originalPrincipal;
+  let cumulativePrincipal = 0;
+
   for (let k = 1; k <= total; k++) {
-    const monthKey = addMonths(item.startMonth, k - 1 - initialPaid);
+    if (remainingPrincipal <= 0.005) break;
+
+    const monthKey = addMonths(firstScheduledMonth, k - 1);
+    const paymentDate = buildPaymentDateForMonth(monthKey, anchorDay);
+
+    // Handle Early Payoff closing row if this installment was closed early in this month
+    if (item.earlyPayoff && monthKey === item.earlyPayoff.monthKey) {
+      const closedPrincipal = roundCurrency(remainingPrincipal);
+      const closedInterest = roundCurrency(item.earlyPayoff.nextMonthInterest);
+      const closedPayment = roundCurrency(closedPrincipal + closedInterest);
+      const isClosedPaid = item.earlyPayoff.settledImmediately || paidMonthSet.has(monthKey);
+      const status: InstallmentAmortizationRow['status'] = isClosedPaid
+        ? 'paid'
+        : activeMonth && monthKey === activeMonth
+        ? 'current'
+        : 'upcoming';
+
+      cumulativePrincipal = roundCurrency(cumulativePrincipal + closedPrincipal);
+      remainingPrincipal = 0;
+
+      rows.push({
+        installmentNumber: k,
+        monthKey,
+        paymentDate: item.earlyPayoff.date || paymentDate,
+        status,
+        payment: closedPayment,
+        extraPrepayment: 0,
+        principalPart: closedPrincipal,
+        interestPart: closedInterest,
+        remainingPrincipal: 0,
+        cumulativePrincipalPaid: cumulativePrincipal,
+        isEarlyPayoffRow: true,
+      });
+      break;
+    }
+
     const isPaid = k <= initialPaid || paidMonthSet.has(monthKey);
     const isCurrent = !isPaid && Boolean(activeMonth && monthKey === activeMonth);
     const status: InstallmentAmortizationRow['status'] = isPaid
@@ -1780,18 +2056,30 @@ export function buildInstallmentAmortization(
     }
 
     remainingPrincipal = roundCurrency(Math.max(0, remainingPrincipal - principalPart));
-    cumulativePrincipal = roundCurrency(cumulativePrincipal + principalPart);
+
+    // Apply extra principal prepayment (real recorded prepayments + optional live monthly simulator on unpaid rows)
+    const realExtra = realPrepayMap.get(monthKey) ?? 0;
+    const simExtra = !isPaid && safeSimExtra > 0 ? safeSimExtra : 0;
+    const appliedExtra = roundCurrency(Math.min(remainingPrincipal, Math.max(0, realExtra + simExtra)));
+    remainingPrincipal = roundCurrency(Math.max(0, remainingPrincipal - appliedExtra));
+    cumulativePrincipal = roundCurrency(cumulativePrincipal + principalPart + appliedExtra);
 
     rows.push({
       installmentNumber: k,
       monthKey,
+      paymentDate,
       status,
       payment,
+      extraPrepayment: appliedExtra,
       principalPart,
       interestPart,
       remainingPrincipal,
       cumulativePrincipalPaid: cumulativePrincipal,
     });
+
+    if (remainingPrincipal <= 0.005) {
+      break;
+    }
   }
 
   let paidCount = 0;
@@ -1801,30 +2089,43 @@ export function buildInstallmentAmortization(
   let remainingInterest = 0;
   let totalInterest = 0;
   let totalPayable = 0;
+  let totalExtraPrepaid = 0;
 
   for (const row of rows) {
     totalInterest = roundCurrency(totalInterest + row.interestPart);
-    totalPayable = roundCurrency(totalPayable + row.payment);
+    totalExtraPrepaid = roundCurrency(totalExtraPrepaid + row.extraPrepayment);
+    totalPayable = roundCurrency(totalPayable + row.payment + row.extraPrepayment);
     if (row.status === 'paid') {
       paidCount += 1;
-      principalPaidToDate = roundCurrency(principalPaidToDate + row.principalPart);
+      principalPaidToDate = roundCurrency(
+        principalPaidToDate + row.principalPart + row.extraPrepayment
+      );
       interestPaidToDate = roundCurrency(interestPaidToDate + row.interestPart);
     } else {
-      unpaidPrincipal = roundCurrency(unpaidPrincipal + row.principalPart);
+      // Real prepayments on an unpaid current month still already reduced principal
+      const realExtraInMonth = Math.min(row.extraPrepayment, realPrepayMap.get(row.monthKey) ?? 0);
+      principalPaidToDate = roundCurrency(principalPaidToDate + realExtraInMonth);
+      unpaidPrincipal = roundCurrency(
+        unpaidPrincipal + row.principalPart + Math.max(0, row.extraPrepayment - realExtraInMonth)
+      );
       remainingInterest = roundCurrency(remainingInterest + row.interestPart);
     }
   }
 
-  const remainingCount = Math.max(0, total - paidCount);
+  const effectiveTotal = Math.max(1, rows.length);
+  const remainingCount = Math.max(0, rows.length - paidCount);
   const isCompleted = remainingCount === 0;
+  const monthsSaved = Math.max(0, total - rows.length);
+  const interestSaved = roundCurrency(Math.max(0, baselineTotalInterest - totalInterest));
 
-  // Pick the active/representative month row for summary KPIs
   const activeRow =
     rows.find((r) => activeMonth && r.monthKey === activeMonth) ??
     rows.find((r) => r.status !== 'paid') ??
     rows[rows.length - 1];
 
-  const payoffMonthKey = rows[rows.length - 1]?.monthKey ?? item.startMonth;
+  const lastRow = rows[rows.length - 1];
+  const payoffMonthKey = lastRow?.monthKey ?? item.startMonth;
+  const payoffDate = lastRow?.paymentDate ?? firstPaymentDate;
   const freeMonthKey = addMonths(payoffMonthKey, 1);
 
   return {
@@ -1835,25 +2136,217 @@ export function buildInstallmentAmortization(
     estimatedPrincipal,
     originalPrincipal,
     monthlyPayment,
-    totalInstallments: total,
+    totalInstallments: effectiveTotal,
+    baselineTotalInstallments: total,
     initialPaidInstallments: initialPaid,
     paidCount,
     remainingCount,
     isCompleted,
+    isEarlyClosed: Boolean(item.earlyPayoff),
     principalPaidToDate,
     interestPaidToDate,
     remainingPrincipal: unpaidPrincipal,
     remainingInterest,
     totalInterest,
+    baselineTotalInterest,
+    totalExtraPrepaid,
+    monthsSaved,
+    interestSaved,
     totalPayable,
     currentMonthPrincipal: isCompleted ? 0 : activeRow?.principalPart ?? 0,
     currentMonthInterest: isCompleted ? 0 : activeRow?.interestPart ?? 0,
     currentMonthPayment: isCompleted ? 0 : activeRow?.payment ?? monthlyPayment,
     currentInstallmentNumber: isCompleted ? null : activeRow?.installmentNumber ?? null,
+    loanDate: item.loanDate,
+    firstPaymentDate,
     payoffMonthKey,
+    payoffDate,
     freeMonthKey,
     rows,
   };
+}
+
+/**
+ * Calculate the Early Payoff / Lump-Sum Closing quote for an installment (e.g. Credit Card installment):
+ *   totalPayoff = remainingPrincipal + nextMonthInterest (ONLY 1 month of next-month interest)
+ *   interestSaved = remainingInterest - nextMonthInterest
+ */
+export function calculateEarlyPayoffQuote(
+  item: DebtItem,
+  activeMonth?: string
+): EarlyPayoffQuote {
+  const baseItem: DebtItem = item.earlyPayoff ? { ...item, earlyPayoff: undefined } : item;
+  const schedule = buildInstallmentAmortization(baseItem, activeMonth, 0);
+  const nextUnpaidRow = schedule.rows.find((r) => r.status !== 'paid');
+  const remainingPrincipal = roundCurrency(schedule.remainingPrincipal);
+  const nextMonthInterest = roundCurrency(nextUnpaidRow?.interestPart ?? 0);
+  const totalPayoff = roundCurrency(remainingPrincipal + nextMonthInterest);
+  const interestSaved = roundCurrency(Math.max(0, schedule.remainingInterest - nextMonthInterest));
+
+  return {
+    itemId: item.id,
+    remainingPrincipal,
+    nextMonthInterest,
+    totalPayoff,
+    interestSaved,
+    remainingInstallmentsCleared: schedule.remainingCount,
+    nextUnpaidMonthKey: nextUnpaidRow?.monthKey ?? null,
+    isAlreadyCompleted: schedule.isCompleted || remainingPrincipal <= 0,
+  };
+}
+
+/**
+ * Compute live usage, available limit, monthly payment due, and payoff summary
+ * for an InstallmentLoanLine across all linked drawdowns.
+ */
+export function getLoanLineUsage(
+  line: InstallmentLoanLine,
+  items: DebtItem[],
+  activeMonth: string,
+  _loanPayments: LoanPaymentRecord[] = []
+): LoanLineUsageSummary {
+  const drawdowns = items.filter(
+    (i) => i.category === 'installment' && i.loanLineId === line.id
+  );
+  const initialUsed = roundCurrency(Math.max(0, line.initialUsedBalance ?? 0));
+
+  let usedFromDrawdowns = 0;
+  let thisMonthScheduled = 0;
+  let thisMonthPaid = 0;
+  let totalRemainingInterest = 0;
+  let totalExtraPrepaid = 0;
+  let totalInterestSaved = 0;
+  let latestPayoffMonth: string | null = null;
+  let latestPayoffDate: string | null = null;
+  const activeDrawdowns: DebtItem[] = [];
+  const unpaidDrawdownsThisMonth: DebtItem[] = [];
+
+  for (const item of drawdowns) {
+    const sched = buildInstallmentAmortization(item, activeMonth);
+    totalExtraPrepaid = roundCurrency(totalExtraPrepaid + sched.totalExtraPrepaid);
+    totalInterestSaved = roundCurrency(totalInterestSaved + sched.interestSaved);
+
+    if (!sched.isCompleted) {
+      activeDrawdowns.push(item);
+      usedFromDrawdowns = roundCurrency(usedFromDrawdowns + sched.remainingPrincipal);
+      totalRemainingInterest = roundCurrency(totalRemainingInterest + sched.remainingInterest);
+      if (!latestPayoffMonth || sched.payoffMonthKey > latestPayoffMonth) {
+        latestPayoffMonth = sched.payoffMonthKey;
+        latestPayoffDate = sched.payoffDate;
+      }
+    }
+
+    const rowForMonth = sched.rows.find((r) => r.monthKey === activeMonth);
+    if (rowForMonth) {
+      thisMonthScheduled = roundCurrency(thisMonthScheduled + rowForMonth.payment);
+      if (rowForMonth.status === 'paid') {
+        thisMonthPaid = roundCurrency(thisMonthPaid + rowForMonth.payment);
+      } else {
+        unpaidDrawdownsThisMonth.push(item);
+      }
+    }
+  }
+
+  const usedPrincipal = roundCurrency(initialUsed + usedFromDrawdowns);
+  const availableLimit = roundCurrency(Math.max(0, line.creditLimit - usedPrincipal));
+  const utilizationPct =
+    line.creditLimit > 0 ? Math.min(100, (usedPrincipal / line.creditLimit) * 100) : 0;
+  const thisMonthDue = roundCurrency(Math.max(0, thisMonthScheduled - thisMonthPaid));
+
+  return {
+    line,
+    drawdowns,
+    activeDrawdowns,
+    initialUsed,
+    usedPrincipal,
+    availableLimit,
+    utilizationPct,
+    thisMonthScheduled,
+    thisMonthPaid,
+    thisMonthDue,
+    totalRemainingInterest,
+    totalExtraPrepaid,
+    totalInterestSaved,
+    latestPayoffMonth,
+    latestPayoffDate,
+    unpaidDrawdownsThisMonth,
+  };
+}
+
+/**
+ * Merge multiple installment drawdowns under the same loan line into a combined
+ * month-by-month repayment table (with optional simulated extra monthly prepayment
+ * allocated to the highest-rate active drawdown first — Avalanche).
+ */
+export function buildCombinedLoanSchedule(
+  drawdowns: DebtItem[],
+  activeMonth: string,
+  simulatedExtraMonthly = 0,
+  dueDay = 25
+): CombinedLoanScheduleRow[] {
+  if (drawdowns.length === 0) return [];
+  const safeExtra = roundCurrency(Math.max(0, simulatedExtraMonthly));
+  // Distribute simulated extra monthly prepayment to the highest-interest active drawdown
+  const prioritized = [...drawdowns].sort(
+    (a, b) => (b.interestRate ?? 0) - (a.interestRate ?? 0) || b.amount - a.amount
+  );
+  const targetForExtraId = safeExtra > 0 ? prioritized[0]?.id : undefined;
+
+  const monthMap = new Map<
+    string,
+    {
+      payment: number;
+      extraPrepayment: number;
+      principalPart: number;
+      interestPart: number;
+      remainingPrincipal: number;
+      activeLoanCount: number;
+      allPaid: boolean;
+      hasCurrent: boolean;
+    }
+  >();
+
+  for (const item of drawdowns) {
+    const extraForItem = item.id === targetForExtraId ? safeExtra : 0;
+    const sched = buildInstallmentAmortization(item, activeMonth, extraForItem);
+    for (const row of sched.rows) {
+      const existing = monthMap.get(row.monthKey) ?? {
+        payment: 0,
+        extraPrepayment: 0,
+        principalPart: 0,
+        interestPart: 0,
+        remainingPrincipal: 0,
+        activeLoanCount: 0,
+        allPaid: true,
+        hasCurrent: false,
+      };
+      existing.payment = roundCurrency(existing.payment + row.payment);
+      existing.extraPrepayment = roundCurrency(existing.extraPrepayment + row.extraPrepayment);
+      existing.principalPart = roundCurrency(existing.principalPart + row.principalPart);
+      existing.interestPart = roundCurrency(existing.interestPart + row.interestPart);
+      existing.remainingPrincipal = roundCurrency(
+        existing.remainingPrincipal + row.remainingPrincipal
+      );
+      existing.activeLoanCount += 1;
+      if (row.status !== 'paid') existing.allPaid = false;
+      if (row.status === 'current') existing.hasCurrent = true;
+      monthMap.set(row.monthKey, existing);
+    }
+  }
+
+  return Array.from(monthMap.entries())
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([monthKey, agg]) => ({
+      monthKey,
+      paymentDate: buildPaymentDateForMonth(monthKey, dueDay),
+      payment: agg.payment,
+      extraPrepayment: agg.extraPrepayment,
+      principalPart: agg.principalPart,
+      interestPart: agg.interestPart,
+      remainingPrincipal: agg.remainingPrincipal,
+      activeLoanCount: agg.activeLoanCount,
+      status: agg.allPaid ? 'paid' : agg.hasCurrent ? 'current' : 'upcoming',
+    }));
 }
 
 // ---------------------------------------------------------------------------

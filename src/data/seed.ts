@@ -17,7 +17,11 @@ import {
   GoalItem,
   IncomeDepositRecord,
   IncomeItem,
+  InstallmentEarlyPayoff,
+  InstallmentLoanLine,
   InterestType,
+  LoanExtraPrepayment,
+  LoanPaymentRecord,
   ReceivableItem,
   ReceivableRepayment,
 } from '../types/debt';
@@ -152,6 +156,7 @@ export function createEmptyState(): FinanceState {
     language: 'th',
     incomes: [],
     creditCards: [],
+    loanLines: [],
     goals: [],
     items: [],
     expenses: [],
@@ -161,6 +166,7 @@ export function createEmptyState(): FinanceState {
     categoryBudgets: {},
     defaultCashAssetId: undefined,
     cardPayments: [],
+    loanPayments: [],
     accountTransfers: [],
     receivables: [],
     headroomMode: 'live',
@@ -460,6 +466,72 @@ export function normalizeFinanceState(
 
       const rawCardId = typeof entry.cardId === 'string' ? entry.cardId : undefined;
       const cardId = rawCardId && cardIdSet.has(rawCardId) ? rawCardId : undefined;
+      const rawLoanLineId =
+        typeof entry.loanLineId === 'string' && entry.loanLineId.trim()
+          ? entry.loanLineId.trim()
+          : undefined;
+      const loanDate = normalizeOptionalDateKey(entry.loanDate);
+
+      const extraPrepayments: LoanExtraPrepayment[] | undefined = Array.isArray(
+        entry.extraPrepayments
+      )
+        ? (() => {
+            const list = entry.extraPrepayments
+              .filter((p): p is Record<string, unknown> => Boolean(p && typeof p === 'object'))
+              .map((p, pIdx) => {
+                const pDate = normalizeDateKey(p.date, today);
+                const pAssetId =
+                  typeof p.assetId === 'string' && assetIdSet.has(p.assetId)
+                    ? p.assetId
+                    : undefined;
+                return {
+                  id:
+                    typeof p.id === 'string' && p.id.trim()
+                      ? p.id
+                      : makeFallbackId(`prepay-${idx}`, pIdx),
+                  date: pDate,
+                  monthKey: normalizeMonthKey(p.monthKey, pDate.slice(0, 7)),
+                  amount: toNonNegativeCurrency(p.amount, 0),
+                  assetId: pAssetId,
+                  note:
+                    typeof p.note === 'string' && p.note.trim() ? p.note.trim() : undefined,
+                };
+              })
+              .filter((p) => p.amount > 0);
+            return list.length > 0 ? list : undefined;
+          })()
+        : undefined;
+
+      const earlyPayoff: InstallmentEarlyPayoff | undefined =
+        entry.earlyPayoff && typeof entry.earlyPayoff === 'object'
+          ? (() => {
+              const ep = entry.earlyPayoff as Record<string, unknown>;
+              const epDate = normalizeDateKey(ep.date, today);
+              const principalClosed = toNonNegativeCurrency(ep.principalClosed, 0);
+              const nextMonthInterest = toNonNegativeCurrency(ep.nextMonthInterest, 0);
+              const totalAmount = toNonNegativeCurrency(
+                ep.totalAmount,
+                roundCurrency(principalClosed + nextMonthInterest)
+              );
+              if (totalAmount <= 0 && principalClosed <= 0) return undefined;
+              const epAssetId =
+                typeof ep.assetId === 'string' && assetIdSet.has(ep.assetId)
+                  ? ep.assetId
+                  : undefined;
+              return {
+                date: epDate,
+                monthKey: normalizeMonthKey(ep.monthKey, epDate.slice(0, 7)),
+                principalClosed,
+                nextMonthInterest,
+                totalAmount,
+                interestSaved: toNonNegativeCurrency(ep.interestSaved, 0),
+                settledImmediately: ep.settledImmediately !== false,
+                assetId: epAssetId,
+                note:
+                  typeof ep.note === 'string' && ep.note.trim() ? ep.note.trim() : undefined,
+              };
+            })()
+          : undefined;
 
       return {
         id:
@@ -478,6 +550,7 @@ export function normalizeFinanceState(
         amount: toNonNegativeCurrency(entry.amount, 0),
         startMonth,
         startDate,
+        loanDate,
         dueDay: dueDayVal,
         totalInstallments: category === 'installment' ? totalInstRaw ?? 1 : totalInstRaw,
         initialPaidInstallments:
@@ -486,6 +559,9 @@ export function normalizeFinanceState(
         interestRate,
         principal: principalVal && principalVal > 0 ? principalVal : undefined,
         cardId,
+        loanLineId: !cardId ? rawLoanLineId : undefined,
+        extraPrepayments,
+        earlyPayoff,
         imageUrl: typeof entry.imageUrl === 'string' ? entry.imageUrl : undefined,
         paidMonths,
         note: typeof entry.note === 'string' && entry.note.trim() ? entry.note.trim() : undefined,
@@ -776,6 +852,80 @@ export function normalizeFinanceState(
     })
     .filter((r) => r.principal > 0);
 
+  // 11. Installment Loan Credit Lines & Loan Payments (optional, absent in older backups)
+  const rawLoanLines = Array.isArray(src.loanLines) ? src.loanLines : [];
+  const loanLines: InstallmentLoanLine[] = rawLoanLines
+    .filter((entry): entry is Record<string, unknown> => Boolean(entry && typeof entry === 'object'))
+    .map((entry, idx) => {
+      const tone = VALID_CARD_TONES.includes(entry.tone as CardTone)
+        ? (entry.tone as CardTone)
+        : 'slate';
+      const defaultInterestType = VALID_INTEREST_TYPES.includes(
+        entry.defaultInterestType as InterestType
+      )
+        ? (entry.defaultInterestType as InterestType)
+        : 'effective';
+      const initUsed = toNonNegativeCurrency(entry.initialUsedBalance, 0);
+      return {
+        id:
+          typeof entry.id === 'string' && entry.id.trim()
+            ? entry.id
+            : makeFallbackId('loanline', idx),
+        name:
+          typeof entry.name === 'string' && entry.name.trim()
+            ? entry.name.trim()
+            : language === 'en'
+            ? 'Installment Loan Line'
+            : 'วงเงินสินเชื่อผ่อน',
+        lender:
+          typeof entry.lender === 'string' && entry.lender.trim()
+            ? entry.lender.trim()
+            : undefined,
+        creditLimit: toNonNegativeCurrency(entry.creditLimit, 0),
+        initialUsedBalance: initUsed > 0 ? initUsed : undefined,
+        defaultInterestType,
+        defaultInterestRate:
+          defaultInterestType === 'zero'
+            ? 0
+            : Math.max(0, toFiniteNumber(entry.defaultInterestRate, 0)),
+        dueDay: toSafeDay(entry.dueDay, 25),
+        tone,
+        note: typeof entry.note === 'string' && entry.note.trim() ? entry.note.trim() : undefined,
+      };
+    });
+
+  const loanLineIdSet = new Set(loanLines.map((l) => l.id));
+  const cleanedItems: DebtItem[] = items.map((item) =>
+    item.loanLineId && !loanLineIdSet.has(item.loanLineId)
+      ? { ...item, loanLineId: undefined }
+      : item
+  );
+
+  const rawLoanPayments = Array.isArray(src.loanPayments) ? src.loanPayments : [];
+  const loanPayments: LoanPaymentRecord[] = rawLoanPayments
+    .filter((entry): entry is Record<string, unknown> => Boolean(entry && typeof entry === 'object'))
+    .map((entry, idx) => {
+      const pDate = normalizeDateKey(entry.date, today);
+      const rawAssetId = typeof entry.assetId === 'string' ? entry.assetId : undefined;
+      return {
+        id:
+          typeof entry.id === 'string' && entry.id.trim()
+            ? entry.id
+            : makeFallbackId('lpay', idx),
+        loanLineId: typeof entry.loanLineId === 'string' ? entry.loanLineId : '',
+        debtItemIds: Array.isArray(entry.debtItemIds)
+          ? entry.debtItemIds.filter((x): x is string => typeof x === 'string')
+          : [],
+        monthKey: normalizeMonthKey(entry.monthKey, pDate.slice(0, 7)),
+        amount: toNonNegativeCurrency(entry.amount, 0),
+        date: pDate,
+        assetId: rawAssetId && regularAssetIdSet.has(rawAssetId) ? rawAssetId : undefined,
+        kind: (entry.kind === 'prepayment' ? 'prepayment' : 'installment') as LoanPaymentRecord['kind'],
+        note: typeof entry.note === 'string' && entry.note.trim() ? entry.note.trim() : undefined,
+      };
+    })
+    .filter((p) => p.loanLineId.length > 0 && p.amount > 0);
+
   const defaultCashAssetId =
     typeof src.defaultCashAssetId === 'string' && regularAssetIdSet.has(src.defaultCashAssetId)
       ? src.defaultCashAssetId
@@ -789,8 +939,9 @@ export function normalizeFinanceState(
     language,
     incomes,
     creditCards,
+    loanLines,
     goals,
-    items,
+    items: cleanedItems,
     expenses,
     assets,
     emergencyTargetMonths,
@@ -798,6 +949,7 @@ export function normalizeFinanceState(
     categoryBudgets,
     defaultCashAssetId,
     cardPayments,
+    loanPayments,
     accountTransfers,
     receivables,
     headroomMode: src.headroomMode === 'planned' ? 'planned' : 'live',

@@ -65,6 +65,10 @@ import {
   GoalItem,
   HeadroomMode,
   IncomeItem,
+  InstallmentEarlyPayoff,
+  InstallmentLoanLine,
+  LoanExtraPrepayment,
+  LoanPaymentRecord,
   ReceivableItem,
   ReceivableRepayment,
 } from './types/debt';
@@ -965,6 +969,431 @@ export default function App() {
     }
   };
 
+  // --- Installment Loan Lines, Extra Prepayments & Early Payoff Handlers ---
+
+  const handleSaveLoanLine = (line: InstallmentLoanLine, initialDrawdown?: DebtItem) => {
+    const cleanLine: InstallmentLoanLine = {
+      ...line,
+      creditLimit: roundCurrency(Math.max(0, line.creditLimit)),
+      defaultInterestRate: Number.isFinite(line.defaultInterestRate)
+        ? Math.max(0, line.defaultInterestRate)
+        : 0,
+    };
+    const isEdit = (state.loanLines ?? []).some((l) => l.id === cleanLine.id);
+
+    mutateState((prev) => {
+      const prevLines = prev.loanLines ?? [];
+      const nextLines = prevLines.some((l) => l.id === cleanLine.id)
+        ? prevLines.map((l) => (l.id === cleanLine.id ? cleanLine : l))
+        : [cleanLine, ...prevLines];
+
+      const nextItems = initialDrawdown
+        ? [
+            {
+              ...initialDrawdown,
+              amount: roundCurrency(initialDrawdown.amount),
+              principal:
+                initialDrawdown.principal !== undefined
+                  ? roundCurrency(initialDrawdown.principal)
+                  : undefined,
+            },
+            ...prev.items,
+          ]
+        : prev.items;
+
+      return {
+        ...prev,
+        loanLines: nextLines,
+        items: nextItems,
+        isSampleData: false,
+      };
+    });
+
+    setStatusToast(
+      isEdit
+        ? isEn
+          ? `Updated installment loan "${cleanLine.name}"`
+          : `อัปเดตวงเงินสินเชื่อ "${cleanLine.name}" แล้ว`
+        : initialDrawdown
+        ? isEn
+          ? `Added loan "${cleanLine.name}" with first installment plan`
+          : `เพิ่มวงเงินสินเชื่อ "${cleanLine.name}" พร้อมรายการผ่อนแรกแล้ว`
+        : isEn
+        ? `Added installment loan "${cleanLine.name}"`
+        : `เพิ่มวงเงินสินเชื่อ "${cleanLine.name}" แล้ว`
+    );
+  };
+
+  const handleDeleteLoanLine = (loanLineId: string, deleteLinkedDebts: boolean) => {
+    const target = (state.loanLines ?? []).find((l) => l.id === loanLineId);
+    mutateState((prev) => ({
+      ...prev,
+      loanLines: (prev.loanLines ?? []).filter((l) => l.id !== loanLineId),
+      loanPayments: (prev.loanPayments ?? []).filter((p) => p.loanLineId !== loanLineId),
+      items: deleteLinkedDebts
+        ? prev.items.filter((i) => i.loanLineId !== loanLineId)
+        : prev.items.map((i) =>
+            i.loanLineId === loanLineId ? { ...i, loanLineId: undefined } : i
+          ),
+      isSampleData: false,
+    }));
+
+    if (target) {
+      setStatusToast(
+        isEn
+          ? `Deleted installment loan "${target.name}"`
+          : `ลบวงเงินสินเชื่อ "${target.name}" แล้ว`
+      );
+    }
+  };
+
+  const handleSaveLoanDrawdown = (item: DebtItem) => {
+    const cleanItem: DebtItem = {
+      ...item,
+      amount: roundCurrency(item.amount),
+      principal: item.principal !== undefined ? roundCurrency(item.principal) : undefined,
+    };
+    const isEdit = state.items.some((i) => i.id === cleanItem.id);
+
+    mutateState((prev) => ({
+      ...prev,
+      items: prev.items.some((i) => i.id === cleanItem.id)
+        ? prev.items.map((i) => (i.id === cleanItem.id ? cleanItem : i))
+        : [cleanItem, ...prev.items],
+      isSampleData: false,
+    }));
+
+    setStatusToast(
+      isEdit
+        ? isEn
+          ? `Updated loan installment "${cleanItem.name}"`
+          : `แก้ไขรายการผ่อน "${cleanItem.name}" แล้ว`
+        : isEn
+        ? `Added loan drawdown "${cleanItem.name}"`
+        : `เพิ่มรายการเบิกผ่อน "${cleanItem.name}" แล้ว`
+    );
+  };
+
+  const handleAddExtraPrepayment = (itemId: string, prepayment: LoanExtraPrepayment) => {
+    const cleanPrepayment: LoanExtraPrepayment = {
+      ...prepayment,
+      amount: roundCurrency(prepayment.amount),
+    };
+    if (cleanPrepayment.amount <= 0) return;
+
+    const targetItem = state.items.find((i) => i.id === itemId);
+    const asset = cleanPrepayment.assetId
+      ? state.assets.find((a) => a.id === cleanPrepayment.assetId)
+      : undefined;
+    const today = getTodayDateKey();
+
+    mutateState((prev) => {
+      const nextItems = prev.items.map((item) => {
+        if (item.id !== itemId) return item;
+        const existing = item.extraPrepayments ?? [];
+        return {
+          ...item,
+          extraPrepayments: [...existing, cleanPrepayment].sort((a, b) =>
+            a.date.localeCompare(b.date)
+          ),
+        };
+      });
+
+      const nextAssets = cleanPrepayment.assetId
+        ? prev.assets.map((a) =>
+            a.id === cleanPrepayment.assetId
+              ? {
+                  ...a,
+                  amount: roundCurrency(a.amount - cleanPrepayment.amount),
+                  updatedAt: today,
+                }
+              : a
+          )
+        : prev.assets;
+
+      const loanPaymentLog: LoanPaymentRecord[] =
+        targetItem?.loanLineId
+          ? [
+              {
+                id: `lpay-pre-${cleanPrepayment.id}`,
+                loanLineId: targetItem.loanLineId,
+                monthKey: cleanPrepayment.monthKey,
+                amount: cleanPrepayment.amount,
+                date: cleanPrepayment.date,
+                kind: 'prepayment',
+                debtItemIds: [itemId],
+                assetId: cleanPrepayment.assetId,
+                note: cleanPrepayment.note,
+              },
+              ...(prev.loanPayments ?? []),
+            ]
+          : prev.loanPayments ?? [];
+
+      return {
+        ...prev,
+        items: nextItems,
+        assets: nextAssets,
+        loanPayments: loanPaymentLog,
+        defaultCashAssetId: cleanPrepayment.assetId ?? prev.defaultCashAssetId,
+        isSampleData: false,
+      };
+    });
+
+    if (targetItem && asset) {
+      const nextBal = roundCurrency(asset.amount - cleanPrepayment.amount);
+      setStatusToast(
+        isEn
+          ? `Prepaid ${formatTHB(cleanPrepayment.amount)} on "${targetItem.name}" from ${asset.name} · Bal ${formatTHB(nextBal)}`
+          : `โปะตัดเงินต้น "${targetItem.name}" ${formatTHB(cleanPrepayment.amount)} จาก ${asset.name} · คงเหลือ ${formatTHB(nextBal)}`
+      );
+    } else if (targetItem) {
+      setStatusToast(
+        isEn
+          ? `Recorded ${formatTHB(cleanPrepayment.amount)} extra principal prepayment on "${targetItem.name}"`
+          : `บันทึกโปะตัดเงินต้น "${targetItem.name}" จำนวน ${formatTHB(cleanPrepayment.amount)} แล้ว`
+      );
+    }
+  };
+
+  const handleDeleteExtraPrepayment = (itemId: string, prepaymentId: string) => {
+    const targetItem = state.items.find((i) => i.id === itemId);
+    const targetPrepayment = targetItem?.extraPrepayments?.find((p) => p.id === prepaymentId);
+    if (!targetItem || !targetPrepayment) return;
+
+    const today = getTodayDateKey();
+    const refundedAsset = targetPrepayment.assetId
+      ? state.assets.find((a) => a.id === targetPrepayment.assetId)
+      : undefined;
+
+    mutateState((prev) => ({
+      ...prev,
+      items: prev.items.map((item) => {
+        if (item.id !== itemId) return item;
+        const remaining = (item.extraPrepayments ?? []).filter((p) => p.id !== prepaymentId);
+        return {
+          ...item,
+          extraPrepayments: remaining.length > 0 ? remaining : undefined,
+        };
+      }),
+      loanPayments: (prev.loanPayments ?? []).filter(
+        (p) => p.id !== `lpay-pre-${prepaymentId}`
+      ),
+      assets: targetPrepayment.assetId
+        ? prev.assets.map((a) =>
+            a.id === targetPrepayment.assetId
+              ? {
+                  ...a,
+                  amount: roundCurrency(a.amount + targetPrepayment.amount),
+                  updatedAt: today,
+                }
+              : a
+          )
+        : prev.assets,
+      isSampleData: false,
+    }));
+
+    setStatusToast(
+      refundedAsset
+        ? isEn
+          ? `Removed prepayment and refunded ${formatTHB(targetPrepayment.amount)} to ${refundedAsset.name}`
+          : `ลบรายการโปะและคืนเงิน ${formatTHB(targetPrepayment.amount)} เข้า ${refundedAsset.name} แล้ว`
+        : isEn
+        ? `Removed ${formatTHB(targetPrepayment.amount)} prepayment record`
+        : `ลบรายการโปะ ${formatTHB(targetPrepayment.amount)} แล้ว`
+    );
+  };
+
+  const handlePayLoanInstallments = (payment: LoanPaymentRecord) => {
+    const cleanPayment: LoanPaymentRecord = {
+      ...payment,
+      amount: roundCurrency(payment.amount),
+    };
+    if (cleanPayment.amount <= 0) return;
+
+    const line = (state.loanLines ?? []).find((l) => l.id === cleanPayment.loanLineId);
+    const asset = cleanPayment.assetId
+      ? state.assets.find((a) => a.id === cleanPayment.assetId)
+      : undefined;
+    const today = getTodayDateKey();
+    const itemIdSet = new Set(cleanPayment.debtItemIds ?? []);
+
+    mutateState((prev) => {
+      const nextItems =
+        itemIdSet.size > 0
+          ? prev.items.map((item) => {
+              if (!itemIdSet.has(item.id)) return item;
+              if (item.paidMonths.includes(cleanPayment.monthKey)) return item;
+              return {
+                ...item,
+                paidMonths: [...item.paidMonths, cleanPayment.monthKey].sort(),
+              };
+            })
+          : prev.items;
+
+      const nextAssets = cleanPayment.assetId
+        ? prev.assets.map((a) =>
+            a.id === cleanPayment.assetId
+              ? {
+                  ...a,
+                  amount: roundCurrency(a.amount - cleanPayment.amount),
+                  updatedAt: today,
+                }
+              : a
+          )
+        : prev.assets;
+
+      return {
+        ...prev,
+        items: nextItems,
+        assets: nextAssets,
+        loanPayments: [cleanPayment, ...(prev.loanPayments ?? [])],
+        defaultCashAssetId: cleanPayment.assetId ?? prev.defaultCashAssetId,
+        isSampleData: false,
+      };
+    });
+
+    if (line && asset) {
+      const nextBal = roundCurrency(asset.amount - cleanPayment.amount);
+      setStatusToast(
+        isEn
+          ? `Paid ${formatTHB(cleanPayment.amount)} for "${line.name}" from ${asset.name} · Bal ${formatTHB(nextBal)}`
+          : `ชำระงวดสินเชื่อ "${line.name}" ${formatTHB(cleanPayment.amount)} จาก ${asset.name} · คงเหลือ ${formatTHB(nextBal)}`
+      );
+    } else if (line) {
+      setStatusToast(
+        isEn
+          ? `Recorded ${formatTHB(cleanPayment.amount)} installment payment for "${line.name}"`
+          : `บันทึกชำระงวดสินเชื่อ "${line.name}" จำนวน ${formatTHB(cleanPayment.amount)} แล้ว`
+      );
+    }
+  };
+
+  const handleConfirmEarlyPayoff = (itemId: string, payoff: InstallmentEarlyPayoff) => {
+    const cleanPayoff: InstallmentEarlyPayoff = {
+      ...payoff,
+      principalClosed: roundCurrency(payoff.principalClosed),
+      nextMonthInterest: roundCurrency(payoff.nextMonthInterest),
+      totalAmount: roundCurrency(payoff.totalAmount),
+      interestSaved: roundCurrency(payoff.interestSaved),
+    };
+    const targetItem = state.items.find((i) => i.id === itemId);
+    if (!targetItem) return;
+
+    const asset =
+      cleanPayoff.settledImmediately && cleanPayoff.assetId
+        ? state.assets.find((a) => a.id === cleanPayoff.assetId)
+        : undefined;
+    const today = getTodayDateKey();
+
+    mutateState((prev) => {
+      const nextItems = prev.items.map((item) => {
+        if (item.id !== itemId) return item;
+        const paidMonths = cleanPayoff.settledImmediately
+          ? Array.from(new Set([...item.paidMonths, cleanPayoff.monthKey])).sort()
+          : item.paidMonths;
+        return {
+          ...item,
+          earlyPayoff: cleanPayoff,
+          paidMonths,
+        };
+      });
+
+      const nextAssets =
+        cleanPayoff.settledImmediately && cleanPayoff.assetId
+          ? prev.assets.map((a) =>
+              a.id === cleanPayoff.assetId
+                ? {
+                    ...a,
+                    amount: roundCurrency(a.amount - cleanPayoff.totalAmount),
+                    updatedAt: today,
+                  }
+                : a
+            )
+          : prev.assets;
+
+      return {
+        ...prev,
+        items: nextItems,
+        assets: nextAssets,
+        defaultCashAssetId:
+          cleanPayoff.settledImmediately && cleanPayoff.assetId
+            ? cleanPayoff.assetId
+            : prev.defaultCashAssetId,
+        isSampleData: false,
+      };
+    });
+
+    if (cleanPayoff.settledImmediately && asset) {
+      const nextBal = roundCurrency(asset.amount - cleanPayoff.totalAmount);
+      setStatusToast(
+        isEn
+          ? `Closed "${targetItem.name}" early (${formatTHB(cleanPayoff.totalAmount)}) from ${asset.name} · Saved ${formatTHB(cleanPayoff.interestSaved)} interest · Bal ${formatTHB(nextBal)}`
+          : `ปิดยอดตัดจบ "${targetItem.name}" ${formatTHB(cleanPayoff.totalAmount)} จาก ${asset.name} · ประหยัดดอกเบี้ย ${formatTHB(cleanPayoff.interestSaved)} · คงเหลือ ${formatTHB(nextBal)}`
+      );
+    } else if (cleanPayoff.settledImmediately) {
+      setStatusToast(
+        isEn
+          ? `Closed "${targetItem.name}" early (${formatTHB(cleanPayoff.totalAmount)}) · Saved ${formatTHB(cleanPayoff.interestSaved)} interest`
+          : `ปิดยอดตัดจบ "${targetItem.name}" ${formatTHB(cleanPayoff.totalAmount)} แล้ว · ประหยัดดอกเบี้ย ${formatTHB(cleanPayoff.interestSaved)}`
+      );
+    } else {
+      setStatusToast(
+        isEn
+          ? `Billed early payoff ${formatTHB(cleanPayoff.totalAmount)} for "${targetItem.name}" to card statement · Saved ${formatTHB(cleanPayoff.interestSaved)} interest`
+          : `ปิดยอดตัดจบ "${targetItem.name}" ${formatTHB(cleanPayoff.totalAmount)} ลงบิลบัตรแล้ว · ประหยัดดอกเบี้ย ${formatTHB(cleanPayoff.interestSaved)}`
+      );
+    }
+  };
+
+  const handleUndoEarlyPayoff = (itemId: string) => {
+    const targetItem = state.items.find((i) => i.id === itemId);
+    const payoff = targetItem?.earlyPayoff;
+    if (!targetItem || !payoff) return;
+
+    const today = getTodayDateKey();
+    const refundedAsset =
+      payoff.settledImmediately && payoff.assetId
+        ? state.assets.find((a) => a.id === payoff.assetId)
+        : undefined;
+
+    mutateState((prev) => ({
+      ...prev,
+      items: prev.items.map((item) => {
+        if (item.id !== itemId) return item;
+        return {
+          ...item,
+          earlyPayoff: undefined,
+          paidMonths: payoff.settledImmediately
+            ? item.paidMonths.filter((m) => m !== payoff.monthKey)
+            : item.paidMonths,
+        };
+      }),
+      assets:
+        payoff.settledImmediately && payoff.assetId
+          ? prev.assets.map((a) =>
+              a.id === payoff.assetId
+                ? {
+                    ...a,
+                    amount: roundCurrency(a.amount + payoff.totalAmount),
+                    updatedAt: today,
+                  }
+                : a
+            )
+          : prev.assets,
+      isSampleData: false,
+    }));
+
+    setStatusToast(
+      refundedAsset
+        ? isEn
+          ? `Undid early payoff for "${targetItem.name}" and refunded ${formatTHB(payoff.totalAmount)} to ${refundedAsset.name}`
+          : `ยกเลิกปิดยอดตัดจบ "${targetItem.name}" และคืนเงิน ${formatTHB(payoff.totalAmount)} เข้า ${refundedAsset.name} แล้ว`
+        : isEn
+        ? `Undid early payoff for "${targetItem.name}" — normal installments resumed`
+        : `ยกเลิกปิดยอดตัดจบ "${targetItem.name}" แล้ว · กลับไปผ่อนตามงวดปกติ`
+    );
+  };
+
   const handleSaveReceivable = (saved: ReceivableItem) => {
     const cleanSaved: ReceivableItem = {
       ...saved,
@@ -1285,8 +1714,9 @@ export default function App() {
   };
 
   const handleEditItem = (item: DebtItem) => {
-    setEditingItem(item);
-    setModalDefaultCategory(item.category);
+    const canonical = state.items.find((i) => i.id === item.id) ?? item;
+    setEditingItem(canonical);
+    setModalDefaultCategory(canonical.category);
     setModalDefaultCardId(undefined);
     setModalOpen(true);
   };
@@ -1860,6 +2290,8 @@ export default function App() {
                     summary={activeSummary}
                     items={state.items}
                     creditCards={state.creditCards}
+                    loanLines={state.loanLines ?? []}
+                    loanPayments={state.loanPayments ?? []}
                     incomes={state.incomes}
                     expenses={state.expenses}
                     expensePresets={state.expensePresets}
@@ -1883,6 +2315,14 @@ export default function App() {
                     onSaveCard={handleSaveCard}
                     onDeleteCard={handleDeleteCard}
                     onPayCardBill={handlePayCardBill}
+                    onSaveLoanLine={handleSaveLoanLine}
+                    onDeleteLoanLine={handleDeleteLoanLine}
+                    onSaveLoanDrawdown={handleSaveLoanDrawdown}
+                    onAddExtraPrepayment={handleAddExtraPrepayment}
+                    onDeleteExtraPrepayment={handleDeleteExtraPrepayment}
+                    onPayLoanInstallments={handlePayLoanInstallments}
+                    onConfirmEarlyPayoff={handleConfirmEarlyPayoff}
+                    onUndoEarlyPayoff={handleUndoEarlyPayoff}
                     onSaveIncome={handleSaveIncome}
                     onDeleteIncome={handleDeleteIncome}
                     onToggleIncomeDeposit={handleToggleIncomeDeposit}

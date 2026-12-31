@@ -7,6 +7,7 @@ import {
   Pencil,
   Plus,
   RotateCcw,
+  Scissors,
   Trash2,
   Wallet,
   X,
@@ -25,10 +26,15 @@ import {
   ExpenseCategory,
   ExpensePreset,
   IncomeItem,
+  InstallmentEarlyPayoff,
+  InstallmentLoanLine,
+  LoanExtraPrepayment,
+  LoanPaymentRecord,
   MonthSummary,
   ReceivableItem,
 } from '../types/debt';
 import {
+  calculateEarlyPayoffQuote,
   formatCurrencyInputValue,
   formatDateDisplay,
   formatNumber,
@@ -46,6 +52,8 @@ import {
 import { t } from '../utils/i18n';
 import { DailyExpensePanel } from './DailyExpensePanel';
 import { DebtLedger, LedgerFilter } from './DebtLedger';
+import { EarlyPayoffModal } from './EarlyPayoffModal';
+import { InstallmentLoansPanel } from './InstallmentLoansPanel';
 import { ModalPortal } from './ModalPortal';
 import { ThaiDatePicker } from './ThaiDatePicker';
 
@@ -56,7 +64,7 @@ function clampDateToMonth(monthKey: string, day: number): string {
   return `${monthKey}-${String(safeDay).padStart(2, '0')}`;
 }
 
-export type DebtsSubTab = 'debts' | 'cards' | 'income' | 'expenses';
+export type DebtsSubTab = 'debts' | 'cards' | 'loans' | 'income' | 'expenses';
 
 interface DebtsAndCardsTabProps {
   subTab: DebtsSubTab;
@@ -66,6 +74,8 @@ interface DebtsAndCardsTabProps {
   summary: MonthSummary;
   items: DebtItem[];
   creditCards: CreditCardItem[];
+  loanLines?: InstallmentLoanLine[];
+  loanPayments?: LoanPaymentRecord[];
   incomes: IncomeItem[];
   expenses: DailyExpenseItem[];
   assets: AssetItem[];
@@ -86,6 +96,14 @@ interface DebtsAndCardsTabProps {
   onSaveCard: (card: CreditCardItem) => void;
   onDeleteCard: (cardId: string) => void;
   onPayCardBill: (payment: CardPaymentRecord) => void;
+  onSaveLoanLine?: (line: InstallmentLoanLine, initialDrawdown?: DebtItem) => void;
+  onDeleteLoanLine?: (loanLineId: string, deleteLinkedDebts: boolean) => void;
+  onSaveLoanDrawdown?: (item: DebtItem) => void;
+  onAddExtraPrepayment?: (itemId: string, prepayment: LoanExtraPrepayment) => void;
+  onDeleteExtraPrepayment?: (itemId: string, prepaymentId: string) => void;
+  onPayLoanInstallments?: (payment: LoanPaymentRecord) => void;
+  onConfirmEarlyPayoff?: (itemId: string, payoff: InstallmentEarlyPayoff) => void;
+  onUndoEarlyPayoff?: (itemId: string) => void;
   onSaveIncome: (income: IncomeItem) => void;
   onDeleteIncome: (incomeId: string) => void;
   onToggleIncomeDeposit: (incomeId: string, monthKey: string, overrideAssetId?: string) => void;
@@ -149,6 +167,8 @@ export function DebtsAndCardsTab({
   summary,
   items,
   creditCards,
+  loanLines = [],
+  loanPayments = [],
   incomes,
   expenses,
   assets,
@@ -169,6 +189,14 @@ export function DebtsAndCardsTab({
   onSaveCard,
   onDeleteCard,
   onPayCardBill,
+  onSaveLoanLine,
+  onDeleteLoanLine,
+  onSaveLoanDrawdown,
+  onAddExtraPrepayment,
+  onDeleteExtraPrepayment,
+  onPayLoanInstallments,
+  onConfirmEarlyPayoff,
+  onUndoEarlyPayoff,
   onSaveIncome,
   onDeleteIncome,
   onToggleIncomeDeposit,
@@ -180,6 +208,21 @@ export function DebtsAndCardsTab({
   onUpdateCategoryBudget,
 }: DebtsAndCardsTabProps) {
   const isEn = lang === 'en';
+  const [openAddLoanTrigger, setOpenAddLoanTrigger] = useState(0);
+  const [earlyPayoffTargetId, setEarlyPayoffTargetId] = useState<string | null>(null);
+
+  const earlyPayoffTarget = useMemo(
+    () => (earlyPayoffTargetId ? items.find((i) => i.id === earlyPayoffTargetId) ?? null : null),
+    [earlyPayoffTargetId, items]
+  );
+
+  const earlyPayoffCard = useMemo(
+    () =>
+      earlyPayoffTarget?.cardId
+        ? creditCards.find((c) => c.id === earlyPayoffTarget.cardId)
+        : undefined,
+    [earlyPayoffTarget, creditCards]
+  );
 
   const cashAssets = useMemo(
     () =>
@@ -466,6 +509,11 @@ export function DebtsAndCardsTab({
             [
               { id: 'debts', label: t(lang, 'subDebts'), count: summary.entries.length },
               { id: 'cards', label: t(lang, 'subCards'), count: creditCards.length },
+              {
+                id: 'loans',
+                label: isEn ? 'Installment Loans' : 'สินเชื่อผ่อน',
+                count: loanLines.length,
+              },
               { id: 'income', label: t(lang, 'subIncome'), count: activeIncomes.length },
               {
                 id: 'expenses',
@@ -521,6 +569,17 @@ export function DebtsAndCardsTab({
           </button>
         )}
 
+        {subTab === 'loans' && (
+          <button
+            type="button"
+            onClick={() => setOpenAddLoanTrigger((c) => c + 1)}
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#181816] hover:bg-slate-800 dark:hover:bg-white rounded-full transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+            {isEn ? 'Add Installment Loan' : 'เพิ่มวงเงินสินเชื่อผ่อน'}
+          </button>
+        )}
+
         {subTab === 'income' && (
           <button
             type="button"
@@ -539,12 +598,38 @@ export function DebtsAndCardsTab({
           summary={summary}
           lang={lang}
           creditCards={creditCards}
+          loanLines={loanLines}
           filter={ledgerFilter}
           onFilterChange={onLedgerFilterChange}
           onTogglePaid={onTogglePaid}
           onEditItem={onEditItem}
           onDeleteItem={onDeleteItem}
           onOpenAdd={(cat) => onOpenAddDebt(cat)}
+          onOpenEarlyPayoff={
+            onConfirmEarlyPayoff ? (item) => setEarlyPayoffTargetId(item.id) : undefined
+          }
+        />
+      )}
+
+      {/* Sub-Tab 3: Installment Loans */}
+      {subTab === 'loans' && onSaveLoanLine && onDeleteLoanLine && onSaveLoanDrawdown && onAddExtraPrepayment && onDeleteExtraPrepayment && onPayLoanInstallments && (
+        <InstallmentLoansPanel
+          lang={lang}
+          activeMonth={activeMonth}
+          loanLines={loanLines}
+          items={items}
+          loanPayments={loanPayments}
+          assets={assets}
+          defaultCashAssetId={defaultCashAssetId}
+          onSaveLoanLine={onSaveLoanLine}
+          onDeleteLoanLine={onDeleteLoanLine}
+          onSaveDrawdown={onSaveLoanDrawdown}
+          onDeleteDrawdown={onDeleteItem}
+          onAddExtraPrepayment={onAddExtraPrepayment}
+          onDeleteExtraPrepayment={onDeleteExtraPrepayment}
+          onPayLoanInstallments={onPayLoanInstallments}
+          onOpenEarlyPayoff={(item) => setEarlyPayoffTargetId(item.id)}
+          openAddTrigger={openAddLoanTrigger}
         />
       )}
 
@@ -864,6 +949,89 @@ export function DebtsAndCardsTab({
                               )}
                             </div>
                           )}
+
+                          {/* Linked Card Installments with 1-click Early Lump-Sum Payoff */}
+                          {onConfirmEarlyPayoff && (() => {
+                            const cardInstallments = usage.linkedItems.filter(
+                              (inst) => inst.category === 'installment'
+                            );
+                            if (cardInstallments.length === 0) return null;
+                            return (
+                              <div
+                                className={`mt-3 pt-2.5 border-t space-y-1.5 ${
+                                  isIvory ? 'border-[#181816]/12' : 'border-white/10'
+                                }`}
+                              >
+                                <div
+                                  className={`text-[10px] font-medium uppercase tracking-wider ${
+                                    isIvory ? 'text-[#57564F]' : 'text-white/50'
+                                  }`}
+                                >
+                                  {isEn
+                                    ? `Card Installments (${cardInstallments.length})`
+                                    : `รายการผ่อนในบัตร (${cardInstallments.length})`}
+                                </div>
+                                <div className="space-y-1.5 max-h-32 overflow-y-auto pr-0.5">
+                                  {cardInstallments.map((inst) => {
+                                    const quote = calculateEarlyPayoffQuote(inst, activeMonth);
+                                    const isClosedEarly = Boolean(inst.earlyPayoff);
+                                    if (!isClosedEarly && quote.remainingInstallmentsCleared <= 0) {
+                                      return null;
+                                    }
+                                    return (
+                                      <div
+                                        key={inst.id}
+                                        className={`flex items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-[11px] ${
+                                          isIvory
+                                            ? 'bg-[#181816]/[0.05] text-[#181816]'
+                                            : 'bg-white/[0.06] text-white'
+                                        }`}
+                                      >
+                                        <div className="min-w-0">
+                                          <div className="font-medium truncate">{inst.name}</div>
+                                          <div
+                                            className={`text-[10px] font-mono tabular-nums ${
+                                              isIvory ? 'text-[#57564F]' : 'text-white/55'
+                                            }`}
+                                          >
+                                            {isClosedEarly
+                                              ? isEn
+                                                ? `Closed early · ${formatTHB(inst.earlyPayoff!.totalAmount)}`
+                                                : `ปิดยอดตัดจบแล้ว · ${formatTHB(inst.earlyPayoff!.totalAmount)}`
+                                              : isEn
+                                              ? `Close: ${formatTHB(quote.totalPayoff)} (${quote.remainingInstallmentsCleared} mos left)`
+                                              : `ปิดจบ: ${formatTHB(quote.totalPayoff)} (เหลือ ${quote.remainingInstallmentsCleared} งวด)`}
+                                          </div>
+                                        </div>
+                                        <button
+                                          type="button"
+                                          onClick={() => setEarlyPayoffTargetId(inst.id)}
+                                          className={`inline-flex items-center gap-1 px-2 py-1 text-[10px] font-medium rounded-full transition-colors cursor-pointer shrink-0 whitespace-nowrap ${
+                                            isClosedEarly
+                                              ? isIvory
+                                                ? 'bg-emerald-800/15 text-emerald-900 hover:bg-emerald-800/25'
+                                                : 'bg-emerald-400/20 text-emerald-200 hover:bg-emerald-400/30'
+                                              : isIvory
+                                              ? 'bg-amber-900/15 text-amber-900 hover:bg-amber-900/25'
+                                              : 'bg-amber-300/20 text-amber-200 border border-amber-300/25 hover:bg-amber-300/30'
+                                          }`}
+                                        >
+                                          <Scissors className="w-2.5 h-2.5" aria-hidden="true" />
+                                          {isClosedEarly
+                                            ? isEn
+                                              ? 'Details'
+                                              : 'ดู/ยกเลิก'
+                                            : isEn
+                                            ? 'Close Early'
+                                            : 'ปิดยอดตัดจบ'}
+                                        </button>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            );
+                          })()}
                         </div>
                       </div>
 
@@ -1761,6 +1929,31 @@ export function DebtsAndCardsTab({
             </div>
           </div>
         </ModalPortal>
+      )}
+
+      {/* Credit Card / Installment Early Lump-Sum Payoff Modal */}
+      {onConfirmEarlyPayoff && (
+        <EarlyPayoffModal
+          item={earlyPayoffTarget}
+          activeMonth={activeMonth}
+          lang={lang}
+          creditCard={earlyPayoffCard}
+          assets={assets}
+          defaultCashAssetId={defaultCashAssetId}
+          onClose={() => setEarlyPayoffTargetId(null)}
+          onConfirmPayoff={(itemId, payoff) => {
+            onConfirmEarlyPayoff(itemId, payoff);
+            setEarlyPayoffTargetId(null);
+          }}
+          onUndoPayoff={
+            onUndoEarlyPayoff
+              ? (itemId) => {
+                  onUndoEarlyPayoff(itemId);
+                  setEarlyPayoffTargetId(null);
+                }
+              : undefined
+          }
+        />
       )}
     </div>
   );

@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react';
-import { CalendarClock, Check, CreditCard, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { CalendarClock, Check, CreditCard, Landmark, Pencil, Plus, Scissors, Trash2, X } from 'lucide-react';
 import {
   ActiveDebtEntry,
   AppLanguage,
   CreditCardItem,
   DebtCategory,
   DebtItem,
+  InstallmentLoanLine,
   MonthSummary,
 } from '../types/debt';
 import {
@@ -24,12 +25,14 @@ interface DebtLedgerProps {
   summary: MonthSummary;
   lang: AppLanguage;
   creditCards: CreditCardItem[];
+  loanLines?: InstallmentLoanLine[];
   filter: LedgerFilter;
   onFilterChange: (next: LedgerFilter) => void;
   onTogglePaid: (itemId: string) => void;
   onEditItem: (item: DebtItem) => void;
   onDeleteItem: (itemId: string) => void;
   onOpenAdd: (defaultCategory?: DebtCategory) => void;
+  onOpenEarlyPayoff?: (item: DebtItem) => void;
 }
 
 const FILTERS: LedgerFilter[] = ['all', 'installment', 'fixed', 'oneoff'];
@@ -38,12 +41,14 @@ export function DebtLedger({
   summary,
   lang,
   creditCards,
+  loanLines = [],
   filter,
   onFilterChange,
   onTogglePaid,
   onEditItem,
   onDeleteItem,
   onOpenAdd,
+  onOpenEarlyPayoff,
 }: DebtLedgerProps) {
   const [previewImage, setPreviewImage] = useState<{ src: string; title: string } | null>(null);
   const [scheduleItem, setScheduleItem] = useState<DebtItem | null>(null);
@@ -53,6 +58,12 @@ export function DebtLedger({
     for (const c of creditCards) map.set(c.id, c);
     return map;
   }, [creditCards]);
+
+  const loanLineMap = useMemo(() => {
+    const map = new Map<string, InstallmentLoanLine>();
+    for (const l of loanLines) map.set(l.id, l);
+    return map;
+  }, [loanLines]);
 
   const counts = useMemo(() => {
     const map: Record<LedgerFilter, number> = {
@@ -157,8 +168,10 @@ export function DebtLedger({
               activeMonth={summary.monthKey}
               lang={lang}
               linkedCard={entry.item.cardId ? cardMap.get(entry.item.cardId) : undefined}
+              linkedLoanLine={entry.item.loanLineId ? loanLineMap.get(entry.item.loanLineId) : undefined}
               onPreviewImage={(src, title) => setPreviewImage({ src, title })}
               onOpenSchedule={() => setScheduleItem(entry.item)}
+              onOpenEarlyPayoff={onOpenEarlyPayoff ? () => onOpenEarlyPayoff(entry.item) : undefined}
               onTogglePaid={() => onTogglePaid(entry.item.id)}
               onEdit={() => onEditItem(entry.item)}
               onDelete={() => onDeleteItem(entry.item.id)}
@@ -243,8 +256,10 @@ interface LedgerRowProps {
   activeMonth: string;
   lang: AppLanguage;
   linkedCard?: CreditCardItem;
+  linkedLoanLine?: InstallmentLoanLine;
   onPreviewImage: (src: string, title: string) => void;
   onOpenSchedule: () => void;
+  onOpenEarlyPayoff?: () => void;
   onTogglePaid: () => void;
   onEdit: () => void;
   onDelete: () => void;
@@ -255,8 +270,10 @@ function LedgerRow({
   activeMonth,
   lang,
   linkedCard,
+  linkedLoanLine,
   onPreviewImage,
   onOpenSchedule,
+  onOpenEarlyPayoff,
   onTogglePaid,
   onEdit,
   onDelete,
@@ -298,7 +315,12 @@ function LedgerRow({
           >
             {item.name}
           </span>
-          {entry.isFinalMonth && !isPaid && (
+          {entry.item.earlyPayoff && (
+            <span className="text-xs font-medium text-amber-700 dark:text-amber-300 whitespace-nowrap">
+              {lang === 'en' ? 'Closed Early' : 'ปิดยอดตัดจบแล้ว'}
+            </span>
+          )}
+          {entry.isFinalMonth && !isPaid && !entry.item.earlyPayoff && (
             <span className="text-xs font-medium text-emerald-700 dark:text-emerald-300 whitespace-nowrap">
               {lang === 'en' ? 'Final month' : 'งวดสุดท้าย'}
             </span>
@@ -313,6 +335,15 @@ function LedgerRow({
               <span className="inline-flex items-center gap-1 text-slate-700 dark:text-white/75">
                 <CreditCard className="w-3 h-3" aria-hidden="true" />
                 {linkedCard.name}
+              </span>
+            </>
+          )}
+          {linkedLoanLine && (
+            <>
+              <span aria-hidden="true" className="text-slate-400 dark:text-white/25">·</span>
+              <span className="inline-flex items-center gap-1 text-sky-700 dark:text-sky-300">
+                <Landmark className="w-3 h-3" aria-hidden="true" />
+                {linkedLoanLine.name}
               </span>
             </>
           )}
@@ -396,6 +427,28 @@ function LedgerRow({
               <CalendarClock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span>{lang === 'en' ? 'Amortization Schedule' : 'ดูตารางผ่อน/ตัดต้น'}</span>
             </button>
+            {onOpenEarlyPayoff && (
+              <button
+                type="button"
+                onClick={onOpenEarlyPayoff}
+                className={`inline-flex items-center gap-1 text-[11px] font-medium hover:underline underline-offset-4 cursor-pointer whitespace-nowrap ${
+                  item.earlyPayoff
+                    ? 'text-emerald-700 dark:text-emerald-300'
+                    : 'text-amber-700 dark:text-amber-300'
+                }`}
+              >
+                <Scissors className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>
+                  {item.earlyPayoff
+                    ? lang === 'en'
+                      ? 'View / Undo Close'
+                      : 'ดู/ยกเลิกปิดยอด'
+                    : lang === 'en'
+                    ? 'Close Early'
+                    : 'ปิดยอดตัดจบ'}
+                </span>
+              </button>
+            )}
           </div>
         )}
       </div>

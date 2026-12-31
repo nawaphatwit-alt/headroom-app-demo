@@ -3,6 +3,7 @@ import { CalendarClock, CheckCircle2, Circle, Sparkles, X } from 'lucide-react';
 import { AppLanguage, DebtItem } from '../types/debt';
 import {
   buildInstallmentAmortization,
+  formatDateDisplay,
   formatThaiMonthShort,
   formatTHB,
   roundCurrency,
@@ -282,12 +283,22 @@ export function InstallmentAmortizationDetail({
                       </span>
                     </td>
                     <td className="py-2.5 px-2.5 whitespace-nowrap">
-                      <span className={isCurrent ? 'font-semibold text-sky-700 dark:text-[#FAF8EC]' : ''}>
+                      <div className={isCurrent ? 'font-semibold text-sky-700 dark:text-[#FAF8EC]' : ''}>
                         {formatThaiMonthShort(row.monthKey, lang)}
-                      </span>
+                      </div>
+                      {row.paymentDate && (
+                        <div className="text-[10px] font-mono text-slate-400 dark:text-white/45">
+                          {formatDateDisplay(row.paymentDate, lang)}
+                        </div>
+                      )}
                     </td>
                     <td className="py-2.5 px-2.5 whitespace-nowrap">
-                      {isPaid ? (
+                      {row.isEarlyPayoffRow ? (
+                        <span className="inline-flex items-center gap-1 text-amber-700 dark:text-amber-300 font-medium">
+                          <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                          <span>{isEn ? 'Closed Early' : 'ปิดยอดตัดจบ'}</span>
+                        </span>
+                      ) : isPaid ? (
                         <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-300/85">
                           <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                           <span>{isEn ? 'Paid' : 'จ่ายแล้ว'}</span>
@@ -305,7 +316,12 @@ export function InstallmentAmortizationDetail({
                       )}
                     </td>
                     <td className="py-2.5 px-2.5 text-right font-mono tabular-nums whitespace-nowrap sensitive-value">
-                      {formatTHB(row.payment)}
+                      <div>{formatTHB(row.payment)}</div>
+                      {row.extraPrepayment && row.extraPrepayment > 0 && (
+                        <div className="text-[10px] text-emerald-700 dark:text-emerald-300">
+                          +{isEn ? 'Extra' : 'โปะ'} {formatTHB(row.extraPrepayment)}
+                        </div>
+                      )}
                     </td>
                     <td
                       className={`py-2.5 px-2.5 text-right font-mono tabular-nums whitespace-nowrap sensitive-value ${

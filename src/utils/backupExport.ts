@@ -74,6 +74,10 @@ export function exportDebtsAsCsv(state: FinanceState, lang: AppLanguage): string
   for (const card of state.creditCards) {
     cardMap.set(card.id, card.name);
   }
+  const loanLineMap = new Map<string, string>();
+  for (const line of state.loanLines ?? []) {
+    loanLineMap.set(line.id, line.name);
+  }
 
   const headers = isEn
     ? [
@@ -88,7 +92,7 @@ export function exportDebtsAsCsv(state: FinanceState, lang: AppLanguage): string
         'Interest Type',
         'Annual Rate (%)',
         'Principal (THB)',
-        'Credit Card',
+        'Card / Loan Line',
         'Note',
       ]
     : [
@@ -103,7 +107,7 @@ export function exportDebtsAsCsv(state: FinanceState, lang: AppLanguage): string
         'รูปแบบดอกเบี้ย',
         'อัตราดอกเบี้ย (%/ปี)',
         'เงินต้น (บาท)',
-        'บัตรเครดิต',
+        'บัตร / วงเงินสินเชื่อ',
         'หมายเหตุ',
       ];
 
@@ -112,6 +116,11 @@ export function exportDebtsAsCsv(state: FinanceState, lang: AppLanguage): string
   for (const item of state.items) {
     const isInst = item.category === 'installment';
     const metrics = isInst ? getInstallmentMetrics(item) : null;
+    const sourceLabel = item.cardId
+      ? cardMap.get(item.cardId) ?? ''
+      : item.loanLineId
+      ? loanLineMap.get(item.loanLineId) ?? ''
+      : '';
     rows.push([
       item.name,
       getCategoryLabel(item.category, lang),
@@ -124,7 +133,7 @@ export function exportDebtsAsCsv(state: FinanceState, lang: AppLanguage): string
       isInst ? getInterestLabel(item.interestType ?? 'zero', lang) : '-',
       isInst ? item.interestRate ?? 0 : '',
       isInst && item.principal !== undefined ? item.principal.toFixed(2) : '',
-      item.cardId ? cardMap.get(item.cardId) ?? '' : '',
+      sourceLabel,
       item.note ?? '',
     ]);
   }
