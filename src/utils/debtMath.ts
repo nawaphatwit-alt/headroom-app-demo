@@ -2,6 +2,7 @@ import {
   ActiveDebtEntry,
   AppLanguage,
   AssetCategory,
+  AssetItem,
   CardNetwork,
   CardPaymentRecord,
   CreditCardItem,
@@ -1414,6 +1415,7 @@ export interface WealthAnalytics {
   nonLiquidTotal: number;
   installmentLiabilities: number;
   cardManualLiabilities: number;
+  loanManualLiabilities: number;
   totalLiabilities: number;
   netWorth: number;
   monthlyEssentialBurn: number;
@@ -1470,7 +1472,22 @@ export function buildWealthAnalytics(
     }, 0)
   );
 
-  const totalLiabilities = roundCurrency(installmentLiabilities + cardManualLiabilities);
+  const loanLines = state.loanLines ?? [];
+  const loanPayments = state.loanPayments ?? [];
+  const loanManualLiabilities = roundCurrency(
+    loanLines.reduce((sum, line) => {
+      const initBal = Math.max(0, line.initialUsedBalance ?? 0);
+      if (initBal <= 0) return sum;
+      const paidAgainstPrior = loanPayments
+        .filter((p) => p.loanLineId === line.id && (!p.debtItemIds || p.debtItemIds.length === 0))
+        .reduce((pSum, p) => pSum + Math.max(0, p.amount), 0);
+      return sum + Math.max(0, initBal - paidAgainstPrior);
+    }, 0)
+  );
+
+  const totalLiabilities = roundCurrency(
+    installmentLiabilities + cardManualLiabilities + loanManualLiabilities
+  );
   const netWorth = roundCurrency(totalAssets - totalLiabilities);
 
   const monthlyEssentialBurn = roundCurrency(
@@ -1746,6 +1763,7 @@ export function buildWealthAnalytics(
     nonLiquidTotal,
     installmentLiabilities,
     cardManualLiabilities,
+    loanManualLiabilities,
     totalLiabilities,
     netWorth,
     monthlyEssentialBurn,
@@ -2729,6 +2747,174 @@ export function buildReceivablesSummary(
     borrowers,
   };
 }
+
+export interface ToggleDebtPaidResult {
+  nextItems: DebtItem[];
+  nextAssets: AssetItem[];
+  itemName?: string;
+  markedPaid: boolean;
+  /** Negative when cash was deducted, positive when cash was refunded, 0 when no cash account moved */
+  cashDelta: number;
+  affectedAssetName?: string;
+  affectedAssetBalance?: number;
+  hasRegularCashAccount: boolean;
+}
+
+/**
+ * Pure state transition for ticking/unticking a monthly bill (installment loan, Fix bill,
+ * general installment, or one-off) as paid with exact reversible cash-account reconciliation.
+ * Strictly excludes hidden Emergency Vault accounts and prevents double-deduction when a
+ * partial loan bill payment was already logged for the same month.
+ */
+export function applyToggleDebtPaid(
+  items: DebtItem[],
+  assets: AssetItem[],
+  loanPayments: LoanPaymentRecord[],
+  defaultCashAssetId: string | undefined,
+  itemId: string,
+  monthKey: string,
+  todayKey: string = getTodayDateKey()
+): ToggleDebtPaidResult {
+  const target = items.find((i) => i.id === itemId);
+  const regularCashAssets = assets.filter(
+    (a) => !a.isEmergencyFund && (a.category === 'cash' || a.category === 'deposit')
+  );
+  const hasRegularCashAccount = regularCashAssets.length > 0;
+
+  if (!target) {
+    return {
+      nextItems: items,
+      nextAssets: assets,
+      markedPaid: false,
+      cashDelta: 0,
+      hasRegularCashAccount,
+    };
+  }
+
+  const alreadyPaid = target.paidMonths.includes(monthKey);
+
+  // Branch 1: Untick (Mark Unpaid) -> exact refund using recorded paidCashRecords[monthKey]
+  if (alreadyPaid) {
+    const cashRec = target.paidCashRecords?.[monthKey];
+    const refundAsset = cashRec
+      ? assets.find((a) => a.id === cashRec.assetId && !a.isEmergencyFund)
+      : undefined;
+    const refundAmount =
+      cashRec && refundAsset && cashRec.amount > 0 ? roundCurrency(cashRec.amount) : 0;
+    const nextBalance =
+      refundAsset && refundAmount > 0
+        ? roundCurrency(refundAsset.amount + refundAmount)
+        : undefined;
+
+    const nextAssets =
+      refundAsset && refundAmount > 0 && nextBalance !== undefined
+        ? assets.map((a) =>
+            a.id === refundAsset.id ? { ...a, amount: nextBalance, updatedAt: todayKey } : a
+          )
+        : assets;
+
+    const nextItems = items.map((item) => {
+      if (item.id !== itemId) return item;
+      const nextPaidMonths = item.paidMonths.filter((m) => m !== monthKey);
+      const restRecords = { ...(item.paidCashRecords ?? {}) };
+      delete restRecords[monthKey];
+      return {
+        ...item,
+        paidMonths: nextPaidMonths,
+        paidCashRecords: Object.keys(restRecords).length > 0 ? restRecords : undefined,
+      };
+    });
+
+    return {
+      nextItems,
+      nextAssets,
+      itemName: target.name,
+      markedPaid: false,
+      cashDelta: refundAmount,
+      affectedAssetName: refundAmount > 0 ? refundAsset?.name : undefined,
+      affectedAssetBalance: nextBalance,
+      hasRegularCashAccount,
+    };
+  }
+
+  // Branch 2: Tick (Mark Paid) -> compute remaining unpaid amount & deduct from primary regular cash account
+  let partialAlreadyPaid = 0;
+  if (target.loanLineId) {
+    const monthLoanInstallmentPays = loanPayments.filter(
+      (p) =>
+        p.loanLineId === target.loanLineId &&
+        p.monthKey === monthKey &&
+        p.kind === 'installment' &&
+        p.debtItemIds.includes(target.id)
+    );
+    for (const p of monthLoanInstallmentPays) {
+      if (p.debtItemIds.length <= 1) {
+        partialAlreadyPaid = roundCurrency(partialAlreadyPaid + Math.max(0, p.amount));
+      } else {
+        const groupTotal = p.debtItemIds.reduce((sum, id) => {
+          const found = items.find((x) => x.id === id);
+          return sum + Math.max(0, found?.amount ?? 0);
+        }, 0);
+        if (groupTotal > 0) {
+          partialAlreadyPaid = roundCurrency(
+            partialAlreadyPaid + Math.max(0, p.amount) * (Math.max(0, target.amount) / groupTotal)
+          );
+        }
+      }
+    }
+  }
+
+  const deductAmount = roundCurrency(Math.max(0, target.amount - partialAlreadyPaid));
+  const preferredId = defaultCashAssetId || regularCashAssets[0]?.id;
+  const targetAsset =
+    regularCashAssets.find((a) => a.id === preferredId) ?? regularCashAssets[0];
+
+  const shouldDeductCash = Boolean(targetAsset && deductAmount > 0);
+  const nextBalance =
+    shouldDeductCash && targetAsset
+      ? roundCurrency(targetAsset.amount - deductAmount)
+      : undefined;
+
+  const nextAssets =
+    shouldDeductCash && targetAsset && nextBalance !== undefined
+      ? assets.map((a) =>
+          a.id === targetAsset.id ? { ...a, amount: nextBalance, updatedAt: todayKey } : a
+        )
+      : assets;
+
+  const nextItems = items.map((item) => {
+    if (item.id !== itemId) return item;
+    const nextPaidMonths = [...item.paidMonths, monthKey].sort();
+    const nextRecords =
+      shouldDeductCash && targetAsset
+        ? {
+            ...(item.paidCashRecords ?? {}),
+            [monthKey]: {
+              assetId: targetAsset.id,
+              amount: deductAmount,
+              paidAt: todayKey,
+            },
+          }
+        : item.paidCashRecords;
+    return {
+      ...item,
+      paidMonths: nextPaidMonths,
+      paidCashRecords: nextRecords,
+    };
+  });
+
+  return {
+    nextItems,
+    nextAssets,
+    itemName: target.name,
+    markedPaid: true,
+    cashDelta: shouldDeductCash ? -deductAmount : 0,
+    affectedAssetName: shouldDeductCash ? targetAsset?.name : undefined,
+    affectedAssetBalance: nextBalance,
+    hasRegularCashAccount,
+  };
+}
+
 
 
 

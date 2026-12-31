@@ -267,6 +267,15 @@ export interface GoalItem {
   note?: string;
 }
 
+export interface DebtPaidCashRecord {
+  /** Regular (non-emergency) cash/deposit asset ID deducted when marking this month paid */
+  assetId: string;
+  /** Exact amount deducted from that asset (used for accurate undo) */
+  amount: number;
+  /** YYYY-MM-DD date when the payment was ticked */
+  paidAt: string;
+}
+
 export interface DebtItem {
   id: string;
   name: string;
@@ -305,6 +314,8 @@ export interface DebtItem {
   imageUrl?: string;
   /** YYYY-MM keys marked as paid */
   paidMonths: string[];
+  /** Per-month (YYYY-MM) recorded cash-account deductions for exact 1-click undo */
+  paidCashRecords?: Record<string, DebtPaidCashRecord>;
   /** Optional short note */
   note?: string;
 }

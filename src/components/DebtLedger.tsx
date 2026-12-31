@@ -104,8 +104,8 @@ export function DebtLedger({
           </h2>
           <p className="text-xs text-slate-600 dark:text-white/60 mt-0.5">
             {lang === 'en'
-              ? 'Toggle each item when paid — remaining installment balance updates automatically.'
-              : 'สลับปุ่มด้านขวาของแต่ละรายการเพื่อติ๊กจ่ายแล้ว ยอดหนี้ผ่อนคงเหลือจะตัดงวดให้อัตโนมัติ'}
+              ? 'Toggle each item when paid — auto-deducts from your primary cash account (untick to refund) and updates remaining balance.'
+              : 'สลับปุ่มด้านขวาเพื่อจ่ายบิล — หักจากบัญชีเงินสดหลักอัตโนมัติ (ติ๊กออกคืนเงินให้) และตัดงวดผ่อนคงเหลือทันที'}
           </p>
         </div>
 

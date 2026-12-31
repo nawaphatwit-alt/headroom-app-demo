@@ -99,9 +99,13 @@ interface DebtsAndCardsTabProps {
   onSaveCard: (card: CreditCardItem) => void;
   onDeleteCard: (cardId: string) => void;
   onPayCardBill: (payment: CardPaymentRecord) => void;
-  onSaveLoanLine?: (line: InstallmentLoanLine, initialDrawdown?: DebtItem) => void;
+  onSaveLoanLine?: (
+    line: InstallmentLoanLine,
+    initialDrawdown?: DebtItem,
+    depositToAssetId?: string
+  ) => void;
   onDeleteLoanLine?: (loanLineId: string, deleteLinkedDebts: boolean) => void;
-  onSaveLoanDrawdown?: (item: DebtItem) => void;
+  onSaveLoanDrawdown?: (item: DebtItem, depositToAssetId?: string) => void;
   onAddExtraPrepayment?: (itemId: string, prepayment: LoanExtraPrepayment) => void;
   onDeleteExtraPrepayment?: (itemId: string, prepaymentId: string) => void;
   onPayLoanInstallments?: (

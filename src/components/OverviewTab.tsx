@@ -1326,6 +1326,14 @@ export function OverviewTab({
                 <p className="text-[11px] text-slate-500 dark:text-white/45 mt-0.5 tabular-nums">
                   {summary.entries.filter((e) => e.isPaid).length}/{summary.entries.length}{' '}
                   {isEn ? 'paid' : 'รายการชำระแล้ว'}
+                  {defaultCashTargetName && (
+                    <>
+                      {' · '}
+                      {isEn
+                        ? `Tick deducts ${defaultCashTargetName}`
+                        : `ติ๊กจ่ายตัดจาก ${defaultCashTargetName}`}
+                    </>
+                  )}
                 </p>
               </div>
 

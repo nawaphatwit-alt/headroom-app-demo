@@ -247,6 +247,7 @@ export function DebtModal({
       loanLineId: category === 'installment' ? loanLineId || undefined : undefined,
       imageUrl,
       paidMonths: editingItem?.paidMonths ?? [],
+      paidCashRecords: editingItem?.paidCashRecords,
       note: note.trim() || undefined,
       ...(category === 'installment'
         ? {

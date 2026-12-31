@@ -75,6 +75,7 @@ import {
 } from './types/debt';
 import {
   addMonths,
+  applyToggleDebtPaid,
   buildMonthSummary,
   buildReceivablesSummary,
   buildWealthAnalytics,
@@ -972,7 +973,11 @@ export default function App() {
 
   // --- Installment Loan Lines, Extra Prepayments & Early Payoff Handlers ---
 
-  const handleSaveLoanLine = (line: InstallmentLoanLine, initialDrawdown?: DebtItem) => {
+  const handleSaveLoanLine = (
+    line: InstallmentLoanLine,
+    initialDrawdown?: DebtItem,
+    depositToAssetId?: string
+  ) => {
     const cleanLine: InstallmentLoanLine = {
       ...line,
       creditLimit: roundCurrency(Math.max(0, line.creditLimit)),
@@ -981,6 +986,20 @@ export default function App() {
         : 0,
     };
     const isEdit = (state.loanLines ?? []).some((l) => l.id === cleanLine.id);
+    const today = getTodayDateKey();
+    const depositPrincipal =
+      !isEdit && initialDrawdown && (initialDrawdown.principal ?? 0) > 0
+        ? roundCurrency(initialDrawdown.principal!)
+        : 0;
+    const depositAsset =
+      depositToAssetId && depositPrincipal > 0
+        ? state.assets.find(
+            (a) =>
+              a.id === depositToAssetId &&
+              !a.isEmergencyFund &&
+              (a.category === 'cash' || a.category === 'deposit')
+          )
+        : undefined;
 
     mutateState((prev) => {
       const prevLines = prev.loanLines ?? [];
@@ -1002,13 +1021,37 @@ export default function App() {
           ]
         : prev.items;
 
+      const nextAssets = depositAsset
+        ? prev.assets.map((a) =>
+            a.id === depositAsset.id
+              ? {
+                  ...a,
+                  amount: roundCurrency(a.amount + depositPrincipal),
+                  updatedAt: today,
+                }
+              : a
+          )
+        : prev.assets;
+
       return {
         ...prev,
         loanLines: nextLines,
         items: nextItems,
+        assets: nextAssets,
+        defaultCashAssetId: depositAsset ? depositAsset.id : prev.defaultCashAssetId,
         isSampleData: false,
       };
     });
+
+    if (depositAsset && depositPrincipal > 0) {
+      const nextBal = roundCurrency(depositAsset.amount + depositPrincipal);
+      setStatusToast(
+        isEn
+          ? `Added loan "${cleanLine.name}" & deposited +${formatTHB(depositPrincipal)} to ${depositAsset.name} · Bal ${formatTHB(nextBal)}`
+          : `เพิ่มสินเชื่อ "${cleanLine.name}" และรับเงิน +${formatTHB(depositPrincipal)} เข้า ${depositAsset.name} · คงเหลือ ${formatTHB(nextBal)}`
+      );
+      return;
+    }
 
     setStatusToast(
       isEdit
@@ -1048,21 +1091,55 @@ export default function App() {
     }
   };
 
-  const handleSaveLoanDrawdown = (item: DebtItem) => {
+  const handleSaveLoanDrawdown = (item: DebtItem, depositToAssetId?: string) => {
     const cleanItem: DebtItem = {
       ...item,
       amount: roundCurrency(item.amount),
       principal: item.principal !== undefined ? roundCurrency(item.principal) : undefined,
     };
     const isEdit = state.items.some((i) => i.id === cleanItem.id);
+    const today = getTodayDateKey();
+    const depositPrincipal =
+      !isEdit && (cleanItem.principal ?? 0) > 0 ? roundCurrency(cleanItem.principal!) : 0;
+    const depositAsset =
+      depositToAssetId && depositPrincipal > 0
+        ? state.assets.find(
+            (a) =>
+              a.id === depositToAssetId &&
+              !a.isEmergencyFund &&
+              (a.category === 'cash' || a.category === 'deposit')
+          )
+        : undefined;
 
     mutateState((prev) => ({
       ...prev,
       items: prev.items.some((i) => i.id === cleanItem.id)
         ? prev.items.map((i) => (i.id === cleanItem.id ? cleanItem : i))
         : [cleanItem, ...prev.items],
+      assets: depositAsset
+        ? prev.assets.map((a) =>
+            a.id === depositAsset.id
+              ? {
+                  ...a,
+                  amount: roundCurrency(a.amount + depositPrincipal),
+                  updatedAt: today,
+                }
+              : a
+          )
+        : prev.assets,
+      defaultCashAssetId: depositAsset ? depositAsset.id : prev.defaultCashAssetId,
       isSampleData: false,
     }));
+
+    if (depositAsset && depositPrincipal > 0) {
+      const nextBal = roundCurrency(depositAsset.amount + depositPrincipal);
+      setStatusToast(
+        isEn
+          ? `Added "${cleanItem.name}" & deposited +${formatTHB(depositPrincipal)} to ${depositAsset.name} · Bal ${formatTHB(nextBal)}`
+          : `เบิกผ่อน "${cleanItem.name}" และรับเงิน +${formatTHB(depositPrincipal)} เข้า ${depositAsset.name} · คงเหลือ ${formatTHB(nextBal)}`
+      );
+      return;
+    }
 
     setStatusToast(
       isEdit
@@ -1876,20 +1953,58 @@ export default function App() {
   };
 
   const handleTogglePaid = (itemId: string) => {
-    mutateState((prev) => ({
-      ...prev,
-      isSampleData: false,
-      items: prev.items.map((item) => {
-        if (item.id !== itemId) return item;
-        const already = item.paidMonths.includes(activeMonth);
-        return {
-          ...item,
-          paidMonths: already
-            ? item.paidMonths.filter((m) => m !== activeMonth)
-            : [...item.paidMonths, activeMonth],
-        };
-      }),
-    }));
+    const today = getTodayDateKey();
+    const preview = applyToggleDebtPaid(
+      state.items,
+      state.assets,
+      state.loanPayments ?? [],
+      state.defaultCashAssetId,
+      itemId,
+      activeMonth,
+      today
+    );
+
+    mutateState((prev) => {
+      const next = applyToggleDebtPaid(
+        prev.items,
+        prev.assets,
+        prev.loanPayments ?? [],
+        prev.defaultCashAssetId,
+        itemId,
+        activeMonth,
+        today
+      );
+      return {
+        ...prev,
+        isSampleData: false,
+        items: next.nextItems,
+        assets: next.nextAssets,
+      };
+    });
+
+    if (!preview.itemName) return;
+
+    if (preview.markedPaid) {
+      if (preview.cashDelta < 0 && preview.affectedAssetName && preview.affectedAssetBalance !== undefined) {
+        setStatusToast(
+          isEn
+            ? `Paid "${preview.itemName}" ${formatTHB(Math.abs(preview.cashDelta))} from ${preview.affectedAssetName} · Bal ${formatTHB(preview.affectedAssetBalance)}`
+            : `จ่าย "${preview.itemName}" ${formatTHB(Math.abs(preview.cashDelta))} ตัดจาก ${preview.affectedAssetName} · คงเหลือ ${formatTHB(preview.affectedAssetBalance)}`
+        );
+      } else if (!preview.hasRegularCashAccount) {
+        setStatusToast(
+          isEn
+            ? `Marked "${preview.itemName}" paid (add a cash account in Wealth to auto-deduct cash).`
+            : `ติ๊กจ่าย "${preview.itemName}" แล้ว (เพิ่มบัญชีเงินสดในแท็บสินทรัพย์เพื่อให้ตัดเงินสดอัตโนมัติ)`
+        );
+      }
+    } else if (preview.cashDelta > 0 && preview.affectedAssetName && preview.affectedAssetBalance !== undefined) {
+      setStatusToast(
+        isEn
+          ? `Undid "${preview.itemName}" · Refunded +${formatTHB(preview.cashDelta)} to ${preview.affectedAssetName} · Bal ${formatTHB(preview.affectedAssetBalance)}`
+          : `ยกเลิกจ่าย "${preview.itemName}" คืนเงิน +${formatTHB(preview.cashDelta)} เข้า ${preview.affectedAssetName} · คงเหลือ ${formatTHB(preview.affectedAssetBalance)}`
+      );
+    }
   };
 
   const handleDeleteItem = (itemId: string) => {

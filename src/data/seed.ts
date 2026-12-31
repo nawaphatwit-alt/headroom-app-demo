@@ -11,6 +11,7 @@ import {
   DailyExpenseItem,
   DebtCategory,
   DebtItem,
+  DebtPaidCashRecord,
   ExpenseCategory,
   ExpensePreset,
   FinanceState,
@@ -535,6 +536,34 @@ export function normalizeFinanceState(
             })()
           : undefined;
 
+      const paidCashRecords: Record<string, DebtPaidCashRecord> | undefined =
+        entry.paidCashRecords &&
+        typeof entry.paidCashRecords === 'object' &&
+        !Array.isArray(entry.paidCashRecords)
+          ? (() => {
+              const out: Record<string, DebtPaidCashRecord> = {};
+              for (const [mKey, rawRec] of Object.entries(
+                entry.paidCashRecords as Record<string, unknown>
+              )) {
+                const normMo = normalizeMonthKey(mKey, '__INVALID__');
+                if (normMo === '__INVALID__' || !rawRec || typeof rawRec !== 'object') continue;
+                const rec = rawRec as Record<string, unknown>;
+                const recAssetId =
+                  typeof rec.assetId === 'string' && assetIdSet.has(rec.assetId)
+                    ? rec.assetId
+                    : undefined;
+                const recAmount = toNonNegativeCurrency(rec.amount, 0);
+                if (!recAssetId || recAmount <= 0) continue;
+                out[normMo] = {
+                  assetId: recAssetId,
+                  amount: recAmount,
+                  paidAt: normalizeDateKey(rec.paidAt, today),
+                };
+              }
+              return Object.keys(out).length > 0 ? out : undefined;
+            })()
+          : undefined;
+
       return {
         id:
           typeof entry.id === 'string' && entry.id.trim()
@@ -567,6 +596,7 @@ export function normalizeFinanceState(
         earlyPayoff,
         imageUrl: typeof entry.imageUrl === 'string' ? entry.imageUrl : undefined,
         paidMonths,
+        paidCashRecords,
         note: typeof entry.note === 'string' && entry.note.trim() ? entry.note.trim() : undefined,
       };
     });

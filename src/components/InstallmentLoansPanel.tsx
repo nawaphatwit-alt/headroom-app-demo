@@ -65,9 +65,13 @@ interface InstallmentLoansPanelProps {
   loanPayments: LoanPaymentRecord[];
   assets: AssetItem[];
   defaultCashAssetId?: string;
-  onSaveLoanLine: (line: InstallmentLoanLine, initialDrawdown?: DebtItem) => void;
+  onSaveLoanLine: (
+    line: InstallmentLoanLine,
+    initialDrawdown?: DebtItem,
+    depositToAssetId?: string
+  ) => void;
   onDeleteLoanLine: (loanLineId: string, deleteLinkedDebts: boolean) => void;
-  onSaveDrawdown: (item: DebtItem) => void;
+  onSaveDrawdown: (item: DebtItem, depositToAssetId?: string) => void;
   onDeleteDrawdown: (itemId: string) => void;
   onAddExtraPrepayment: (itemId: string, prepayment: LoanExtraPrepayment) => void;
   onDeleteExtraPrepayment: (itemId: string, prepaymentId: string) => void;
@@ -304,6 +308,8 @@ export function InstallmentLoansPanel({
   const [initAlreadyPaid, setInitAlreadyPaid] = useState('0');
   const [initCustomMonthly, setInitCustomMonthly] = useState(false);
   const [initMonthlyRaw, setInitMonthlyRaw] = useState('');
+  const [initDepositToCash, setInitDepositToCash] = useState(false);
+  const [initDepositAssetId, setInitDepositAssetId] = useState('');
   const [lineError, setLineError] = useState('');
 
   // ---------------- Modal 2: Add / Edit Drawdown inside a Loan Line ----------------
@@ -322,6 +328,8 @@ export function InstallmentLoansPanel({
   const [ddMonthlyRaw, setDdMonthlyRaw] = useState('');
   const [ddNote, setDdNote] = useState('');
   const [ddClearInitialUsed, setDdClearInitialUsed] = useState(false);
+  const [ddDepositToCash, setDdDepositToCash] = useState(false);
+  const [ddDepositAssetId, setDdDepositAssetId] = useState('');
   const [ddError, setDdError] = useState('');
 
   // ---------------- Modal 3: Record Real Extra Prepayment ("+ โปะเพิ่ม") ----------------
@@ -374,6 +382,12 @@ export function InstallmentLoansPanel({
     setInitEndMonth(computeEndMonthFromStartAndTerm(billing.dueMonth, 24, 0));
     setInitCustomMonthly(false);
     setInitMonthlyRaw('');
+    setInitDepositToCash(false);
+    setInitDepositAssetId(
+      defaultCashAssetId && cashAccounts.some((a) => a.id === defaultCashAssetId)
+        ? defaultCashAssetId
+        : cashAccounts[0]?.id ?? ''
+    );
     setLineError('');
     setLineModalOpen(true);
   };
@@ -459,6 +473,12 @@ export function InstallmentLoansPanel({
     setDdMonthlyRaw('');
     setDdNote('');
     setDdClearInitialUsed(Boolean(prefill?.clearInitialUsed));
+    setDdDepositToCash(false);
+    setDdDepositAssetId(
+      defaultCashAssetId && cashAccounts.some((a) => a.id === defaultCashAssetId)
+        ? defaultCashAssetId
+        : cashAccounts[0]?.id ?? ''
+    );
     setDdError('');
   };
 
@@ -492,6 +512,8 @@ export function InstallmentLoansPanel({
     setDdMonthlyRaw(formatCurrencyInputValue(item.amount));
     setDdNote(item.note ?? '');
     setDdClearInitialUsed(false);
+    setDdDepositToCash(false);
+    setDdDepositAssetId('');
     setDdError('');
   };
 
@@ -796,7 +818,11 @@ export function InstallmentLoansPanel({
       }
     }
 
-    onSaveLoanLine(linePayload, initialDrawdown);
+    const depositAssetTarget =
+      !editingLine && initialDrawdown && initDepositToCash && initDepositAssetId
+        ? initDepositAssetId
+        : undefined;
+    onSaveLoanLine(linePayload, initialDrawdown, depositAssetTarget);
     setSelectedLineId(newLineId);
     setLineModalOpen(false);
   };
@@ -862,6 +888,7 @@ export function InstallmentLoansPanel({
       extraPrepayments: editingDrawdown?.extraPrepayments,
       earlyPayoff: editingDrawdown?.earlyPayoff,
       paidMonths: editingDrawdown?.paidMonths ?? [],
+      paidCashRecords: editingDrawdown?.paidCashRecords,
       note: ddNote.trim() || undefined,
     };
 
@@ -880,12 +907,17 @@ export function InstallmentLoansPanel({
       });
     }
 
-    onSaveDrawdown(payload);
+    const depositAssetTarget =
+      !editingDrawdown && !ddClearInitialUsed && ddDepositToCash && ddDepositAssetId
+        ? ddDepositAssetId
+        : undefined;
+    onSaveDrawdown(payload, depositAssetTarget);
     setSelectedLineId(drawdownLine.id);
     setSelectedScheduleMode(payload.id);
     setDrawdownLine(null);
     setEditingDrawdown(null);
     setDdClearInitialUsed(false);
+    setDdDepositToCash(false);
   };
 
   // Submit: Extra Prepayment
@@ -2716,6 +2748,68 @@ export function InstallmentLoansPanel({
                             </div>
                           )}
                         </div>
+
+                        {/* Optional: Deposit Loan Proceeds into Regular Cash Account */}
+                        {cashAccounts.length > 0 && (
+                          <div className="rounded-xl bg-white/60 dark:bg-white/[0.03] border border-slate-900/10 dark:border-white/10 p-3 space-y-2.5">
+                            <label className="flex items-center justify-between gap-3 cursor-pointer">
+                              <div>
+                                <div className="text-xs font-medium text-slate-900 dark:text-white">
+                                  {isEn
+                                    ? 'Deposit loan proceeds into cash account'
+                                    : 'รับเงินกู้เข้าบัญชีเงินสดด้วย'}
+                                </div>
+                                <div className="text-[11px] text-slate-500 dark:text-white/50">
+                                  {isEn
+                                    ? 'Off by default — turn on if you just received fresh loan funds into your bank/cash.'
+                                    : 'ปิดไว้เป็นค่าเริ่มต้น (เปิดเมื่อเพิ่งเบิกเงินสดเข้าบัญชีธนาคาร ไม่ควรเปิดหากเป็นหนี้เก่าที่ใช้ไปแล้ว)'}
+                                </div>
+                              </div>
+                              <input
+                                type="checkbox"
+                                checked={initDepositToCash}
+                                onChange={(e) => {
+                                  setInitDepositToCash(e.target.checked);
+                                  if (e.target.checked && !initDepositAssetId) {
+                                    setInitDepositAssetId(
+                                      defaultCashAssetId &&
+                                        cashAccounts.some((a) => a.id === defaultCashAssetId)
+                                        ? defaultCashAssetId
+                                        : cashAccounts[0]?.id ?? ''
+                                    );
+                                  }
+                                }}
+                                className="w-4 h-4 accent-sky-600 shrink-0"
+                              />
+                            </label>
+
+                            {initDepositToCash && (
+                              <div className="space-y-1.5">
+                                <select
+                                  value={initDepositAssetId}
+                                  onChange={(e) => setInitDepositAssetId(e.target.value)}
+                                  className="w-full px-3 py-2 text-xs text-slate-900 dark:text-white bg-white/90 dark:bg-[#1B1A18] border border-slate-900/15 dark:border-white/15 rounded-xl focus:outline-none focus:border-sky-500"
+                                >
+                                  {cashAccounts.map((acc) => (
+                                    <option
+                                      key={acc.id}
+                                      value={acc.id}
+                                      className="bg-white dark:bg-[#1B1A18] text-slate-900 dark:text-white"
+                                    >
+                                      {acc.name} ({formatTHB(acc.amount)})
+                                    </option>
+                                  ))}
+                                </select>
+                                {initPreview && (
+                                  <p className="text-[11px] font-mono tabular-nums text-emerald-700 dark:text-emerald-300">
+                                    +{formatTHB(initPreview.effectivePrincipal)}{' '}
+                                    {isEn ? 'will be added on save' : 'จะถูกเติมเข้าบัญชีนี้ทันทีเมื่อบันทึก'}
+                                  </p>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>
@@ -3110,6 +3204,68 @@ export function InstallmentLoansPanel({
                     </div>
                   )}
                 </div>
+
+                {/* Optional: Deposit Drawdown Proceeds into Regular Cash Account */}
+                {!editingDrawdown && !ddClearInitialUsed && cashAccounts.length > 0 && (
+                  <div className="rounded-2xl bg-white/60 dark:bg-white/[0.03] border border-slate-900/10 dark:border-white/10 p-3.5 space-y-2.5">
+                    <label className="flex items-center justify-between gap-3 cursor-pointer">
+                      <div>
+                        <div className="text-xs font-medium text-slate-900 dark:text-white">
+                          {isEn
+                            ? 'Deposit loan proceeds into cash account'
+                            : 'รับเงินที่เบิกเข้าบัญชีเงินสดด้วย'}
+                        </div>
+                        <div className="text-[11px] text-slate-500 dark:text-white/50">
+                          {isEn
+                            ? 'Turn on if this drawdown was transferred into your bank/cash account.'
+                            : 'เปิดเมื่อเบิกเงินสดจากวงเงินนี้โอนเข้าบัญชีธนาคารของคุณ'}
+                        </div>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={ddDepositToCash}
+                        onChange={(e) => {
+                          setDdDepositToCash(e.target.checked);
+                          if (e.target.checked && !ddDepositAssetId) {
+                            setDdDepositAssetId(
+                              defaultCashAssetId &&
+                                cashAccounts.some((a) => a.id === defaultCashAssetId)
+                                ? defaultCashAssetId
+                                : cashAccounts[0]?.id ?? ''
+                            );
+                          }
+                        }}
+                        className="w-4 h-4 accent-sky-600 shrink-0"
+                      />
+                    </label>
+
+                    {ddDepositToCash && (
+                      <div className="space-y-1.5">
+                        <select
+                          value={ddDepositAssetId}
+                          onChange={(e) => setDdDepositAssetId(e.target.value)}
+                          className="w-full px-3 py-2 text-xs text-slate-900 dark:text-white bg-white/90 dark:bg-[#1B1A18] border border-slate-900/15 dark:border-white/15 rounded-xl focus:outline-none focus:border-sky-500"
+                        >
+                          {cashAccounts.map((acc) => (
+                            <option
+                              key={acc.id}
+                              value={acc.id}
+                              className="bg-white dark:bg-[#1B1A18] text-slate-900 dark:text-white"
+                            >
+                              {acc.name} ({formatTHB(acc.amount)})
+                            </option>
+                          ))}
+                        </select>
+                        {parseCurrencyInput(ddPrincipal) > 0 && (
+                          <p className="text-[11px] font-mono tabular-nums text-emerald-700 dark:text-emerald-300">
+                            +{formatTHB(parseCurrencyInput(ddPrincipal))}{' '}
+                            {isEn ? 'will be added on save' : 'จะถูกเติมเข้าบัญชีนี้ทันทีเมื่อบันทึก'}
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 <div className="pt-2 flex items-center justify-end gap-2">
                   <button
