@@ -288,7 +288,7 @@ export function InstallmentLoansPanel({
   const [lineInterestRate, setLineInterestRate] = useState('18');
   const [lineStatementDay, setLineStatementDay] = useState('15');
   const [lineDueDay, setLineDueDay] = useState('25');
-  const [lineRolloverAfterStatement, setLineRolloverAfterStatement] = useState(true);
+  const [lineRolloverAfterStatement, setLineRolloverAfterStatement] = useState(false);
   const [lineTone, setLineTone] = useState<CardTone>('slate');
   const [lineNote, setLineNote] = useState('');
 
@@ -296,13 +296,11 @@ export function InstallmentLoansPanel({
   const [createInitialDrawdown, setCreateInitialDrawdown] = useState(true);
   const [initTitle, setInitTitle] = useState('');
   const [initPrincipal, setInitPrincipal] = useState('');
+  const [initPrincipalTouched, setInitPrincipalTouched] = useState(false);
   const [initLoanDate, setInitLoanDate] = useState(todayKey);
-  const [initFirstPayDate, setInitFirstPayDate] = useState(() => {
-    const nextMo = addMonths(activeMonth, 1);
-    return `${nextMo}-25`;
-  });
+  const [initFirstPayDate, setInitFirstPayDate] = useState(() => `${activeMonth}-25`);
   const [initTotalMonths, setInitTotalMonths] = useState('24');
-  const [initEndMonth, setInitEndMonth] = useState(() => addMonths(activeMonth, 24));
+  const [initEndMonth, setInitEndMonth] = useState(() => addMonths(activeMonth, 23));
   const [initAlreadyPaid, setInitAlreadyPaid] = useState('0');
   const [initCustomMonthly, setInitCustomMonthly] = useState(false);
   const [initMonthlyRaw, setInitMonthlyRaw] = useState('');
@@ -323,6 +321,7 @@ export function InstallmentLoansPanel({
   const [ddCustomMonthly, setDdCustomMonthly] = useState(false);
   const [ddMonthlyRaw, setDdMonthlyRaw] = useState('');
   const [ddNote, setDdNote] = useState('');
+  const [ddClearInitialUsed, setDdClearInitialUsed] = useState(false);
   const [ddError, setDdError] = useState('');
 
   // ---------------- Modal 3: Record Real Extra Prepayment ("+ โปะเพิ่ม") ----------------
@@ -357,15 +356,16 @@ export function InstallmentLoansPanel({
     setLineInterestRate('18');
     setLineStatementDay('15');
     setLineDueDay('25');
-    setLineRolloverAfterStatement(true);
+    setLineRolloverAfterStatement(false);
     setLineTone('slate');
     setLineNote('');
     setCreateInitialDrawdown(true);
     setInitTitle('');
     setInitPrincipal('');
+    setInitPrincipalTouched(false);
     setInitLoanDate(todayKey);
     const billing = resolveLoanDrawdownBilling(
-      { statementDay: 15, dueDay: 25, rolloverAfterStatement: true },
+      { statementDay: 15, dueDay: 25, rolloverAfterStatement: false },
       todayKey
     );
     setInitFirstPayDate(billing.firstPaymentDate);
@@ -399,20 +399,55 @@ export function InstallmentLoansPanel({
     setLineInterestRate(String(line.defaultInterestRate));
     setLineStatementDay(line.statementDay ? String(line.statementDay) : '');
     setLineDueDay(String(line.dueDay));
-    setLineRolloverAfterStatement(line.rolloverAfterStatement !== false);
+    setLineRolloverAfterStatement(line.rolloverAfterStatement === true);
     setLineTone(line.tone);
     setLineNote(line.note ?? '');
     setCreateInitialDrawdown(false);
+    setInitPrincipalTouched(false);
     setLineError('');
     setLineModalOpen(true);
   };
 
-  const openAddDrawdownModal = (line: InstallmentLoanLine) => {
+  const syncInitBillingDates = (
+    stmtStr: string,
+    dueStr: string,
+    rollover: boolean,
+    loanDateStr: string,
+    termStr: string,
+    paidStr: string
+  ) => {
+    const stmtNum = Number(stmtStr);
+    const dueNum = Math.min(31, Math.max(1, Math.round(Number(dueStr) || 25)));
+    const billing = resolveLoanDrawdownBilling(
+      {
+        statementDay:
+          stmtStr.trim() !== '' && Number.isFinite(stmtNum) && stmtNum >= 1 && stmtNum <= 31
+            ? Math.round(stmtNum)
+            : undefined,
+        dueDay: dueNum,
+        rolloverAfterStatement: rollover,
+      },
+      loanDateStr || todayKey
+    );
+    setInitFirstPayDate(billing.firstPaymentDate);
+    const term = Math.max(1, Math.round(Number(termStr) || 12));
+    const paid = Math.max(0, Math.round(Number(paidStr) || 0));
+    setInitEndMonth(computeEndMonthFromStartAndTerm(billing.dueMonth, term, paid));
+  };
+
+  const openAddDrawdownModal = (
+    line: InstallmentLoanLine,
+    prefill?: { title?: string; principal?: number; clearInitialUsed?: boolean }
+  ) => {
     setDrawdownLine(line);
     setEditingDrawdown(null);
     const billing = resolveLoanDrawdownBilling(line, todayKey);
-    setDdTitle('');
-    setDdPrincipal('');
+    setDdTitle(prefill?.title ?? '');
+    setDdPrincipal(
+      prefill?.principal && prefill.principal > 0
+        ? formatCurrencyInputValue(prefill.principal)
+        : ''
+    );
     setDdInterestType(line.defaultInterestType);
     setDdInterestRate(String(line.defaultInterestRate));
     setDdLoanDate(todayKey);
@@ -423,6 +458,7 @@ export function InstallmentLoansPanel({
     setDdCustomMonthly(false);
     setDdMonthlyRaw('');
     setDdNote('');
+    setDdClearInitialUsed(Boolean(prefill?.clearInitialUsed));
     setDdError('');
   };
 
@@ -455,6 +491,7 @@ export function InstallmentLoansPanel({
     setDdCustomMonthly(isCustom);
     setDdMonthlyRaw(formatCurrencyInputValue(item.amount));
     setDdNote(item.note ?? '');
+    setDdClearInitialUsed(false);
     setDdError('');
   };
 
@@ -511,9 +548,11 @@ export function InstallmentLoansPanel({
     );
   }, [lineStatementDay, lineDueDay, lineRolloverAfterStatement, initLoanDate, todayKey]);
 
-  // Live previews for Add Line (initial drawdown) — supports auto + custom monthly payment override
+  // Live previews for Add Line (initial drawdown) — auto-calculates from principal or prior balance
   const initPreview = useMemo(() => {
-    const p = parseCurrencyInput(initPrincipal);
+    const explicitP = parseCurrencyInput(initPrincipal);
+    const fallbackPriorP = parseCurrencyInput(lineInitialUsed);
+    const p = explicitP > 0 ? explicitP : fallbackPriorP;
     const rate = lineInterestType === 'zero' ? 0 : Math.max(0, Number(lineInterestRate) || 0);
     const months = Math.max(1, Math.round(Number(initTotalMonths) || 1));
     if (p <= 0) return null;
@@ -541,6 +580,8 @@ export function InstallmentLoansPanel({
       paidMonths: [],
     });
     return {
+      effectivePrincipal: p,
+      usingPriorBalanceFallback: explicitP <= 0 && fallbackPriorP > 0,
       autoMonthlyPayment: autoCalc.monthlyPayment,
       monthlyPayment: effectiveMonthly,
       totalInterest: previewSched.totalInterest,
@@ -552,6 +593,7 @@ export function InstallmentLoansPanel({
     };
   }, [
     initPrincipal,
+    lineInitialUsed,
     lineInterestType,
     lineInterestRate,
     initTotalMonths,
@@ -701,7 +743,8 @@ export function InstallmentLoansPanel({
 
     let initialDrawdown: DebtItem | undefined;
     if (!editingLine && createInitialDrawdown) {
-      const pVal = parseCurrencyInput(initPrincipal);
+      const explicitPrincipal = parseCurrencyInput(initPrincipal);
+      const pVal = explicitPrincipal > 0 ? explicitPrincipal : initUsedVal;
       if (pVal > 0) {
         const months = Math.max(1, Math.round(Number(initTotalMonths) || 12));
         const alreadyPaid = Math.min(months - 1, Math.max(0, Math.round(Number(initAlreadyPaid) || 0)));
@@ -724,6 +767,11 @@ export function InstallmentLoansPanel({
               : `ค่างวดต่อเดือนต้องมากกว่าดอกเบี้ยเดือนแรก (${formatTHB(pVal * (rateVal / 100 / 12))})`
           );
           return;
+        }
+
+        // Prevent double-counting when prior balance was auto-converted into the initial recurring drawdown
+        if (explicitPrincipal <= 0 && initUsedVal > 0) {
+          linePayload.initialUsedBalance = undefined;
         }
 
         initialDrawdown = {
@@ -817,11 +865,27 @@ export function InstallmentLoansPanel({
       note: ddNote.trim() || undefined,
     };
 
+    if (
+      ddClearInitialUsed &&
+      !editingDrawdown &&
+      drawdownLine.initialUsedBalance &&
+      drawdownLine.initialUsedBalance > 0
+    ) {
+      const remainingPrior = roundCurrency(
+        Math.max(0, drawdownLine.initialUsedBalance - pVal)
+      );
+      onSaveLoanLine({
+        ...drawdownLine,
+        initialUsedBalance: remainingPrior > 0 ? remainingPrior : undefined,
+      });
+    }
+
     onSaveDrawdown(payload);
     setSelectedLineId(drawdownLine.id);
     setSelectedScheduleMode(payload.id);
     setDrawdownLine(null);
     setEditingDrawdown(null);
+    setDdClearInitialUsed(false);
   };
 
   // Submit: Extra Prepayment
@@ -1283,6 +1347,44 @@ export function InstallmentLoansPanel({
                         )}
                       </div>
                     </div>
+
+                    {/* One-click conversion when line has prior balance but no recurring drawdown yet */}
+                    {summary.drawdowns.length === 0 && summary.initialUsed > 0 && (
+                      <div
+                        className={`pt-3 border-t flex flex-wrap items-center justify-between gap-2 ${
+                          isIvory ? 'border-[#181816]/12' : 'border-white/10'
+                        }`}
+                      >
+                        <p
+                          className={`text-[11px] leading-relaxed ${
+                            isIvory ? 'text-[#57564F]' : 'text-white/65'
+                          }`}
+                        >
+                          {isEn
+                            ? `Prior balance ${formatTHB(summary.initialUsed)} has no monthly schedule yet.`
+                            : `มียอดค้างเดิม ${formatTHB(summary.initialUsed)} ที่ยังไม่สร้างค่างวดผ่อนรายเดือน`}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            openAddDrawdownModal(line, {
+                              title: line.name,
+                              principal: summary.initialUsed,
+                              clearInitialUsed: true,
+                            })
+                          }
+                          className={`px-3 py-1.5 text-[11px] font-semibold rounded-full transition-colors cursor-pointer whitespace-nowrap ${
+                            isIvory
+                              ? 'bg-[#181816] text-[#FAF8EC] hover:bg-[#181816]/85'
+                              : 'bg-[#FAF8EC] text-[#181816] hover:bg-white'
+                          }`}
+                        >
+                          {isEn
+                            ? 'Convert to monthly installment'
+                            : 'แปลงยอดค้างเป็นรายการผ่อนรายเดือน'}
+                        </button>
+                      </div>
+                    )}
 
                     {/* Active Drawdowns List inside this Loan Line */}
                     {summary.drawdowns.length > 0 && (
@@ -2043,7 +2145,18 @@ export function InstallmentLoansPanel({
                       <button
                         key={lt}
                         type="button"
-                        onClick={() => setLineType(lt)}
+                        onClick={() => {
+                          setLineType(lt);
+                          if (
+                            !editingLine &&
+                            !initPrincipalTouched &&
+                            lt !== 'revolving' &&
+                            !initPrincipal &&
+                            lineLimit
+                          ) {
+                            setInitPrincipal(lineLimit);
+                          }
+                        }}
                         className={`px-2.5 py-2 text-[11px] font-medium rounded-xl border transition-colors cursor-pointer whitespace-nowrap ${
                           lineType === lt
                             ? 'bg-sky-600 dark:bg-[#FAF8EC] text-white dark:text-[#181816] border-sky-600 dark:border-[#FAF8EC]'
@@ -2106,7 +2219,13 @@ export function InstallmentLoansPanel({
                       type="text"
                       inputMode="decimal"
                       value={lineLimit}
-                      onChange={(e) => setLineLimit(sanitizeDecimalInput(e.target.value))}
+                      onChange={(e) => {
+                        const sanitized = sanitizeDecimalInput(e.target.value);
+                        setLineLimit(sanitized);
+                        if (!editingLine && !initPrincipalTouched && lineType !== 'revolving') {
+                          setInitPrincipal(sanitized);
+                        }
+                      }}
                       placeholder="100,000"
                       className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums text-slate-900 dark:text-white bg-white/85 dark:bg-white/[0.06] border border-slate-900/12 dark:border-white/14 rounded-2xl focus:outline-none focus:border-sky-500"
                     />
@@ -2124,7 +2243,20 @@ export function InstallmentLoansPanel({
                       min={1}
                       max={31}
                       value={lineStatementDay}
-                      onChange={(e) => setLineStatementDay(e.target.value)}
+                      onChange={(e) => {
+                        const nextStmt = e.target.value;
+                        setLineStatementDay(nextStmt);
+                        if (!editingLine) {
+                          syncInitBillingDates(
+                            nextStmt,
+                            lineDueDay,
+                            lineRolloverAfterStatement,
+                            initLoanDate,
+                            initTotalMonths,
+                            initAlreadyPaid
+                          );
+                        }
+                      }}
                       placeholder="15"
                       className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums text-slate-900 dark:text-white bg-white/85 dark:bg-white/[0.06] border border-slate-900/12 dark:border-white/14 rounded-2xl focus:outline-none focus:border-sky-500"
                     />
@@ -2138,7 +2270,20 @@ export function InstallmentLoansPanel({
                       min={1}
                       max={31}
                       value={lineDueDay}
-                      onChange={(e) => setLineDueDay(e.target.value)}
+                      onChange={(e) => {
+                        const nextDue = e.target.value;
+                        setLineDueDay(nextDue);
+                        if (!editingLine) {
+                          syncInitBillingDates(
+                            lineStatementDay,
+                            nextDue,
+                            lineRolloverAfterStatement,
+                            initLoanDate,
+                            initTotalMonths,
+                            initAlreadyPaid
+                          );
+                        }
+                      }}
                       className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums text-slate-900 dark:text-white bg-white/85 dark:bg-white/[0.06] border border-slate-900/12 dark:border-white/14 rounded-2xl focus:outline-none focus:border-sky-500"
                     />
                   </label>
@@ -2161,19 +2306,32 @@ export function InstallmentLoansPanel({
                   <div>
                     <div className="text-xs font-medium text-slate-900 dark:text-white">
                       {isEn
-                        ? 'Auto-rollover after statement closing day'
-                        : 'ยกยอดเบิกไปรอบบิลถัดไปอัตโนมัติเมื่อเลยวันสรุปยอด'}
+                        ? 'Auto-rollover after statement day (Off = start in borrow month)'
+                        : 'ยกยอดเบิกไปรอบบิลถัดไปเมื่อเลยวันสรุปยอด (ปิด = เริ่มผ่อนเดือนที่กู้ทันที)'}
                     </div>
                     <div className="text-[11px] text-slate-500 dark:text-white/50">
                       {isEn
-                        ? 'Same billing behavior as Credit & Cash Cards.'
-                        : 'ทำงานเหมือนบัตรเครดิตและบัตรกดเงินสด ตัดวงเงินทันทีและเริ่มงวดแรกในรอบบิลถัดไป'}
+                        ? 'Off by default so the first bill appears in the borrow month immediately. Turn on for card-style cutoff rollover.'
+                        : 'ค่าเริ่มต้นปิดไว้เพื่อให้ขึ้นบิลผ่อนทันทีตั้งแต่เดือนที่กู้ เปิดได้หากวงเงินนี้ตัดรอบแบบบัตรเครดิต'}
                     </div>
                   </div>
                   <input
                     type="checkbox"
                     checked={lineRolloverAfterStatement}
-                    onChange={(e) => setLineRolloverAfterStatement(e.target.checked)}
+                    onChange={(e) => {
+                      const nextRoll = e.target.checked;
+                      setLineRolloverAfterStatement(nextRoll);
+                      if (!editingLine) {
+                        syncInitBillingDates(
+                          lineStatementDay,
+                          lineDueDay,
+                          nextRoll,
+                          initLoanDate,
+                          initTotalMonths,
+                          initAlreadyPaid
+                        );
+                      }
+                    }}
                     className="w-4 h-4 accent-sky-600 shrink-0"
                   />
                 </label>
@@ -2271,15 +2429,46 @@ export function InstallmentLoansPanel({
                       <div className="rounded-2xl bg-slate-900/[0.03] dark:bg-white/[0.03] border border-slate-900/10 dark:border-white/10 p-4 space-y-3.5">
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                           <label className="block">
-                            <span className="block text-xs text-slate-600 dark:text-white/65 mb-1">
-                              {isEn ? 'Drawdown Principal (THB)' : 'ยอดเงินต้นที่กู้ก้อนแรก (บาท)'}
-                            </span>
+                            <div className="flex items-center justify-between gap-2 mb-1">
+                              <span className="text-xs text-slate-600 dark:text-white/65">
+                                {isEn ? 'Drawdown Principal (THB)' : 'ยอดเงินต้นที่กู้ก้อนแรก (บาท)'}
+                              </span>
+                              <div className="flex items-center gap-2">
+                                {parseCurrencyInput(lineLimit) > 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setInitPrincipalTouched(true);
+                                      setInitPrincipal(lineLimit);
+                                    }}
+                                    className="text-[11px] font-medium text-sky-700 dark:text-[#FAF8EC] hover:underline cursor-pointer whitespace-nowrap"
+                                  >
+                                    {isEn ? 'Full limit' : 'ใช้เต็มวงเงิน'}
+                                  </button>
+                                )}
+                                {parseCurrencyInput(lineInitialUsed) > 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setInitPrincipalTouched(true);
+                                      setInitPrincipal(lineInitialUsed);
+                                    }}
+                                    className="text-[11px] font-medium text-sky-700 dark:text-[#FAF8EC] hover:underline cursor-pointer whitespace-nowrap"
+                                  >
+                                    {isEn ? 'Prior bal.' : 'ใช้ยอดค้างเดิม'}
+                                  </button>
+                                )}
+                              </div>
+                            </div>
                             <input
                               type="text"
                               inputMode="decimal"
                               value={initPrincipal}
-                              onChange={(e) => setInitPrincipal(sanitizeDecimalInput(e.target.value))}
-                              placeholder="50,000"
+                              onChange={(e) => {
+                                setInitPrincipalTouched(true);
+                                setInitPrincipal(sanitizeDecimalInput(e.target.value));
+                              }}
+                              placeholder={lineInitialUsed || lineLimit || '50,000'}
                               className="w-full px-3 py-2 text-sm font-mono tabular-nums text-slate-900 dark:text-white bg-white/85 dark:bg-white/[0.06] border border-slate-900/12 dark:border-white/14 rounded-xl focus:outline-none focus:border-sky-500"
                             />
                           </label>
@@ -2441,68 +2630,92 @@ export function InstallmentLoansPanel({
                           </label>
                         </div>
 
-                        {/* Monthly Payment Calculator (Auto + Editable Override) */}
-                        {initPreview && (
-                          <div className="rounded-xl bg-sky-500/[0.08] dark:bg-[#FAF8EC]/[0.07] border border-sky-500/20 dark:border-[#FAF8EC]/20 p-3.5 space-y-2.5 text-xs">
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <span className="font-medium text-slate-800 dark:text-white">
-                                {isEn
-                                  ? 'Monthly Installment (Editable)'
-                                  : 'ยอดผ่อนรายเดือน (คำนวณอัตโนมัติ · แก้ไขให้ตรงบิลจริงได้)'}
-                              </span>
-                              {initCustomMonthly && (
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setInitCustomMonthly(false);
-                                    setInitMonthlyRaw('');
-                                  }}
-                                  className="inline-flex items-center gap-1 text-[11px] font-medium text-sky-700 dark:text-[#FAF8EC] hover:underline cursor-pointer"
-                                >
-                                  <RotateCcw className="w-3 h-3" aria-hidden="true" />
-                                  {isEn
-                                    ? `Reset auto (${formatTHB(initPreview.autoMonthlyPayment)})`
-                                    : `ใช้ยอดอัตโนมัติ (${formatTHB(initPreview.autoMonthlyPayment)})`}
-                                </button>
-                              )}
-                            </div>
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 items-center">
-                              <input
-                                type="text"
-                                inputMode="decimal"
-                                value={
-                                  initCustomMonthly
-                                    ? initMonthlyRaw
-                                    : formatCurrencyInputValue(initPreview.autoMonthlyPayment)
-                                }
-                                onChange={(e) => {
-                                  setInitCustomMonthly(true);
-                                  setInitMonthlyRaw(sanitizeDecimalInput(e.target.value));
+                        {/* Monthly Payment Calculator (Always Visible · Auto + Editable Override) */}
+                        <div className="rounded-xl bg-sky-500/[0.08] dark:bg-[#FAF8EC]/[0.07] border border-sky-500/20 dark:border-[#FAF8EC]/20 p-3.5 space-y-2.5 text-xs">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="font-medium text-slate-800 dark:text-white">
+                              {isEn
+                                ? 'Monthly Installment (Auto · Editable)'
+                                : 'ยอดผ่อนรายเดือน (คำนวณอัตโนมัติ · แก้ไขให้ตรงบิลจริงได้)'}
+                            </span>
+                            {initPreview && initCustomMonthly && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setInitCustomMonthly(false);
+                                  setInitMonthlyRaw('');
                                 }}
-                                className="w-full px-3 py-2 text-sm font-mono tabular-nums font-semibold text-slate-900 dark:text-white bg-white/90 dark:bg-black/30 border border-slate-900/15 dark:border-white/15 rounded-xl focus:outline-none focus:border-sky-500"
-                              />
-                              <div className="font-mono tabular-nums text-[11px] text-slate-600 dark:text-white/70 space-y-0.5">
-                                <div>
-                                  {isEn ? 'Total interest:' : 'ดอกเบี้ยรวม:'}{' '}
-                                  <strong className="text-amber-700 dark:text-amber-300">
-                                    {formatTHB(initPreview.totalInterest)}
-                                  </strong>
-                                </div>
-                                <div>
-                                  {isEn ? 'Payoff:' : 'หมดงวด:'}{' '}
-                                  <strong>{formatThaiMonthShort(initPreview.payoffMonth, lang)}</strong>
-                                </div>
-                              </div>
-                            </div>
-                            {initPreview.tooLowForInterest && (
-                              <p className="text-[11px] text-rose-700 dark:text-rose-300 font-medium">
+                                className="inline-flex items-center gap-1 text-[11px] font-medium text-sky-700 dark:text-[#FAF8EC] hover:underline cursor-pointer"
+                              >
+                                <RotateCcw className="w-3 h-3" aria-hidden="true" />
                                 {isEn
-                                  ? `Must exceed monthly interest (${formatTHB(initPreview.minEffectiveMonthly)}).`
-                                  : `ค่างวดต้องมากกว่าดอกเบี้ยต่อเดือน (อย่างน้อย ${formatTHB(initPreview.minEffectiveMonthly)})`}
-                              </p>
+                                  ? `Reset auto (${formatTHB(initPreview.autoMonthlyPayment)})`
+                                  : `ใช้ยอดอัตโนมัติ (${formatTHB(initPreview.autoMonthlyPayment)})`}
+                              </button>
                             )}
                           </div>
-                        )}
+
+                          {initPreview ? (
+                            <>
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 items-center">
+                                <input
+                                  type="text"
+                                  inputMode="decimal"
+                                  value={
+                                    initCustomMonthly
+                                      ? initMonthlyRaw
+                                      : formatCurrencyInputValue(initPreview.autoMonthlyPayment)
+                                  }
+                                  onChange={(e) => {
+                                    setInitCustomMonthly(true);
+                                    setInitMonthlyRaw(sanitizeDecimalInput(e.target.value));
+                                  }}
+                                  className="w-full px-3 py-2 text-sm font-mono tabular-nums font-semibold text-slate-900 dark:text-white bg-white/90 dark:bg-black/30 border border-slate-900/15 dark:border-white/15 rounded-xl focus:outline-none focus:border-sky-500"
+                                />
+                                <div className="font-mono tabular-nums text-[11px] text-slate-600 dark:text-white/70 space-y-0.5">
+                                  <div>
+                                    {isEn ? 'Total interest:' : 'ดอกเบี้ยรวม:'}{' '}
+                                    <strong className="text-amber-700 dark:text-amber-300">
+                                      {formatTHB(initPreview.totalInterest)}
+                                    </strong>
+                                  </div>
+                                  <div>
+                                    {isEn ? 'Payoff:' : 'หมดงวด:'}{' '}
+                                    <strong>{formatThaiMonthShort(initPreview.payoffMonth, lang)}</strong>
+                                  </div>
+                                </div>
+                              </div>
+                              <p className="text-[11px] text-slate-600 dark:text-white/65 leading-relaxed">
+                                {initPreview.usingPriorBalanceFallback
+                                  ? isEn
+                                    ? `Auto-calculated from prior balance ${formatTHB(initPreview.effectivePrincipal)} · `
+                                    : `คำนวณอัตโนมัติจากยอดค้างเดิม ${formatTHB(initPreview.effectivePrincipal)} · `
+                                  : ''}
+                                {isEn
+                                  ? `Appears every month like a Fix bill from ${formatThaiMonthShort((initFirstPayDate || todayKey).slice(0, 7), lang)} until ${formatThaiMonthShort(initPreview.payoffMonth, lang)}.`
+                                  : `ขึ้นในรายการผ่อนทุกเดือน (เหมือน Fix) ตั้งแต่ ${formatThaiMonthShort((initFirstPayDate || todayKey).slice(0, 7), lang)} จนหมดเดือน ${formatThaiMonthShort(initPreview.payoffMonth, lang)}`}
+                              </p>
+                              {initPreview.tooLowForInterest && (
+                                <p className="text-[11px] text-rose-700 dark:text-rose-300 font-medium">
+                                  {isEn
+                                    ? `Must exceed monthly interest (${formatTHB(initPreview.minEffectiveMonthly)}).`
+                                    : `ค่างวดต้องมากกว่าดอกเบี้ยต่อเดือน (อย่างน้อย ${formatTHB(initPreview.minEffectiveMonthly)})`}
+                                </p>
+                              )}
+                            </>
+                          ) : (
+                            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-white/60">
+                              <span>
+                                {isEn
+                                  ? 'Enter credit limit, loan principal, or prior balance to calculate your monthly installment automatically.'
+                                  : 'กรอกยอดวงเงิน ยอดกู้ก้อนแรก หรือยอดค้างเดิม ระบบจะคำนวณยอดผ่อนรายเดือนให้อัตโนมัติทันที'}
+                              </span>
+                              <span className="font-mono tabular-nums font-semibold text-slate-700 dark:text-white/80">
+                                {formatTHB(0)} / {isEn ? 'mo' : 'เดือน'}
+                              </span>
+                            </div>
+                          )}
+                        </div>
                       </div>
                     )}
                   </div>
@@ -2593,9 +2806,26 @@ export function InstallmentLoansPanel({
                     />
                   </label>
                   <label className="block">
-                    <span className="block text-xs text-slate-600 dark:text-white/65 mb-1.5">
-                      {isEn ? 'Principal (THB)' : 'ยอดเงินต้นที่เบิก (บาท)'}
-                    </span>
+                    <div className="flex items-center justify-between gap-2 mb-1.5">
+                      <span className="text-xs text-slate-600 dark:text-white/65">
+                        {isEn ? 'Principal (THB)' : 'ยอดเงินต้นที่เบิก (บาท)'}
+                      </span>
+                      {!editingDrawdown && (() => {
+                        const lineAvail =
+                          lineSummaries.find((s) => s.line.id === drawdownLine.id)?.availableLimit ??
+                          drawdownLine.creditLimit;
+                        if (lineAvail <= 0) return null;
+                        return (
+                          <button
+                            type="button"
+                            onClick={() => setDdPrincipal(formatCurrencyInputValue(lineAvail))}
+                            className="text-[11px] font-medium text-sky-700 dark:text-[#FAF8EC] hover:underline cursor-pointer whitespace-nowrap"
+                          >
+                            {isEn ? 'Use available' : 'ใช้เต็มวงเงินคงเหลือ'}
+                          </button>
+                        );
+                      })()}
+                    </div>
                     <input
                       type="text"
                       inputMode="decimal"
@@ -2606,6 +2836,14 @@ export function InstallmentLoansPanel({
                     />
                   </label>
                 </div>
+
+                {ddClearInitialUsed && !editingDrawdown && (
+                  <div className="rounded-xl bg-sky-500/10 border border-sky-500/20 px-3.5 py-2 text-[11px] text-sky-800 dark:text-sky-200">
+                    {isEn
+                      ? 'Converting prior balance into this recurring monthly installment — prior balance will be deducted automatically to prevent double-counting.'
+                      : 'กำลังแปลงยอดค้างเดิมเป็นรายการผ่อนรายเดือน — ระบบจะหักยอดค้างเดิมออกให้อัตโนมัติเพื่อไม่ให้นับซ้ำ'}
+                  </div>
+                )}
 
                 {/* Interest Type & Rate */}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -2790,68 +3028,88 @@ export function InstallmentLoansPanel({
                   </label>
                 </div>
 
-                {ddPreview && (
-                  <div className="rounded-2xl bg-sky-500/[0.08] dark:bg-[#FAF8EC]/[0.07] border border-sky-500/20 dark:border-[#FAF8EC]/20 p-4 space-y-2.5 text-xs">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-medium text-slate-800 dark:text-white">
-                        {isEn
-                          ? 'Monthly Installment (Editable)'
-                          : 'ยอดผ่อนรายเดือน (คำนวณอัตโนมัติ · แก้ไขให้ตรงบิลจริงได้)'}
-                      </span>
-                      {ddCustomMonthly && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setDdCustomMonthly(false);
-                            setDdMonthlyRaw('');
-                          }}
-                          className="inline-flex items-center gap-1 text-[11px] font-medium text-sky-700 dark:text-[#FAF8EC] hover:underline cursor-pointer"
-                        >
-                          <RotateCcw className="w-3 h-3" aria-hidden="true" />
-                          {isEn
-                            ? `Reset auto (${formatTHB(ddPreview.autoMonthlyPayment)})`
-                            : `ใช้ยอดอัตโนมัติ (${formatTHB(ddPreview.autoMonthlyPayment)})`}
-                        </button>
-                      )}
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
-                      <input
-                        type="text"
-                        inputMode="decimal"
-                        value={
-                          ddCustomMonthly
-                            ? ddMonthlyRaw
-                            : formatCurrencyInputValue(ddPreview.autoMonthlyPayment)
-                        }
-                        onChange={(e) => {
-                          setDdCustomMonthly(true);
-                          setDdMonthlyRaw(sanitizeDecimalInput(e.target.value));
+                {/* Always-Visible Monthly Installment Calculator */}
+                <div className="rounded-2xl bg-sky-500/[0.08] dark:bg-[#FAF8EC]/[0.07] border border-sky-500/20 dark:border-[#FAF8EC]/20 p-4 space-y-2.5 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-medium text-slate-800 dark:text-white">
+                      {isEn
+                        ? 'Monthly Installment (Auto · Editable)'
+                        : 'ยอดผ่อนรายเดือน (คำนวณอัตโนมัติ · แก้ไขให้ตรงบิลจริงได้)'}
+                    </span>
+                    {ddPreview && ddCustomMonthly && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDdCustomMonthly(false);
+                          setDdMonthlyRaw('');
                         }}
-                        className="w-full px-3.5 py-2 text-sm font-mono tabular-nums font-semibold text-slate-900 dark:text-white bg-white/90 dark:bg-black/30 border border-slate-900/15 dark:border-white/15 rounded-xl focus:outline-none focus:border-sky-500"
-                      />
-                      <div className="font-mono tabular-nums text-[11px] text-slate-600 dark:text-white/70 space-y-0.5">
-                        <div>
-                          {isEn ? 'Total interest:' : 'ดอกเบี้ยรวม:'}{' '}
-                          <strong className="text-amber-700 dark:text-amber-300">
-                            {formatTHB(ddPreview.totalInterest)}
-                          </strong>
-                        </div>
-                        <div>
-                          {isEn ? 'Ends:' : 'หมดงวด:'}{' '}
-                          <strong>{formatThaiMonthShort(ddPreview.payoffMonth, lang)}</strong> ·{' '}
-                          {isEn ? 'Total' : 'รวม'} {formatTHB(ddPreview.totalPayment)}
-                        </div>
-                      </div>
-                    </div>
-                    {ddPreview.tooLowForInterest && (
-                      <p className="text-[11px] text-rose-700 dark:text-rose-300 font-medium">
+                        className="inline-flex items-center gap-1 text-[11px] font-medium text-sky-700 dark:text-[#FAF8EC] hover:underline cursor-pointer"
+                      >
+                        <RotateCcw className="w-3 h-3" aria-hidden="true" />
                         {isEn
-                          ? `Must exceed monthly interest (${formatTHB(ddPreview.minEffectiveMonthly)}).`
-                          : `ค่างวดต้องมากกว่าดอกเบี้ยต่อเดือน (อย่างน้อย ${formatTHB(ddPreview.minEffectiveMonthly)})`}
-                      </p>
+                          ? `Reset auto (${formatTHB(ddPreview.autoMonthlyPayment)})`
+                          : `ใช้ยอดอัตโนมัติ (${formatTHB(ddPreview.autoMonthlyPayment)})`}
+                      </button>
                     )}
                   </div>
-                )}
+
+                  {ddPreview ? (
+                    <>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          value={
+                            ddCustomMonthly
+                              ? ddMonthlyRaw
+                              : formatCurrencyInputValue(ddPreview.autoMonthlyPayment)
+                          }
+                          onChange={(e) => {
+                            setDdCustomMonthly(true);
+                            setDdMonthlyRaw(sanitizeDecimalInput(e.target.value));
+                          }}
+                          className="w-full px-3.5 py-2 text-sm font-mono tabular-nums font-semibold text-slate-900 dark:text-white bg-white/90 dark:bg-black/30 border border-slate-900/15 dark:border-white/15 rounded-xl focus:outline-none focus:border-sky-500"
+                        />
+                        <div className="font-mono tabular-nums text-[11px] text-slate-600 dark:text-white/70 space-y-0.5">
+                          <div>
+                            {isEn ? 'Total interest:' : 'ดอกเบี้ยรวม:'}{' '}
+                            <strong className="text-amber-700 dark:text-amber-300">
+                              {formatTHB(ddPreview.totalInterest)}
+                            </strong>
+                          </div>
+                          <div>
+                            {isEn ? 'Ends:' : 'หมดงวด:'}{' '}
+                            <strong>{formatThaiMonthShort(ddPreview.payoffMonth, lang)}</strong> ·{' '}
+                            {isEn ? 'Total' : 'รวม'} {formatTHB(ddPreview.totalPayment)}
+                          </div>
+                        </div>
+                      </div>
+                      <p className="text-[11px] text-slate-600 dark:text-white/65 leading-relaxed">
+                        {isEn
+                          ? `Appears every month like a Fix bill from ${formatThaiMonthShort((ddFirstPayDate || todayKey).slice(0, 7), lang)} until ${formatThaiMonthShort(ddPreview.payoffMonth, lang)}.`
+                          : `ขึ้นในรายการผ่อนทุกเดือน (เหมือน Fix) ตั้งแต่ ${formatThaiMonthShort((ddFirstPayDate || todayKey).slice(0, 7), lang)} จนหมดเดือน ${formatThaiMonthShort(ddPreview.payoffMonth, lang)}`}
+                      </p>
+                      {ddPreview.tooLowForInterest && (
+                        <p className="text-[11px] text-rose-700 dark:text-rose-300 font-medium">
+                          {isEn
+                            ? `Must exceed monthly interest (${formatTHB(ddPreview.minEffectiveMonthly)}).`
+                            : `ค่างวดต้องมากกว่าดอกเบี้ยต่อเดือน (อย่างน้อย ${formatTHB(ddPreview.minEffectiveMonthly)})`}
+                        </p>
+                      )}
+                    </>
+                  ) : (
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-white/60">
+                      <span>
+                        {isEn
+                          ? 'Enter a principal amount above to calculate the monthly installment automatically.'
+                          : 'กรอกยอดเงินต้นที่เบิกด้านบน ระบบจะคำนวณค่างวดรายเดือนอัตโนมัติทันที'}
+                      </span>
+                      <span className="font-mono tabular-nums font-semibold text-slate-700 dark:text-white/80">
+                        {formatTHB(0)} / {isEn ? 'mo' : 'เดือน'}
+                      </span>
+                    </div>
+                  )}
+                </div>
 
                 <div className="pt-2 flex items-center justify-end gap-2">
                   <button

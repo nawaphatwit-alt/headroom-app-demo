@@ -681,12 +681,13 @@ export interface LoanDrawdownBillingInfo {
 export function isLoanRolloverEnabled(
   line: Pick<InstallmentLoanLine, 'statementDay' | 'rolloverAfterStatement'>
 ): boolean {
-  return Boolean(line.statementDay && line.statementDay >= 1) && line.rolloverAfterStatement !== false;
+  return Boolean(line.statementDay && line.statementDay >= 1) && line.rolloverAfterStatement === true;
 }
 
 /**
- * Resolve the first billing month and first payment date for a loan drawdown taken on `loanDateKey` (YYYY-MM-DD),
- * mirroring Credit Card / Cash Card statement-date rollover logic.
+ * Resolve the first billing month and first payment date for a loan drawdown taken on `loanDateKey` (YYYY-MM-DD).
+ * By default (rolloverAfterStatement = false), repayment starts immediately in the borrow month (`txMonth`).
+ * When rolloverAfterStatement is explicitly enabled, drawdowns after statementDay roll to the next cycle.
  */
 export function resolveLoanDrawdownBilling(
   line: Pick<InstallmentLoanLine, 'statementDay' | 'dueDay' | 'rolloverAfterStatement'>,
@@ -703,7 +704,7 @@ export function resolveLoanDrawdownBilling(
   const safeDueDay = Math.min(31, Math.max(1, Math.round(line.dueDay) || 25));
 
   if (!isLoanRolloverEnabled(line)) {
-    const dueMonth = txDay <= safeDueDay ? txMonth : addMonths(txMonth, 1);
+    const dueMonth = txMonth;
     const dueParts = parseMonthKey(dueMonth);
     const firstPaymentDate = formatDateKey(
       dueParts.year,

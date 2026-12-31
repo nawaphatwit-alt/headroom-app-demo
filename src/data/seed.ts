@@ -906,7 +906,7 @@ export function normalizeFinanceState(
             : Math.max(0, toFiniteNumber(entry.defaultInterestRate, 0)),
         statementDay,
         dueDay: toSafeDay(entry.dueDay, 25),
-        rolloverAfterStatement: entry.rolloverAfterStatement !== false,
+        rolloverAfterStatement: entry.rolloverAfterStatement === true,
         tone,
         note: typeof entry.note === 'string' && entry.note.trim() ? entry.note.trim() : undefined,
       };

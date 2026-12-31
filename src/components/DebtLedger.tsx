@@ -74,6 +74,9 @@ export function DebtLedger({
     };
     for (const entry of summary.entries) {
       map[entry.item.category] += 1;
+      if (entry.item.category !== 'fixed' && entry.item.loanLineId) {
+        map.fixed += 1;
+      }
     }
     return map;
   }, [summary.entries]);
@@ -81,6 +84,10 @@ export function DebtLedger({
   const visibleEntries =
     filter === 'all'
       ? summary.entries
+      : filter === 'fixed'
+      ? summary.entries.filter(
+          (entry) => entry.item.category === 'fixed' || Boolean(entry.item.loanLineId)
+        )
       : summary.entries.filter((entry) => entry.item.category === filter);
 
   const visibleTotal = visibleEntries.reduce((sum, e) => sum + e.item.amount, 0);
@@ -328,7 +335,13 @@ function LedgerRow({
         </div>
 
         <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500 dark:text-white/55">
-          <span>{getCategoryLabel(item.category, lang)}</span>
+          <span>
+            {linkedLoanLine
+              ? lang === 'en'
+                ? 'Monthly loan'
+                : 'สินเชื่อผ่อนทุกเดือน'
+              : getCategoryLabel(item.category, lang)}
+          </span>
           {linkedCard && (
             <>
               <span aria-hidden="true" className="text-slate-400 dark:text-white/25">·</span>

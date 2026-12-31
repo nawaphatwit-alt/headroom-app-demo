@@ -5,6 +5,7 @@ import {
   CreditCardItem,
   DebtCategory,
   DebtItem,
+  InstallmentLoanLine,
   InterestType,
 } from '../types/debt';
 import {
@@ -30,6 +31,7 @@ interface DebtModalProps {
   lang: AppLanguage;
   activeMonth: string;
   creditCards: CreditCardItem[];
+  loanLines?: InstallmentLoanLine[];
   initialCategory?: DebtCategory;
   initialCardId?: string;
   editingItem?: DebtItem | null;
@@ -58,6 +60,7 @@ export function DebtModal({
   lang,
   activeMonth,
   creditCards,
+  loanLines = [],
   initialCategory = 'fixed',
   initialCardId,
   editingItem,
@@ -76,6 +79,7 @@ export function DebtModal({
   const [alreadyPaidRaw, setAlreadyPaidRaw] = useState('0');
   const [selectedDate, setSelectedDate] = useState<string | undefined>(undefined);
   const [cardId, setCardId] = useState<string>('');
+  const [loanLineId, setLoanLineId] = useState<string>('');
   const [manualKeepStartMonth, setManualKeepStartMonth] = useState(false);
   const [imageUrl, setImageUrl] = useState<string | undefined>(undefined);
   const [note, setNote] = useState('');
@@ -107,6 +111,7 @@ export function DebtModal({
       }
       setSelectedDate(resolvedEditDate);
       setCardId(editingItem.cardId ?? '');
+      setLoanLineId(editingItem.loanLineId ?? '');
       // Preserve existing startMonth if user previously kept it in the same month despite rollover
       const editCard = editingItem.cardId
         ? creditCards.find((c) => c.id === editingItem.cardId)
@@ -135,6 +140,7 @@ export function DebtModal({
         ? creditCards.find((c) => c.id === initialCardId)
         : undefined;
       setCardId(matchedCard ? matchedCard.id : '');
+      setLoanLineId('');
       setSelectedDate(
         buildClampedDateForDay(activeMonth, Number(getTodayDateKey().slice(-2)) || 1)
       );
@@ -235,8 +241,10 @@ export function DebtModal({
       amount: effectiveMonthlyAmount,
       startMonth: startMonthDerived,
       startDate: selectedDate,
+      loanDate: category === 'installment' ? editingItem?.loanDate : undefined,
       dueDay: dueDayDerived,
       cardId: cardId || undefined,
+      loanLineId: category === 'installment' ? loanLineId || undefined : undefined,
       imageUrl,
       paidMonths: editingItem?.paidMonths ?? [],
       note: note.trim() || undefined,
@@ -244,15 +252,26 @@ export function DebtModal({
         ? {
             totalInstallments,
             initialPaidInstallments: alreadyPaid,
-            interestType: installInputMode === 'principal' ? interestType : 'zero',
+            interestType: installInputMode === 'principal' ? interestType : editingItem?.interestType ?? 'zero',
             interestRate:
-              installInputMode === 'principal' && interestType !== 'zero'
-                ? annualRate
-                : 0,
+              installInputMode === 'principal'
+                ? interestType !== 'zero'
+                  ? annualRate
+                  : 0
+                : editingItem?.interestRate ?? 0,
             principal:
               installInputMode === 'principal' && principalNum > 0
                 ? principalNum
+                : editingItem?.principal,
+            customMonthlyPayment:
+              installInputMode === 'monthly'
+                ? true
+                : editingItem?.customMonthlyPayment &&
+                  Math.abs(effectiveMonthlyAmount - (editingItem.amount ?? 0)) < 0.01
+                ? true
                 : undefined,
+            extraPrepayments: editingItem?.extraPrepayments,
+            earlyPayoff: editingItem?.earlyPayoff,
           }
         : {}),
     };
@@ -593,6 +612,7 @@ export function DebtModal({
                 onChange={(e) => {
                   const nextId = e.target.value;
                   setCardId(nextId);
+                  if (nextId) setLoanLineId('');
                   setManualKeepStartMonth(false);
                   if (!selectedDate && nextId) {
                     setSelectedDate(
@@ -700,6 +720,41 @@ export function DebtModal({
               </div>
             )}
           </div>
+
+          {/* Optional Installment Loan Line Selector */}
+          {category === 'installment' && loanLines.length > 0 && (
+            <div>
+              <span className="block text-xs text-slate-700 dark:text-white/70 mb-1.5">
+                {lang === 'en'
+                  ? 'Installment Loan Line (Optional)'
+                  : 'ผูกกับวงเงินสินเชื่อผ่อน (ไม่บังคับ)'}
+              </span>
+              <select
+                value={loanLineId}
+                onChange={(e) => {
+                  const nextLoanId = e.target.value;
+                  setLoanLineId(nextLoanId);
+                  if (nextLoanId) setCardId('');
+                }}
+                className="w-full px-4 py-2.5 text-sm text-slate-900 dark:text-white bg-white/95 dark:bg-[#1B1A18] border border-slate-900/15 dark:border-white/15 rounded-2xl focus:outline-none focus:border-sky-500/70 dark:focus:border-[#FAF8EC]/60"
+              >
+                <option value="" className="bg-white text-slate-900 dark:bg-[#1B1A18] dark:text-white">
+                  {lang === 'en' ? 'None (standalone installment)' : 'ไม่ผูกวงเงินสินเชื่อ'}
+                </option>
+                {loanLines.map((line) => (
+                  <option
+                    key={line.id}
+                    value={line.id}
+                    className="bg-white text-slate-900 dark:bg-[#1B1A18] dark:text-white"
+                  >
+                    {line.name}
+                    {line.last4 ? ` ••${line.last4}` : ''} ·{' '}
+                    {lang === 'en' ? `Due day ${line.dueDay}` : `จ่ายทุกวันที่ ${line.dueDay}`}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
           {/* Image / Slip Upload */}
           <div>

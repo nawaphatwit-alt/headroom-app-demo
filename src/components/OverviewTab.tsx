@@ -284,8 +284,21 @@ export function OverviewTab({
     return map;
   }, [creditCards]);
 
+  const loanLineNameMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const l of loanLines) {
+      map.set(l.id, l.name);
+    }
+    return map;
+  }, [loanLines]);
+
   const filteredEntries = useMemo(() => {
     if (categoryFilter === 'all') return summary.entries;
+    if (categoryFilter === 'fixed') {
+      return summary.entries.filter(
+        (e) => e.item.category === 'fixed' || Boolean(e.item.loanLineId)
+      );
+    }
     return summary.entries.filter((e) => e.item.category === categoryFilter);
   }, [summary.entries, categoryFilter]);
 
@@ -1397,10 +1410,13 @@ export function OverviewTab({
               </div>
             ) : (
               <div className="divide-y divide-slate-900/[0.07] dark:divide-white/[0.06] border-t border-slate-900/[0.08] dark:border-white/[0.07]">
-                {filteredEntries.slice(0, 8).map((entry) => {
+                {filteredEntries.slice(0, 10).map((entry) => {
                   const Icon = getCategoryIcon(entry.item.category);
                   const linkedCardName = entry.item.cardId
                     ? cardNameMap.get(entry.item.cardId)
+                    : undefined;
+                  const linkedLoanName = entry.item.loanLineId
+                    ? loanLineNameMap.get(entry.item.loanLineId)
                     : undefined;
 
                   return (
@@ -1470,19 +1486,36 @@ export function OverviewTab({
                             )}
                           </div>
                           <div className="text-[11px] text-slate-500 dark:text-white/45 flex items-center gap-1.5 flex-wrap tabular-nums">
-                            <span>{getCategoryLabel(entry.item.category, lang)}</span>
+                            <span>
+                              {linkedLoanName
+                                ? isEn
+                                  ? 'Monthly loan'
+                                  : 'สินเชื่อผ่อนทุกเดือน'
+                                : getCategoryLabel(entry.item.category, lang)}
+                            </span>
+                            {linkedLoanName && (
+                              <span className="text-sky-700 dark:text-sky-300 truncate max-w-[140px]">
+                                · {linkedLoanName}
+                              </span>
+                            )}
                             {entry.currentInstallment && entry.totalInstallments && (
                               <span>
-                                · {entry.currentInstallment}/{entry.totalInstallments}
+                                · {isEn ? '' : 'งวด '}
+                                {entry.currentInstallment}/{entry.totalInstallments}
                               </span>
                             )}
                             {entry.item.dueDay && (
                               <span>
-                                · {isEn ? `Due ${entry.item.dueDay}` : `วันที่ ${entry.item.dueDay}`}
+                                · {isEn ? `Every day ${entry.item.dueDay}` : `ทุกวันที่ ${entry.item.dueDay}`}
+                              </span>
+                            )}
+                            {linkedLoanName && entry.endMonth && (
+                              <span>
+                                · {isEn ? 'Ends' : 'หมด'} {formatThaiMonthShort(entry.endMonth, lang)}
                               </span>
                             )}
                             {linkedCardName && (
-                              <span className="text-[#FAF8EC]/75 truncate max-w-[120px]">
+                              <span className="text-slate-700 dark:text-[#FAF8EC]/75 truncate max-w-[120px]">
                                 · {linkedCardName}
                               </span>
                             )}
@@ -1525,10 +1558,10 @@ export function OverviewTab({
           {summary.entries.length > 0 && (
             <div className="pt-3 border-t border-slate-900/[0.08] dark:border-white/[0.07] flex items-center justify-between gap-3 text-xs">
               <span className="text-slate-500 dark:text-white/45 tabular-nums">
-                {filteredEntries.length > 8
+                {filteredEntries.length > 10
                   ? isEn
-                    ? `Showing 8 of ${filteredEntries.length} items`
-                    : `แสดง 8 จาก ${filteredEntries.length} รายการ`
+                    ? `Showing 10 of ${filteredEntries.length} items`
+                    : `แสดง 10 จาก ${filteredEntries.length} รายการ`
                   : isEn
                   ? `${filteredEntries.length} item(s) shown`
                   : `ทั้งหมด ${filteredEntries.length} รายการ`}

@@ -2943,6 +2943,7 @@ export default function App() {
         lang={lang}
         activeMonth={activeMonth}
         creditCards={state.creditCards}
+        loanLines={state.loanLines ?? []}
         initialCategory={modalDefaultCategory}
         initialCardId={modalDefaultCardId}
         editingItem={editingItem}
