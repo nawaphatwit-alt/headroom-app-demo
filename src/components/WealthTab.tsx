@@ -871,7 +871,7 @@ export function WealthTab({
                   className={`px-3.5 py-1.5 text-xs font-medium rounded-full transition-colors whitespace-nowrap cursor-pointer ${
                     active
                       ? 'bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#181816]'
-                      : 'text-slate-700 dark:text-white/70 hover:text-slate-950 dark:hover:text-white bg-slate-900/[0.05] dark:bg-white/[0.06] hover:bg-slate-900/10 dark:hover:bg-sky-500/12 dark:bg-white/[0.12]'
+                      : 'text-slate-700 dark:text-white/70 hover:text-slate-950 dark:hover:text-white bg-slate-900/[0.05] dark:bg-white/[0.06] hover:bg-slate-900/10 dark:hover:bg-white/[0.12]'
                   }`}
                 >
                   {btn.label}

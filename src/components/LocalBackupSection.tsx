@@ -175,7 +175,7 @@ export function LocalBackupSection({
           <button
             type="button"
             onClick={handleExportJson}
-            className="glass-subpanel hover:bg-slate-900/10 dark:hover:bg-sky-500/12 dark:bg-white/[0.11] rounded-2xl p-4 text-left flex items-center justify-between gap-3 transition-colors cursor-pointer group"
+            className="glass-subpanel hover:bg-slate-900/10 dark:hover:bg-white/[0.11] rounded-2xl p-4 text-left flex items-center justify-between gap-3 transition-colors cursor-pointer group"
           >
             <div className="flex items-center gap-3 min-w-0">
               <div className="w-10 h-10 rounded-full bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#181816] flex items-center justify-center shrink-0">
@@ -200,7 +200,7 @@ export function LocalBackupSection({
             type="button"
             onClick={handleExportCsv}
             disabled={state.items.length === 0}
-            className="glass-subpanel hover:bg-slate-900/10 dark:hover:bg-sky-500/12 dark:bg-white/[0.11] disabled:opacity-40 disabled:cursor-not-allowed rounded-2xl p-4 text-left flex items-center justify-between gap-3 transition-colors cursor-pointer group"
+            className="glass-subpanel hover:bg-slate-900/10 dark:hover:bg-white/[0.11] disabled:opacity-40 disabled:cursor-not-allowed rounded-2xl p-4 text-left flex items-center justify-between gap-3 transition-colors cursor-pointer group"
           >
             <div className="flex items-center gap-3 min-w-0">
               <div className="w-10 h-10 rounded-full bg-slate-900/[0.08] dark:bg-white/12 text-sky-700 dark:text-[#FAF8EC] flex items-center justify-center shrink-0">
@@ -225,7 +225,7 @@ export function LocalBackupSection({
             type="button"
             onClick={handleExportExpensesCsv}
             disabled={state.expenses.length === 0}
-            className="glass-subpanel hover:bg-slate-900/10 dark:hover:bg-sky-500/12 dark:bg-white/[0.11] disabled:opacity-40 disabled:cursor-not-allowed rounded-2xl p-4 text-left flex items-center justify-between gap-3 transition-colors cursor-pointer group"
+            className="glass-subpanel hover:bg-slate-900/10 dark:hover:bg-white/[0.11] disabled:opacity-40 disabled:cursor-not-allowed rounded-2xl p-4 text-left flex items-center justify-between gap-3 transition-colors cursor-pointer group"
           >
             <div className="flex items-center gap-3 min-w-0">
               <div className="w-10 h-10 rounded-full bg-slate-900/[0.08] dark:bg-white/12 text-sky-700 dark:text-[#FAF8EC] flex items-center justify-center shrink-0">
@@ -250,7 +250,7 @@ export function LocalBackupSection({
             type="button"
             onClick={handleExportAssetsCsv}
             disabled={state.assets.length === 0}
-            className="glass-subpanel hover:bg-slate-900/10 dark:hover:bg-sky-500/12 dark:bg-white/[0.11] disabled:opacity-40 disabled:cursor-not-allowed rounded-2xl p-4 text-left flex items-center justify-between gap-3 transition-colors cursor-pointer group"
+            className="glass-subpanel hover:bg-slate-900/10 dark:hover:bg-white/[0.11] disabled:opacity-40 disabled:cursor-not-allowed rounded-2xl p-4 text-left flex items-center justify-between gap-3 transition-colors cursor-pointer group"
           >
             <div className="flex items-center gap-3 min-w-0">
               <div className="w-10 h-10 rounded-full bg-slate-900/[0.08] dark:bg-white/12 text-sky-700 dark:text-[#FAF8EC] flex items-center justify-center shrink-0">
@@ -275,7 +275,7 @@ export function LocalBackupSection({
             type="button"
             onClick={handleExportReceivablesCsv}
             disabled={(state.receivables?.length ?? 0) === 0}
-            className="glass-subpanel hover:bg-slate-900/10 dark:hover:bg-sky-500/12 dark:bg-white/[0.11] disabled:opacity-40 disabled:cursor-not-allowed rounded-2xl p-4 text-left flex items-center justify-between gap-3 transition-colors cursor-pointer group"
+            className="glass-subpanel hover:bg-slate-900/10 dark:hover:bg-white/[0.11] disabled:opacity-40 disabled:cursor-not-allowed rounded-2xl p-4 text-left flex items-center justify-between gap-3 transition-colors cursor-pointer group"
           >
             <div className="flex items-center gap-3 min-w-0">
               <div className="w-10 h-10 rounded-full bg-slate-900/[0.08] dark:bg-white/12 text-sky-700 dark:text-[#FAF8EC] flex items-center justify-center shrink-0">
@@ -299,7 +299,7 @@ export function LocalBackupSection({
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="glass-subpanel hover:bg-slate-900/10 dark:hover:bg-sky-500/12 dark:bg-white/[0.11] rounded-2xl p-4 text-left flex items-center justify-between gap-3 transition-colors cursor-pointer group"
+            className="glass-subpanel hover:bg-slate-900/10 dark:hover:bg-white/[0.11] rounded-2xl p-4 text-left flex items-center justify-between gap-3 transition-colors cursor-pointer group"
           >
             <div className="flex items-center gap-3 min-w-0">
               <div className="w-10 h-10 rounded-full bg-slate-900/[0.08] dark:bg-white/12 text-sky-700 dark:text-[#FAF8EC] flex items-center justify-center shrink-0">

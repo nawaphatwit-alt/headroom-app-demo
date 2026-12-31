@@ -175,6 +175,8 @@ export interface CreditCardItem {
   apr?: number;
   statementDay: number;
   dueDay: number;
+  /** Roll over transactions after statementDay to next billing month (defaults to true) */
+  rolloverAfterStatement?: boolean;
   tone: CardTone;
 }
 

@@ -37,6 +37,7 @@ import {
   getCardTypeLabel,
   getCreditCardUsage,
   getTodayDateKey,
+  isCardRolloverEnabled,
   isIncomeActiveInMonth,
   parseCurrencyInput,
   parseMonthKey,
@@ -210,6 +211,7 @@ export function DebtsAndCardsTab({
   const [cardAprRaw, setCardAprRaw] = useState('16');
   const [cardStatementDate, setCardStatementDate] = useState<string | undefined>(undefined);
   const [cardDueDate, setCardDueDate] = useState<string | undefined>(undefined);
+  const [cardRolloverAfterStatement, setCardRolloverAfterStatement] = useState(true);
   const [cardTone, setCardTone] = useState<CardTone>('charcoal');
   const [cardError, setCardError] = useState('');
 
@@ -278,6 +280,7 @@ export function DebtsAndCardsTab({
     setCardAprRaw(DEFAULT_APR_BY_TYPE.credit);
     setCardStatementDate(clampDateToMonth(activeMonth, 15));
     setCardDueDate(clampDateToMonth(activeMonth, 28));
+    setCardRolloverAfterStatement(true);
     setCardTone('charcoal');
     setCardError('');
     setCardModalOpen(true);
@@ -301,6 +304,7 @@ export function DebtsAndCardsTab({
     );
     setCardStatementDate(clampDateToMonth(activeMonth, card.statementDay));
     setCardDueDate(clampDateToMonth(activeMonth, card.dueDay));
+    setCardRolloverAfterStatement(isCardRolloverEnabled(card));
     setCardTone(card.tone);
     setCardError('');
     setCardModalOpen(true);
@@ -355,6 +359,7 @@ export function DebtsAndCardsTab({
       apr: aprVal,
       statementDay,
       dueDay,
+      rolloverAfterStatement: cardRolloverAfterStatement,
       tone: cardTone,
     });
     setCardModalOpen(false);
@@ -752,9 +757,13 @@ export function DebtsAndCardsTab({
                             {card.bank && <span>{card.bank}</span>}
                             {card.bank && <span aria-hidden="true">·</span>}
                             <span>
-                              {isEn
-                                ? `Cycle ${formatDateDisplay(usage.cycleWindow.periodStart, lang)} – ${formatDateDisplay(usage.cycleWindow.periodEnd, lang)} · Due ${card.dueDay}`
-                                : `รอบบิล ${formatDateDisplay(usage.cycleWindow.periodStart, lang)} – ${formatDateDisplay(usage.cycleWindow.periodEnd, lang)} · จ่าย ${card.dueDay}`}
+                              {isCardRolloverEnabled(card)
+                                ? isEn
+                                  ? `Cycle ${formatDateDisplay(usage.cycleWindow.periodStart, lang)} – ${formatDateDisplay(usage.cycleWindow.periodEnd, lang)} · Due ${card.dueDay} · Auto rollover`
+                                  : `รอบบิล ${formatDateDisplay(usage.cycleWindow.periodStart, lang)} – ${formatDateDisplay(usage.cycleWindow.periodEnd, lang)} · จ่าย ${card.dueDay} · เลยวันตัดรอบยกไปเดือนหน้า`
+                                : isEn
+                                ? `Closes ${card.statementDay} · Due ${card.dueDay} · Calendar month`
+                                : `สรุปยอด ${card.statementDay} · จ่าย ${card.dueDay} · นับตามเดือนปฏิทิน`}
                             </span>
                             {card.apr !== undefined && (
                               <>
@@ -837,7 +846,7 @@ export function DebtsAndCardsTab({
                               )}
                               {usage.openCycleExpenseTotal > 0 && (
                                 <span>
-                                  {isEn ? 'Next cycle:' : 'รูดรอบถัดไป:'}{' '}
+                                  {isEn ? 'Rolled to next cycle:' : 'ยกไปรอบบิลหน้า:'}{' '}
                                   {formatTHB(usage.openCycleExpenseTotal)}
                                 </span>
                               )}
@@ -1172,7 +1181,7 @@ export function DebtsAndCardsTab({
                         className={`px-2.5 py-2 text-xs font-medium rounded-xl border transition-colors cursor-pointer ${
                           active
                             ? 'bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#181816] border-sky-600 dark:border-[#FAF8EC]'
-                            : 'bg-slate-900/[0.05] dark:bg-white/[0.06] text-slate-700 dark:text-white/75 border-slate-900/15 dark:border-white/15 hover:bg-slate-900/10 dark:hover:bg-sky-500/12 dark:bg-white/[0.12]'
+                            : 'bg-slate-900/[0.05] dark:bg-white/[0.06] text-slate-700 dark:text-white/75 border-slate-900/15 dark:border-white/15 hover:bg-slate-900/10 dark:hover:bg-white/[0.12]'
                         }`}
                       >
                         {getCardTypeLabel(type, lang)}
@@ -1342,6 +1351,54 @@ export function DebtsAndCardsTab({
                 </div>
               </div>
 
+              {/* Per-card statement-date rollover switch */}
+              <div className="flex items-start justify-between gap-3 p-3.5 rounded-2xl bg-sky-500/[0.07] dark:bg-white/[0.05] border border-sky-600/20 dark:border-white/12">
+                <div className="min-w-0 space-y-0.5">
+                  <div className="text-xs font-medium text-slate-900 dark:text-white">
+                    {isEn
+                      ? 'Auto-rollover after statement date'
+                      : 'ยกยอดไปเดือนหน้าเมื่อเลยวันสรุปยอด'}
+                  </div>
+                  <p className="text-[11px] leading-relaxed text-slate-600 dark:text-white/60">
+                    {cardRolloverAfterStatement
+                      ? isEn
+                        ? `Swipes & installments after day ${
+                            cardStatementDate ? Number(cardStatementDate.slice(8, 10)) || 15 : 15
+                          } automatically roll to the next billing month.`
+                        : `รูดบัตรหรือเริ่มผ่อนหลังวันที่ ${
+                            cardStatementDate ? Number(cardStatementDate.slice(8, 10)) || 15 : 15
+                          } จะยกไปรอบบิลเดือนถัดไปอัตโนมัติ`
+                      : isEn
+                      ? 'Off — transactions stay in their calendar month.'
+                      : 'ปิดไว้ — นับยอดรูดและรายการผ่อนตามเดือนปฏิทินตรงตัว'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={cardRolloverAfterStatement}
+                  aria-label={
+                    isEn
+                      ? 'Toggle auto-rollover after statement date'
+                      : 'เปิด-ปิดการยกยอดไปเดือนหน้าเมื่อเลยวันสรุปยอด'
+                  }
+                  onClick={() => setCardRolloverAfterStatement((prev) => !prev)}
+                  className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer mt-0.5 ${
+                    cardRolloverAfterStatement
+                      ? 'bg-sky-600 dark:bg-[#FAF8EC]'
+                      : 'bg-slate-900/20 dark:bg-white/20'
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-4.5 w-4.5 rounded-full transition-transform shadow-sm ${
+                      cardRolloverAfterStatement
+                        ? 'translate-x-[22px] bg-white dark:bg-[#181816]'
+                        : 'translate-x-[3px] bg-white dark:bg-white/80'
+                    }`}
+                  />
+                </button>
+              </div>
+
               <div>
                 <span className="block text-xs text-slate-700 dark:text-white/70 mb-1.5">
                   {isEn ? 'Card Tone' : 'โทนสีหน้าบัตร'}
@@ -1355,7 +1412,7 @@ export function DebtsAndCardsTab({
                       className={`px-2 py-2 text-xs rounded-xl border transition-colors cursor-pointer ${
                         cardTone === tone.value
                           ? 'bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#181816] border-sky-600 dark:border-[#FAF8EC] font-medium'
-                          : 'bg-slate-900/[0.05] dark:bg-white/[0.06] text-slate-700 dark:text-white/75 border-slate-900/15 dark:border-white/15 hover:bg-slate-900/10 dark:hover:bg-sky-500/12 dark:bg-white/[0.12]'
+                          : 'bg-slate-900/[0.05] dark:bg-white/[0.06] text-slate-700 dark:text-white/75 border-slate-900/15 dark:border-white/15 hover:bg-slate-900/10 dark:hover:bg-white/[0.12]'
                       }`}
                     >
                       {isEn ? tone.labelEn : tone.labelTh}

@@ -1350,7 +1350,7 @@ export function OverviewTab({
                   <button
                     type="button"
                     onClick={onOpenQuickExpense}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-slate-900 dark:text-white bg-slate-900/[0.05] dark:bg-white/[0.06] hover:bg-slate-900/10 dark:hover:bg-sky-500/12 dark:bg-white/[0.11] border border-slate-900/10 dark:border-white/10 rounded-xl transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-slate-900 dark:text-white bg-slate-900/[0.05] dark:bg-white/[0.06] hover:bg-slate-900/10 dark:hover:bg-white/[0.11] border border-slate-900/10 dark:border-white/10 rounded-xl transition-colors cursor-pointer"
                   >
                     <ReceiptText className="w-3.5 h-3.5" aria-hidden="true" />
                     {t(lang, 'quickLogExpense')}

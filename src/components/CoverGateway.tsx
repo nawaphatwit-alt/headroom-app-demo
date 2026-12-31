@@ -705,7 +705,7 @@ export function CoverGateway({
                         className={`h-13 sm:h-14 rounded-2xl border text-xs font-medium transition-all duration-150 cursor-pointer select-none ${
                           activeKey === 'clear'
                             ? 'bg-sky-500/15 border-sky-500/40 text-slate-900 dark:bg-white/20 dark:border-white/40 dark:text-white scale-95'
-                            : 'bg-white/45 hover:bg-white/80 border-slate-900/10 text-slate-600 hover:text-slate-900 dark:bg-white/[0.04] dark:hover:bg-sky-500/12 dark:bg-white/[0.11] dark:border-white/10 dark:text-white/70 dark:hover:text-white active:scale-95'
+                            : 'bg-white/45 hover:bg-white/80 border-slate-900/10 text-slate-600 hover:text-slate-900 dark:bg-white/[0.04] dark:hover:bg-white/[0.11] dark:border-white/10 dark:text-white/70 dark:hover:text-white active:scale-95'
                         }`}
                       >
                         {isEn ? 'Clear' : 'ล้าง'}
@@ -738,7 +738,7 @@ export function CoverGateway({
                         className={`h-13 sm:h-14 rounded-2xl border inline-flex items-center justify-center transition-all duration-150 cursor-pointer select-none ${
                           activeKey === 'backspace'
                             ? 'bg-sky-500/15 border-sky-500/40 text-slate-900 dark:bg-white/20 dark:border-white/40 dark:text-white scale-95'
-                            : 'bg-white/45 hover:bg-white/80 border-slate-900/10 text-slate-600 hover:text-slate-900 dark:bg-white/[0.04] dark:hover:bg-sky-500/12 dark:bg-white/[0.11] dark:border-white/10 dark:text-white/70 dark:hover:text-white active:scale-95'
+                            : 'bg-white/45 hover:bg-white/80 border-slate-900/10 text-slate-600 hover:text-slate-900 dark:bg-white/[0.04] dark:hover:bg-white/[0.11] dark:border-white/10 dark:text-white/70 dark:hover:text-white active:scale-95'
                         }`}
                       >
                         <Delete className="w-5 h-5" aria-hidden="true" />

@@ -17,6 +17,7 @@ import {
   getTodayDateKey,
   parseCurrencyInput,
   parseMonthKey,
+  resolveCardTransactionBilling,
   roundCurrency,
   sanitizeDecimalInput,
 } from '../utils/debtMath';
@@ -75,6 +76,7 @@ export function DebtModal({
   const [alreadyPaidRaw, setAlreadyPaidRaw] = useState('0');
   const [selectedDate, setSelectedDate] = useState<string | undefined>(undefined);
   const [cardId, setCardId] = useState<string>('');
+  const [manualKeepStartMonth, setManualKeepStartMonth] = useState(false);
   const [imageUrl, setImageUrl] = useState<string | undefined>(undefined);
   const [note, setNote] = useState('');
   const [error, setError] = useState('');
@@ -97,14 +99,26 @@ export function DebtModal({
         setPrincipalRaw('');
         setInstallInputMode('monthly');
       }
+      let resolvedEditDate: string | undefined;
       if (editingItem.startDate) {
-        setSelectedDate(editingItem.startDate);
+        resolvedEditDate = editingItem.startDate;
       } else if (editingItem.dueDay) {
-        setSelectedDate(buildClampedDateForDay(editingItem.startMonth, editingItem.dueDay));
-      } else {
-        setSelectedDate(undefined);
+        resolvedEditDate = buildClampedDateForDay(editingItem.startMonth, editingItem.dueDay);
       }
+      setSelectedDate(resolvedEditDate);
       setCardId(editingItem.cardId ?? '');
+      // Preserve existing startMonth if user previously kept it in the same month despite rollover
+      const editCard = editingItem.cardId
+        ? creditCards.find((c) => c.id === editingItem.cardId)
+        : undefined;
+      if (editCard && resolvedEditDate && /^\d{4}-\d{2}-\d{2}$/.test(resolvedEditDate)) {
+        const info = resolveCardTransactionBilling(editCard, resolvedEditDate);
+        setManualKeepStartMonth(
+          info.rolledOver && editingItem.startMonth === resolvedEditDate.slice(0, 7)
+        );
+      } else {
+        setManualKeepStartMonth(false);
+      }
       setImageUrl(editingItem.imageUrl);
       setNote(editingItem.note ?? '');
     } else {
@@ -120,15 +134,11 @@ export function DebtModal({
       const matchedCard = initialCardId
         ? creditCards.find((c) => c.id === initialCardId)
         : undefined;
-      if (matchedCard) {
-        setCardId(matchedCard.id);
-        setSelectedDate(buildClampedDateForDay(activeMonth, matchedCard.dueDay));
-      } else {
-        setCardId('');
-        setSelectedDate(
-          buildClampedDateForDay(activeMonth, Number(getTodayDateKey().slice(-2)) || 1)
-        );
-      }
+      setCardId(matchedCard ? matchedCard.id : '');
+      setSelectedDate(
+        buildClampedDateForDay(activeMonth, Number(getTodayDateKey().slice(-2)) || 1)
+      );
+      setManualKeepStartMonth(false);
       setImageUrl(undefined);
       setNote('');
     }
@@ -156,13 +166,26 @@ export function DebtModal({
       : directAmountNum
   );
 
-  const startMonthDerived =
-    selectedDate && /^\d{4}-\d{2}-\d{2}$/.test(selectedDate)
+  const selectedCard = cardId ? creditCards.find((c) => c.id === cardId) : undefined;
+  const hasValidDate = Boolean(selectedDate && /^\d{4}-\d{2}-\d{2}$/.test(selectedDate));
+  const cardBilling =
+    selectedCard && hasValidDate && selectedDate
+      ? resolveCardTransactionBilling(selectedCard, selectedDate)
+      : null;
+
+  const isAutoRolledOver = Boolean(cardBilling?.rolledOver && !manualKeepStartMonth);
+  const baseMonthFromDate =
+    hasValidDate && selectedDate
       ? selectedDate.slice(0, 7)
       : editingItem?.startMonth ?? activeMonth;
 
+  const startMonthDerived =
+    isAutoRolledOver && cardBilling ? cardBilling.statementMonth : baseMonthFromDate;
+
   const dueDayDerived =
-    selectedDate && /^\d{4}-\d{2}-\d{2}$/.test(selectedDate)
+    isAutoRolledOver && selectedCard
+      ? selectedCard.dueDay
+      : hasValidDate && selectedDate
       ? Number(selectedDate.slice(8, 10))
       : undefined;
 
@@ -533,11 +556,14 @@ export function DebtModal({
           {/* Calendar Date Picker */}
           <div>
             <span className="block text-xs text-slate-700 dark:text-white/70 mb-1.5">
-              {lang === 'en' ? 'Billing / Start Date (Calendar)' : 'วันที่เริ่ม / วันครบกำหนดจ่าย (ปฏิทิน)'}
+              {lang === 'en' ? 'Transaction / Start Date (Calendar)' : 'วันที่ทำรายการ / เริ่มผ่อน (ปฏิทิน)'}
             </span>
             <ThaiDatePicker
               value={selectedDate}
-              onChange={setSelectedDate}
+              onChange={(nextDate) => {
+                setSelectedDate(nextDate);
+                setManualKeepStartMonth(false);
+              }}
               lang={lang}
             />
           </div>
@@ -547,8 +573,8 @@ export function DebtModal({
             <div className="flex items-center justify-between gap-2 mb-1.5">
               <span className="text-xs text-slate-700 dark:text-white/70">
                 {lang === 'en'
-                  ? 'Credit Card / Credit Line (Optional)'
-                  : 'ผูกกับบัตรเครดิต / วงเงิน (ไม่บังคับ)'}
+                  ? 'Credit Card / Cash Card (Optional)'
+                  : 'ผูกกับบัตรเครดิต / บัตรกดเงินสด (ไม่บังคับ)'}
               </span>
               {onOpenCardManager && creditCards.length > 0 && (
                 <button
@@ -567,15 +593,11 @@ export function DebtModal({
                 onChange={(e) => {
                   const nextId = e.target.value;
                   setCardId(nextId);
-                  if (!editingItem && nextId) {
-                    const matched = creditCards.find((c) => c.id === nextId);
-                    if (matched) {
-                      const targetMonth =
-                        selectedDate && /^\d{4}-\d{2}-\d{2}$/.test(selectedDate)
-                          ? selectedDate.slice(0, 7)
-                          : activeMonth;
-                      setSelectedDate(buildClampedDateForDay(targetMonth, matched.dueDay));
-                    }
+                  setManualKeepStartMonth(false);
+                  if (!selectedDate && nextId) {
+                    setSelectedDate(
+                      buildClampedDateForDay(activeMonth, Number(getTodayDateKey().slice(-2)) || 1)
+                    );
                   }
                 }}
                 className="w-full px-4 py-2.5 text-sm text-slate-900 dark:text-white bg-white/95 dark:bg-[#1B1A18] border border-slate-900/15 dark:border-white/15 rounded-2xl focus:outline-none focus:border-sky-500/70 dark:focus:border-[#FAF8EC]/60"
@@ -588,7 +610,7 @@ export function DebtModal({
                     {card.name}
                     {card.last4 ? ` ••${card.last4}` : ''} ·{' '}
                     {getCardTypeLabel(card.cardType, lang)} (
-                    {lang === 'en' ? 'Limit' : 'วงเงิน'} {formatTHB(card.creditLimit)})
+                    {lang === 'en' ? `Cut ${card.statementDay}` : `ตัดรอบ ${card.statementDay}`})
                   </option>
                 ))}
               </select>
@@ -603,13 +625,79 @@ export function DebtModal({
                     <CreditCard className="w-4 h-4 text-sky-700 dark:text-[#FAF8EC]" aria-hidden="true" />
                     <span>
                       {lang === 'en'
-                        ? 'No cards yet — add a credit card or credit line'
-                        : 'ยังไม่มีบัตร — กดเพื่อเพิ่มบัตรเครดิต / วงเงิน'}
+                        ? 'No cards yet — add a credit card or cash card'
+                        : 'ยังไม่มีบัตร — กดเพื่อเพิ่มบัตรเครดิต / บัตรกดเงินสด'}
                     </span>
                   </span>
                   <Plus className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 </button>
               )
+            )}
+
+            {/* Statement-date rollover live preview for linked cards */}
+            {selectedCard && cardBilling && (
+              <div
+                className={`mt-2.5 rounded-2xl px-3.5 py-2.5 text-xs flex flex-wrap items-center justify-between gap-2 border ${
+                  cardBilling.rolledOver
+                    ? manualKeepStartMonth
+                      ? 'bg-slate-900/[0.04] dark:bg-white/[0.05] border-slate-900/12 dark:border-white/12 text-slate-700 dark:text-white/75'
+                      : 'bg-amber-500/12 dark:bg-amber-400/12 border-amber-600/25 dark:border-amber-300/25 text-amber-950 dark:text-amber-100'
+                    : 'bg-sky-500/[0.07] dark:bg-white/[0.04] border-sky-600/15 dark:border-white/10 text-slate-700 dark:text-white/70'
+                }`}
+              >
+                <div className="min-w-0 leading-relaxed">
+                  {cardBilling.rolledOver ? (
+                    manualKeepStartMonth ? (
+                      <span>
+                        {lang === 'en'
+                          ? `Manual override: starts in ${formatThaiMonthShort(startMonthDerived, lang)} (past statement day ${cardBilling.clampedStatementDay}).`
+                          : `ตั้งค่าเริ่มเดือน ${formatThaiMonthShort(startMonthDerived, lang)} ด้วยตนเอง (เลยวันสรุปยอดวันที่ ${cardBilling.clampedStatementDay})`}
+                      </span>
+                    ) : (
+                      <span>
+                        <strong className="font-semibold">
+                          {lang === 'en'
+                            ? `Past statement day ${cardBilling.clampedStatementDay} → Rolls to ${formatThaiMonthShort(startMonthDerived, lang)}`
+                            : `เลยวันสรุปยอดวันที่ ${cardBilling.clampedStatementDay} → ยกงวดแรกไปเดือน ${formatThaiMonthShort(startMonthDerived, lang)} อัตโนมัติ`}
+                        </strong>
+                        <span className="opacity-80 ml-1">
+                          {lang === 'en'
+                            ? `(Due day ${selectedCard.dueDay})`
+                            : `(ครบกำหนดจ่ายวันที่ ${selectedCard.dueDay})`}
+                        </span>
+                      </span>
+                    )
+                  ) : cardBilling.rolloverEnabled ? (
+                    <span>
+                      {lang === 'en'
+                        ? `Within ${formatThaiMonthShort(startMonthDerived, lang)} cycle (closes day ${cardBilling.clampedStatementDay}; dates after ${cardBilling.clampedStatementDay} roll to next month).`
+                        : `อยู่ในรอบบิลเดือน ${formatThaiMonthShort(startMonthDerived, lang)} (สรุปยอดวันที่ ${cardBilling.clampedStatementDay} · หากเลยวันที่ ${cardBilling.clampedStatementDay} จะยกไปเดือนหน้าอัตโนมัติ)`}
+                    </span>
+                  ) : (
+                    <span>
+                      {lang === 'en'
+                        ? `Auto-rollover is off for this card — starts in ${formatThaiMonthShort(startMonthDerived, lang)} by calendar month.`
+                        : `บัตรนี้ปิดการยกยอดอัตโนมัติ — เริ่มนับเดือน ${formatThaiMonthShort(startMonthDerived, lang)} ตามเดือนปฏิทิน`}
+                    </span>
+                  )}
+                </div>
+
+                {cardBilling.rolledOver && (
+                  <button
+                    type="button"
+                    onClick={() => setManualKeepStartMonth((prev) => !prev)}
+                    className="shrink-0 text-[11px] font-medium px-2.5 py-1 rounded-full bg-white/80 dark:bg-black/30 border border-slate-900/15 dark:border-white/20 text-slate-800 dark:text-white hover:bg-white dark:hover:bg-white/15 transition-colors cursor-pointer"
+                  >
+                    {manualKeepStartMonth
+                      ? lang === 'en'
+                        ? 'Auto-roll to next month'
+                        : 'ยกไปเดือนหน้าตามตัดรอบ'
+                      : lang === 'en'
+                      ? 'Keep this month'
+                      : 'บังคับเริ่มเดือนนี้'}
+                  </button>
+                )}
+              </div>
             )}
           </div>
 

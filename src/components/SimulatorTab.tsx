@@ -402,7 +402,7 @@ export function SimulatorTab({
                       className={`px-3.5 py-1.5 text-xs font-mono tabular-nums rounded-full border transition-colors cursor-pointer ${
                         selected
                           ? 'bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#181816] border-sky-600 dark:border-[#FAF8EC] font-medium'
-                          : 'bg-white/60 dark:bg-white/[0.05] text-slate-700 dark:text-white/75 border-slate-900/15 dark:border-white/15 hover:bg-slate-900/10 dark:hover:bg-sky-500/12 dark:bg-white/[0.12] hover:text-slate-950 dark:hover:text-white'
+                          : 'bg-white/60 dark:bg-white/[0.05] text-slate-700 dark:text-white/75 border-slate-900/15 dark:border-white/15 hover:bg-slate-900/10 dark:hover:bg-white/[0.12] hover:text-slate-950 dark:hover:text-white'
                       }`}
                     >
                       {m} {isEn ? 'm' : 'งวด'}

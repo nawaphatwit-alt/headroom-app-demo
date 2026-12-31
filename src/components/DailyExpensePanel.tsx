@@ -41,6 +41,7 @@ import {
   getTodayDateKey,
   parseCurrencyInput,
   parseMonthKey,
+  resolveCardTransactionBilling,
   sanitizeDecimalInput,
 } from '../utils/debtMath';
 import { compressImageFile } from '../utils/imageUpload';
@@ -205,6 +206,12 @@ export function DailyExpensePanel({
     [expenses, activeMonth, livingExpense]
   );
 
+  const cardMap = useMemo(() => {
+    const map = new Map<string, CreditCardItem>();
+    for (const c of creditCards) map.set(c.id, c);
+    return map;
+  }, [creditCards]);
+
   const cardNameMap = useMemo(() => {
     const map = new Map<string, string>();
     for (const c of creditCards) map.set(c.id, c.name);
@@ -223,6 +230,10 @@ export function DailyExpensePanel({
   }, [analytics.monthExpenses, categoryFilter]);
 
   const selectedCardId = paymentSource.startsWith('card:') ? paymentSource.slice(5) : undefined;
+  const selectedCard = selectedCardId ? cardMap.get(selectedCardId) : undefined;
+  const selectedCardBilling = selectedCard
+    ? resolveCardTransactionBilling(selectedCard, effectiveDate)
+    : null;
   const selectedAssetId = paymentSource.startsWith('asset:') ? paymentSource.slice(6) : undefined;
 
   const resetForm = () => {
@@ -770,7 +781,7 @@ export function DailyExpensePanel({
                   className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-full transition-colors whitespace-nowrap cursor-pointer ${
                     active
                       ? 'bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#181816] shadow-xs'
-                      : 'bg-slate-900/[0.05] dark:bg-white/[0.06] text-slate-700 dark:text-white/75 border border-slate-900/10 dark:border-white/10 hover:bg-slate-900/10 dark:hover:bg-sky-500/12 dark:bg-white/[0.12] hover:text-slate-950 dark:hover:text-white'
+                      : 'bg-slate-900/[0.05] dark:bg-white/[0.06] text-slate-700 dark:text-white/75 border border-slate-900/10 dark:border-white/10 hover:bg-slate-900/10 dark:hover:bg-white/[0.12] hover:text-slate-950 dark:hover:text-white'
                   }`}
                 >
                   <Icon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
@@ -839,11 +850,11 @@ export function DailyExpensePanel({
                   </option>
                 </optgroup>
                 {creditCards.length > 0 && (
-                  <optgroup label={isEn ? 'Credit Cards' : 'บัตรเครดิต'}>
+                  <optgroup label={isEn ? 'Credit & Cash Cards' : 'บัตรเครดิต / บัตรกดเงินสด'}>
                     {creditCards.map((c) => (
                       <option key={c.id} value={`card:${c.id}`} className="bg-white text-slate-900 dark:bg-[#1B1A18] dark:text-white">
                         {c.name}
-                        {c.last4 ? ` ••${c.last4}` : ''}
+                        {c.last4 ? ` ••${c.last4}` : ''} ({isEn ? `Cut ${c.statementDay}` : `ตัดรอบ ${c.statementDay}`})
                       </option>
                     ))}
                   </optgroup>
@@ -869,6 +880,41 @@ export function DailyExpensePanel({
               </button>
             </div>
           </div>
+
+          {selectedCard && selectedCardBilling && (
+            <div
+              className={`rounded-2xl px-3.5 py-2 text-xs leading-relaxed border ${
+                selectedCardBilling.rolledOver
+                  ? 'bg-amber-500/12 dark:bg-amber-400/12 border-amber-600/25 dark:border-amber-300/25 text-amber-950 dark:text-amber-100'
+                  : 'bg-sky-500/[0.07] dark:bg-white/[0.04] border-sky-600/15 dark:border-white/10 text-slate-700 dark:text-white/70'
+              }`}
+            >
+              {selectedCardBilling.rolledOver ? (
+                <span>
+                  <strong className="font-semibold">
+                    {isEn
+                      ? `Past statement day ${selectedCardBilling.clampedStatementDay} → Rolls to ${formatThaiMonthShort(selectedCardBilling.dueMonth, lang)} bill`
+                      : `เลยวันสรุปยอดวันที่ ${selectedCardBilling.clampedStatementDay} → ยกไปรวมบิลเดือน ${formatThaiMonthShort(selectedCardBilling.dueMonth, lang)} อัตโนมัติ`}
+                  </strong>
+                  <span className="opacity-80 ml-1">
+                    {isEn ? '(deducts card limit now)' : '(หักวงเงินบัตรทันที)'}
+                  </span>
+                </span>
+              ) : selectedCardBilling.rolloverEnabled ? (
+                <span>
+                  {isEn
+                    ? `Billed in ${formatThaiMonthShort(selectedCardBilling.dueMonth, lang)} (closes day ${selectedCardBilling.clampedStatementDay} · after cutoff rolls to next month)`
+                    : `อยู่ในรอบบิลเดือน ${formatThaiMonthShort(selectedCardBilling.dueMonth, lang)} (สรุปยอดวันที่ ${selectedCardBilling.clampedStatementDay} · เลยวันตัดรอบจะยกไปเดือนหน้า)`}
+                </span>
+              ) : (
+                <span>
+                  {isEn
+                    ? `Counted in ${formatThaiMonthShort(selectedCardBilling.dueMonth, lang)} calendar month (auto-rollover off)`
+                    : `นับเข้าเดือน ${formatThaiMonthShort(selectedCardBilling.dueMonth, lang)} ตามปฏิทิน (ปิดยกยอดอัตโนมัติสำหรับบัตรนี้)`}
+                </span>
+              )}
+            </div>
+          )}
 
           {/* Expandable Details (Calendar Date, Note, Local Slip Photo) */}
           {showDetails && (
@@ -1155,7 +1201,11 @@ export function DailyExpensePanel({
               {filteredExpenses.map((exp) => {
                 const meta = CATEGORY_META[exp.category];
                 const Icon = meta.Icon;
+                const cardObj = exp.cardId ? cardMap.get(exp.cardId) : undefined;
                 const linkedCard = exp.cardId ? cardNameMap.get(exp.cardId) : undefined;
+                const expCardBilling = cardObj
+                  ? resolveCardTransactionBilling(cardObj, exp.date)
+                  : null;
                 const linkedAsset = !linkedCard && exp.assetId ? assetNameMap.get(exp.assetId) : undefined;
                 return (
                   <div
@@ -1200,6 +1250,16 @@ export function DailyExpensePanel({
                               <span className="inline-flex items-center gap-1 text-sky-700 dark:text-[#FAF8EC]/85">
                                 <CreditCard className="w-3 h-3" aria-hidden="true" />
                                 {linkedCard}
+                              </span>
+                            </>
+                          )}
+                          {expCardBilling?.rolledOver && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span className="text-[11px] font-medium text-amber-700 dark:text-amber-300">
+                                {isEn
+                                  ? `Bills ${formatThaiMonthShort(expCardBilling.dueMonth, lang)}`
+                                  : `ยกไปบิล ${formatThaiMonthShort(expCardBilling.dueMonth, lang)}`}
                               </span>
                             </>
                           )}

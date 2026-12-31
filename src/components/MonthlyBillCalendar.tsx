@@ -242,7 +242,7 @@ export function MonthlyBillCalendar({
                   className={`px-3 py-1 text-xs rounded-full border transition-colors cursor-pointer whitespace-nowrap ${
                     diff < 0
                       ? 'bg-rose-500/20 border-rose-500/35 dark:border-rose-300/40 text-rose-800 dark:text-rose-200'
-                      : 'bg-slate-900/[0.05] dark:bg-white/[0.06] border-slate-900/15 dark:border-white/15 text-slate-800 dark:text-white/85 hover:bg-slate-900/10 dark:hover:bg-sky-500/12 dark:bg-white/[0.12]'
+                      : 'bg-slate-900/[0.05] dark:bg-white/[0.06] border-slate-900/15 dark:border-white/15 text-slate-800 dark:text-white/85 hover:bg-slate-900/10 dark:hover:bg-white/[0.12]'
                   }`}
                 >
                   {entry.item.name} ·{' '}

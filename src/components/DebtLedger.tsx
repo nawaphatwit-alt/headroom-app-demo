@@ -110,7 +110,7 @@ export function DebtLedger({
                 className={`px-3.5 py-1.5 text-xs font-medium rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer flex items-center gap-1.5 ${
                   active
                     ? 'bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#181816]'
-                    : 'bg-slate-900/[0.05] dark:bg-white/[0.06] text-slate-700 dark:text-white/75 border border-slate-900/12 dark:border-white/12 hover:bg-slate-900/10 dark:hover:bg-sky-500/12 dark:bg-white/[0.12] hover:text-slate-950 dark:hover:text-white'
+                    : 'bg-slate-900/[0.05] dark:bg-white/[0.06] text-slate-700 dark:text-white/75 border border-slate-900/12 dark:border-white/12 hover:bg-slate-900/10 dark:hover:bg-white/[0.12] hover:text-slate-950 dark:hover:text-white'
                 }`}
               >
                 <span>{label}</span>

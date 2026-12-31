@@ -518,6 +518,73 @@ export interface CardStatementWindow {
   openEnd: string;
 }
 
+export interface CardTransactionBillingInfo {
+  rolloverEnabled: boolean;
+  /** True when rollover is enabled and tx day is strictly after card statementDay */
+  rolledOver: boolean;
+  /** Clamped statement cutoff day for the transaction's month */
+  clampedStatementDay: number;
+  /** YYYY-MM-DD statement closing date in the transaction's calendar month */
+  statementCutoffDate: string;
+  /** Statement closing month (YYYY-MM); shifts +1 month when rolledOver is true */
+  statementMonth: string;
+  /** Effective payment due month (YYYY-MM) matching getCardStatementWindow */
+  dueMonth: string;
+}
+
+/**
+ * Whether statement-date rollover is enabled on a card (defaults to true for all credit & cash cards).
+ */
+export function isCardRolloverEnabled(card: Pick<CreditCardItem, 'rolloverAfterStatement'>): boolean {
+  return card.rolloverAfterStatement !== false;
+}
+
+/**
+ * Resolve which statement month and payment due month a card transaction on `dateKey` (YYYY-MM-DD)
+ * belongs to. Strictly after `statementDay` (`txDay > clampedStatementDay`) rolls over to next month.
+ */
+export function resolveCardTransactionBilling(
+  card: Pick<CreditCardItem, 'statementDay' | 'dueDay' | 'rolloverAfterStatement'>,
+  dateKey: string
+): CardTransactionBillingInfo {
+  const safeDate = /^\d{4}-\d{2}-\d{2}$/.test(dateKey)
+    ? dateKey
+    : `${dateKey.slice(0, 7)}-01`;
+  const [yStr, mStr, dStr] = safeDate.split('-');
+  const year = Number(yStr) || 2026;
+  const month = Number(mStr) || 1;
+  const txDay = Number(dStr) || 1;
+  const txMonth = `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}`;
+  const clampedStatementDay = clampDayInMonth(year, month, card.statementDay);
+  const statementCutoffDate = formatDateKey(year, month, clampedStatementDay);
+  const rolloverEnabled = isCardRolloverEnabled(card);
+
+  if (!rolloverEnabled) {
+    return {
+      rolloverEnabled: false,
+      rolledOver: false,
+      clampedStatementDay,
+      statementCutoffDate,
+      statementMonth: txMonth,
+      dueMonth: txMonth,
+    };
+  }
+
+  const rolledOver = txDay > clampedStatementDay;
+  const statementMonth = rolledOver ? addMonths(txMonth, 1) : txMonth;
+  const dueMonth =
+    card.dueDay > card.statementDay ? statementMonth : addMonths(statementMonth, 1);
+
+  return {
+    rolloverEnabled: true,
+    rolledOver,
+    clampedStatementDay,
+    statementCutoffDate,
+    statementMonth,
+    dueMonth,
+  };
+}
+
 /**
  * Compute the statement billing period whose balance falls due in `dueMonthKey`,
  * plus the currently open unbilled period immediately following `periodEnd`.
@@ -598,13 +665,18 @@ export function getCreditCardUsage(
     }
   }
 
+  const rolloverEnabled = isCardRolloverEnabled(card);
   const cardExpenses = expenses.filter((e) => e.cardId === card.id);
-  const cycleExpenses = cardExpenses.filter(
-    (e) => e.date >= cycleWindow.periodStart && e.date <= cycleWindow.periodEnd
-  );
-  const openCycleExpenses = cardExpenses.filter(
-    (e) => e.date >= cycleWindow.openStart && e.date <= cycleWindow.openEnd
-  );
+  const cycleExpenses = rolloverEnabled
+    ? cardExpenses.filter(
+        (e) => e.date >= cycleWindow.periodStart && e.date <= cycleWindow.periodEnd
+      )
+    : cardExpenses.filter((e) => e.date.startsWith(monthKey));
+  // Capture ALL post-cutoff unbilled swipes (including those rolled past openEnd)
+  // so availableCredit always reflects real card limit usage immediately
+  const openCycleExpenses = rolloverEnabled
+    ? cardExpenses.filter((e) => e.date > cycleWindow.periodEnd)
+    : cardExpenses.filter((e) => e.date.slice(0, 7) > monthKey);
 
   const cycleExpenseTotal = roundCurrency(
     cycleExpenses.reduce((sum, e) => sum + Math.max(0, e.amount), 0)
@@ -769,9 +841,14 @@ export function buildMonthSummary(
 
   let rawCardSwipeDue = 0;
   for (const card of creditCards) {
+    const rolloverEnabled = isCardRolloverEnabled(card);
     const win = getCardStatementWindow(card, monthKey);
     for (const exp of expenses) {
-      if (exp.cardId === card.id && exp.date >= win.periodStart && exp.date <= win.periodEnd) {
+      if (exp.cardId !== card.id) continue;
+      const inCurrentBill = rolloverEnabled
+        ? exp.date >= win.periodStart && exp.date <= win.periodEnd
+        : exp.date.startsWith(monthKey);
+      if (inCurrentBill) {
         rawCardSwipeDue = roundCurrency(rawCardSwipeDue + Math.max(0, exp.amount));
       }
     }

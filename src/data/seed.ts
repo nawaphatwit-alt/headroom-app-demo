@@ -314,6 +314,7 @@ export function normalizeFinanceState(
         apr: aprVal && aprVal > 0 ? aprVal : undefined,
         statementDay: toSafeDay(entry.statementDay ?? entry.statement_day, 1),
         dueDay: toSafeDay(entry.dueDay ?? entry.due_day, 15),
+        rolloverAfterStatement: entry.rolloverAfterStatement !== false,
         tone,
       };
     });

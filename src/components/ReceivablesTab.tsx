@@ -1062,7 +1062,7 @@ export function ReceivablesTab({
                         <button
                           type="button"
                           onClick={() => handleCopyReminder(item)}
-                          className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 dark:text-white/80 hover:text-slate-950 dark:hover:text-white bg-slate-900/[0.05] dark:bg-white/[0.06] hover:bg-slate-900/10 dark:hover:bg-sky-500/12 dark:bg-white/[0.11] border border-slate-900/10 dark:border-white/10 rounded-xl transition-colors cursor-pointer"
+                          className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 dark:text-white/80 hover:text-slate-950 dark:hover:text-white bg-slate-900/[0.05] dark:bg-white/[0.06] hover:bg-slate-900/10 dark:hover:bg-white/[0.11] border border-slate-900/10 dark:border-white/10 rounded-xl transition-colors cursor-pointer"
                         >
                           {copiedId === item.id ? (
                             <>
@@ -1512,7 +1512,7 @@ export function ReceivablesTab({
                 </label>
 
                 <div className="flex items-center justify-between gap-3 pt-1">
-                  <label className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-900/[0.05] dark:bg-white/[0.06] hover:bg-slate-900/10 dark:hover:bg-sky-500/12 dark:bg-white/[0.11] border border-slate-900/10 dark:border-white/10 text-xs text-slate-700 dark:text-white/80 cursor-pointer transition-colors">
+                  <label className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-900/[0.05] dark:bg-white/[0.06] hover:bg-slate-900/10 dark:hover:bg-white/[0.11] border border-slate-900/10 dark:border-white/10 text-xs text-slate-700 dark:text-white/80 cursor-pointer transition-colors">
                     <ImagePlus className="w-4 h-4 text-sky-700 dark:text-[#FAF8EC]" aria-hidden="true" />
                     <span>{imageUrl ? (isEn ? 'Change Slip' : 'เปลี่ยนสลิป/รูป') : isEn ? 'Attach Slip' : 'แนบสลิป / หลักฐาน'}</span>
                     <input

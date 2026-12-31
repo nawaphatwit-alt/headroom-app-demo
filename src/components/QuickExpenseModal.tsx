@@ -25,10 +25,12 @@ import {
   EXPENSE_CATEGORY_ORDER,
   formatNumber,
   formatTHB,
+  formatThaiMonthShort,
   getExpenseCategoryLabel,
   getTodayDateKey,
   parseCurrencyInput,
   parseMonthKey,
+  resolveCardTransactionBilling,
   sanitizeDecimalInput,
 } from '../utils/debtMath';
 import { compressImageFile } from '../utils/imageUpload';
@@ -136,6 +138,12 @@ export function QuickExpenseModal({
   const isCardSource = paymentSource.startsWith('card:');
   const isAssetSource = paymentSource.startsWith('asset:');
   const selectedCardId = isCardSource ? paymentSource.slice(5) : undefined;
+  const selectedCard = selectedCardId
+    ? creditCards.find((c) => c.id === selectedCardId)
+    : undefined;
+  const selectedCardBilling = selectedCard
+    ? resolveCardTransactionBilling(selectedCard, resolveDefaultDate(activeMonth, date))
+    : null;
   const selectedAssetId = isAssetSource ? paymentSource.slice(6) : undefined;
   const selectedAsset = selectedAssetId
     ? cashAssets.find((a) => a.id === selectedAssetId)
@@ -331,7 +339,7 @@ export function QuickExpenseModal({
                       className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-full transition-colors cursor-pointer ${
                         active
                           ? 'bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#181816]'
-                          : 'bg-slate-900/[0.05] dark:bg-white/[0.06] text-slate-700 dark:text-white/75 border border-slate-900/12 dark:border-white/12 hover:bg-slate-900/10 dark:hover:bg-sky-500/12 dark:bg-white/[0.12]'
+                          : 'bg-slate-900/[0.05] dark:bg-white/[0.06] text-slate-700 dark:text-white/75 border border-slate-900/12 dark:border-white/12 hover:bg-slate-900/10 dark:hover:bg-white/[0.12]'
                       }`}
                     >
                       <Icon className="w-3.5 h-3.5" aria-hidden="true" />
@@ -407,7 +415,7 @@ export function QuickExpenseModal({
                     </optgroup>
                     {creditCards.length > 0 && (
                       <optgroup
-                        label={isEn ? 'Credit Cards' : 'บัตรเครดิต'}
+                        label={isEn ? 'Credit & Cash Cards' : 'บัตรเครดิต / บัตรกดเงินสด'}
                         className="bg-white/95 dark:bg-[#1B1A18] text-slate-700 dark:text-white/70"
                       >
                         {creditCards.map((c) => (
@@ -425,6 +433,41 @@ export function QuickExpenseModal({
                 </div>
               </label>
             </div>
+
+            {selectedCard && selectedCardBilling && (
+              <div
+                className={`rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed border ${
+                  selectedCardBilling.rolledOver
+                    ? 'bg-amber-500/12 dark:bg-amber-400/12 border-amber-600/25 dark:border-amber-300/25 text-amber-950 dark:text-amber-100'
+                    : 'bg-sky-500/[0.07] dark:bg-white/[0.04] border-sky-600/15 dark:border-white/10 text-slate-700 dark:text-white/70'
+                }`}
+              >
+                {selectedCardBilling.rolledOver ? (
+                  <span>
+                    <strong className="font-semibold">
+                      {isEn
+                        ? `Past statement day ${selectedCardBilling.clampedStatementDay} → Rolls to ${formatThaiMonthShort(selectedCardBilling.dueMonth, lang)} bill`
+                        : `เลยวันสรุปยอดวันที่ ${selectedCardBilling.clampedStatementDay} → ยกไปรวมบิลเดือน ${formatThaiMonthShort(selectedCardBilling.dueMonth, lang)} อัตโนมัติ`}
+                    </strong>
+                    <span className="opacity-80 ml-1">
+                      {isEn ? '(deducts card limit now)' : '(หักวงเงินบัตรทันที)'}
+                    </span>
+                  </span>
+                ) : selectedCardBilling.rolloverEnabled ? (
+                  <span>
+                    {isEn
+                      ? `Billed in ${formatThaiMonthShort(selectedCardBilling.dueMonth, lang)} (closes day ${selectedCardBilling.clampedStatementDay} · after cutoff rolls to next month)`
+                      : `อยู่ในรอบบิลเดือน ${formatThaiMonthShort(selectedCardBilling.dueMonth, lang)} (สรุปยอดวันที่ ${selectedCardBilling.clampedStatementDay} · เลยวันตัดรอบจะยกไปเดือนหน้า)`}
+                  </span>
+                ) : (
+                  <span>
+                    {isEn
+                      ? `Counted in ${formatThaiMonthShort(selectedCardBilling.dueMonth, lang)} calendar month (auto-rollover off)`
+                      : `นับเข้าเดือน ${formatThaiMonthShort(selectedCardBilling.dueMonth, lang)} ตามปฏิทิน (ปิดยกยอดอัตโนมัติสำหรับบัตรนี้)`}
+                  </span>
+                )}
+              </div>
+            )}
 
             <div className="flex flex-wrap items-center gap-3">
               <input
