@@ -269,7 +269,7 @@ export function QuickExpenseModal({
                       key={preset.id}
                       type="button"
                       onClick={() => handlePresetTap(preset)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-full bg-slate-900/[0.06] dark:bg-white/[0.08] hover:bg-slate-900 dark:bg-[#FAF8EC] hover:text-slate-950 dark:hover:text-white dark:text-[#181816] text-slate-900 dark:text-white border border-slate-900/12 dark:border-white/12 transition-colors cursor-pointer whitespace-nowrap"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-full bg-slate-900/[0.06] dark:bg-white/[0.08] hover:bg-slate-900 hover:text-white dark:hover:bg-[#FAF8EC] dark:hover:text-[#181816] text-slate-900 dark:text-white border border-slate-900/12 dark:border-white/12 transition-colors cursor-pointer whitespace-nowrap"
                     >
                       <Icon className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>{preset.title}</span>

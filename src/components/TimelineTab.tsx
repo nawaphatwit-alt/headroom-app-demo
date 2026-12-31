@@ -9,11 +9,13 @@ import {
 } from 'lucide-react';
 import {
   AppLanguage,
+  CardPaymentRecord,
   CreditCardItem,
   DailyExpenseItem,
   DebtCategory,
   DebtItem,
   MonthSummary,
+  ReceivableItem,
 } from '../types/debt';
 import {
   addMonths,
@@ -41,6 +43,8 @@ interface TimelineTabProps {
   activeSummary: MonthSummary;
   items: DebtItem[];
   creditCards: CreditCardItem[];
+  cardPayments?: CardPaymentRecord[];
+  receivables?: ReceivableItem[];
   expenses: DailyExpenseItem[];
   activeMonth: string;
   safeDsrLimit: number;
@@ -60,6 +64,8 @@ export function TimelineTab({
   activeSummary,
   items,
   creditCards,
+  cardPayments = [],
+  receivables = [],
   expenses,
   activeMonth,
   safeDsrLimit,
@@ -207,7 +213,10 @@ export function TimelineTab({
           lang={lang}
           activeMonth={activeMonth}
           summary={activeSummary}
+          items={items}
           creditCards={creditCards}
+          cardPayments={cardPayments}
+          receivables={receivables}
           expenses={expenses}
           onSelectMonth={onSelectMonth}
           onTogglePaid={onTogglePaid}

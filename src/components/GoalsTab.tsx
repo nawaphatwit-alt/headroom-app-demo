@@ -385,7 +385,7 @@ export function GoalsTab({
                               className={`px-2 py-0.5 rounded-full font-mono text-[10px] border transition-colors cursor-pointer ${
                                 isIvory
                                   ? 'border-[#181816]/20 hover:bg-[#181816] hover:text-[#FAF8EC]'
-                                  : 'border-slate-900/15 dark:border-white/20 hover:bg-slate-900 dark:bg-[#FAF8EC] hover:text-slate-950 dark:hover:text-white dark:text-[#181816]'
+                                  : 'border-slate-900/15 dark:border-white/20 text-slate-800 dark:text-white/85 hover:bg-slate-900 hover:text-white dark:hover:bg-[#FAF8EC] dark:hover:text-[#181816]'
                               }`}
                             >
                               +{step.toLocaleString()}

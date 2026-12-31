@@ -616,10 +616,10 @@ export function DailyExpensePanel({
                     key={preset.id}
                     type="button"
                     onClick={() => handleTapPreset(preset)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-full bg-slate-900/[0.05] dark:bg-white/[0.06] hover:bg-slate-900 dark:bg-[#FAF8EC] text-slate-800 dark:text-white/85 hover:text-slate-950 dark:hover:text-white dark:text-[#181816] border border-slate-900/12 dark:border-white/12 hover:border-[#FAF8EC] transition-colors cursor-pointer active:scale-[0.97] group whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-full bg-slate-900/[0.05] dark:bg-white/[0.06] hover:bg-slate-900 hover:text-white dark:hover:bg-[#FAF8EC] dark:hover:text-[#181816] text-slate-800 dark:text-white/85 border border-slate-900/12 dark:border-white/12 hover:border-slate-900 dark:hover:border-[#FAF8EC] transition-colors cursor-pointer active:scale-[0.97] group whitespace-nowrap"
                   >
                     <Icon
-                      className={`w-3.5 h-3.5 shrink-0 ${textClass} group-hover:text-[#181816] transition-colors`}
+                      className={`w-3.5 h-3.5 shrink-0 ${textClass} group-hover:text-white dark:group-hover:text-[#181816] transition-colors`}
                       aria-hidden="true"
                     />
                     <span>{preset.title}</span>

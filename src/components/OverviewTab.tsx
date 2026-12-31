@@ -290,9 +290,10 @@ export function OverviewTab({
         expenses,
         cardPayments,
         lang,
-        7
+        7,
+        receivables
       ),
-    [summary, creditCards, items, expenses, cardPayments, lang]
+    [summary, creditCards, items, expenses, cardPayments, lang, receivables]
   );
 
   const sixMonthSummaries = useMemo(() => {
@@ -1524,7 +1525,7 @@ export function OverviewTab({
           aria-label={isEn ? 'Upcoming bills and due calendar' : 'แจ้งเตือนบิลและปฏิทินวันจ่าย'}
           className="xl:col-span-5 glass-panel rounded-2xl p-5 flex flex-col justify-between gap-5"
         >
-          {/* Top Half: 7-Day Alerts */}
+          {/* Top Half: Card-Only 7-Day Post-Due Alerts */}
           <div className="space-y-3">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
@@ -1535,7 +1536,9 @@ export function OverviewTab({
                   aria-hidden="true"
                 />
                 <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
-                  {isEn ? 'Upcoming Bills (7 Days)' : 'บิลครบกำหนดภายใน 7 วัน'}
+                  {isEn
+                    ? 'Card Bills Due (7d After Due)'
+                    : 'บิลบัตรต้องชำระ (หลังครบกำหนด 7 วัน)'}
                 </h2>
               </div>
               {upcomingAlerts.length > 0 && (
@@ -1550,32 +1553,27 @@ export function OverviewTab({
                 <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>
                   {isEn
-                    ? 'All clear — no urgent bills due within 7 days.'
-                    : 'เรียบร้อยดี ไม่มีบิลเร่งด่วนภายใน 7 วันนี้'}
+                    ? 'All clear — no card bills due or within 7 days after due date.'
+                    : 'เรียบร้อยดี ไม่มีบัตรที่ครบกำหนดหรือหลังครบกำหนดใน 7 วันนี้'}
                 </span>
               </div>
             ) : (
               <div className="divide-y divide-slate-900/[0.07] dark:divide-white/[0.06] border-t border-slate-900/[0.08] dark:border-white/[0.07]">
                 {upcomingAlerts.slice(0, 4).map((alert) => {
+                  const daysPast = Math.abs(alert.daysUntilDue);
                   const statusTone =
                     alert.urgency === 'overdue'
                       ? 'text-rose-600 dark:text-rose-400'
-                      : alert.urgency === 'today'
-                      ? 'text-amber-700 dark:text-amber-300'
-                      : 'text-slate-600 dark:text-white/60';
+                      : 'text-amber-700 dark:text-amber-300';
 
                   const dueLabel =
                     alert.urgency === 'overdue'
                       ? isEn
-                        ? `Overdue ${Math.abs(alert.daysUntilDue)}d`
-                        : `เกินกำหนด ${Math.abs(alert.daysUntilDue)} วัน`
-                      : alert.urgency === 'today'
-                      ? isEn
-                        ? 'Due today'
-                        : 'ครบกำหนดวันนี้'
+                        ? `${daysPast}d past due`
+                        : `หลังครบกำหนด ${daysPast} วัน`
                       : isEn
-                      ? `In ${alert.daysUntilDue}d`
-                      : `อีก ${alert.daysUntilDue} วัน`;
+                      ? 'Due today'
+                      : 'ครบกำหนดวันนี้';
 
                   return (
                     <div
@@ -1600,23 +1598,13 @@ export function OverviewTab({
                         <span className="font-mono tabular-nums text-xs font-semibold text-slate-900 dark:text-white sensitive-value">
                           {formatTHB(alert.amount)}
                         </span>
-                        {alert.kind === 'debt' ? (
-                          <button
-                            type="button"
-                            onClick={() => onTogglePaid(alert.sourceId)}
-                            className="px-2.5 py-1 text-[11px] font-semibold rounded-lg bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#141413] hover:bg-slate-800 dark:hover:bg-white transition-colors whitespace-nowrap cursor-pointer"
-                          >
-                            {isEn ? 'Paid' : 'จ่ายแล้ว'}
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={onOpenCardManager}
-                            className="px-2.5 py-1 text-[11px] font-medium rounded-lg bg-slate-900/[0.06] dark:bg-white/[0.08] hover:bg-slate-900/12 dark:hover:bg-white/[0.15] text-sky-700 dark:text-[#FAF8EC] border border-slate-900/12 dark:border-white/12 transition-colors whitespace-nowrap cursor-pointer"
-                          >
-                            {isEn ? 'Pay' : 'ชำระบิล'}
-                          </button>
-                        )}
+                        <button
+                          type="button"
+                          onClick={onOpenCardManager}
+                          className="px-2.5 py-1 text-[11px] font-medium rounded-lg bg-slate-900/[0.06] dark:bg-white/[0.08] hover:bg-slate-900/12 dark:hover:bg-white/[0.15] text-sky-700 dark:text-[#FAF8EC] border border-slate-900/12 dark:border-white/12 transition-colors whitespace-nowrap cursor-pointer"
+                        >
+                          {isEn ? 'Pay' : 'ชำระบิล'}
+                        </button>
                       </div>
                     </div>
                   );
@@ -1658,9 +1646,9 @@ export function OverviewTab({
                     onClick={() => setSelectedDueDay(isSelected ? null : day)}
                     className={`h-7 rounded-lg flex items-center justify-center transition-colors ${
                       isSelected
-                        ? 'bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#141413] font-semibold cursor-pointer'
+                        ? 'bg-sky-600 dark:bg-[#FAF8EC] text-white dark:text-[#141413] font-semibold cursor-pointer shadow-xs'
                         : hasUnpaid
-                        ? 'bg-sky-500/12 dark:bg-white/[0.12] text-slate-900 dark:text-white hover:bg-slate-900/15 dark:hover:bg-white/[0.2] cursor-pointer font-medium'
+                        ? 'bg-sky-500/12 dark:bg-white/[0.12] text-slate-900 dark:text-white hover:bg-sky-500/20 dark:hover:bg-white/[0.2] cursor-pointer font-medium'
                         : hasDue
                         ? 'bg-emerald-400/15 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-400/25 cursor-pointer'
                         : 'text-slate-400 dark:text-white/35 cursor-default'

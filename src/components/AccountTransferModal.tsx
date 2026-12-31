@@ -21,6 +21,7 @@ import {
   sanitizeDecimalInput,
 } from '../utils/debtMath';
 import { ModalPortal } from './ModalPortal';
+import { ThaiDatePicker } from './ThaiDatePicker';
 
 interface AccountTransferModalProps {
   isOpen: boolean;
@@ -332,17 +333,19 @@ export function AccountTransferModal({
 
             {/* Date & Note */}
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-3.5">
-              <label className="sm:col-span-5 block">
+              <div className="sm:col-span-5 block">
                 <span className="block text-xs text-slate-600 dark:text-white/65 mb-1.5">
                   {isEn ? 'Transfer Date' : 'วันที่โอน'}
                 </span>
-                <input
-                  type="date"
+                <ThaiDatePicker
                   value={date}
-                  onChange={(e) => setDate(e.target.value)}
-                  className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums text-slate-900 dark:text-white bg-white/80 dark:bg-black/30 border border-slate-900/15 dark:border-white/15 rounded-2xl focus:outline-none focus:border-sky-500/70 dark:focus:border-[#FAF8EC]/60"
+                  onChange={(nextDate) => {
+                    if (nextDate) setDate(nextDate);
+                  }}
+                  lang={lang}
+                  allowClear={false}
                 />
-              </label>
+              </div>
 
               <label className="sm:col-span-7 block">
                 <span className="block text-xs text-slate-600 dark:text-white/65 mb-1.5">

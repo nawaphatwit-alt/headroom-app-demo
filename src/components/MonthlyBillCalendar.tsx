@@ -13,15 +13,19 @@ import {
 import {
   ActiveDebtEntry,
   AppLanguage,
+  CardPaymentRecord,
   CreditCardItem,
   DailyExpenseItem,
   DebtCategory,
+  DebtItem,
   MonthSummary,
+  ReceivableItem,
 } from '../types/debt';
 import { downloadIcsFile } from '../utils/backupExport';
 import {
   addMonths,
   buildMonthlyBillsIcs,
+  buildUpcomingBillAlerts,
   formatNumber,
   formatTHB,
   formatThaiMonthFull,
@@ -36,7 +40,10 @@ interface MonthlyBillCalendarProps {
   lang: AppLanguage;
   activeMonth: string;
   summary: MonthSummary;
+  items?: DebtItem[];
   creditCards: CreditCardItem[];
+  cardPayments?: CardPaymentRecord[];
+  receivables?: ReceivableItem[];
   expenses: DailyExpenseItem[];
   onSelectMonth: (monthKey: string) => void;
   onTogglePaid: (itemId: string) => void;
@@ -63,7 +70,10 @@ export function MonthlyBillCalendar({
   lang,
   activeMonth,
   summary,
+  items = [],
   creditCards,
+  cardPayments = [],
+  receivables = [],
   expenses,
   onSelectMonth,
   onTogglePaid,
@@ -131,19 +141,21 @@ export function MonthlyBillCalendar({
     return map;
   }, [activeMonth, daysInMonth, summary.entries, creditCards, expenses]);
 
-  // Upcoming / Overdue bills within 7 days (when inspecting current month)
-  const urgentBills = useMemo(() => {
-    if (activeMonth !== todayMonth) return [];
-    return summary.entries
-      .filter((e) => !e.isPaid && e.item.dueDay)
-      .map((e) => {
-        const due = Math.min(daysInMonth, Math.max(1, e.item.dueDay ?? 1));
-        const diff = due - todayDay;
-        return { entry: e, dueDay: due, diff };
-      })
-      .filter((b) => b.diff <= 7)
-      .sort((a, b) => a.diff - b.diff);
-  }, [activeMonth, todayMonth, todayDay, daysInMonth, summary.entries]);
+  // Card-only alerts from due date through 7 days AFTER due date (0..7 days post-due)
+  const urgentCardAlerts = useMemo(
+    () =>
+      buildUpcomingBillAlerts(
+        summary,
+        creditCards,
+        items,
+        expenses,
+        cardPayments,
+        lang,
+        7,
+        receivables
+      ),
+    [summary, creditCards, items, expenses, cardPayments, lang, receivables]
+  );
 
   const selectedBucket = dayBuckets.get(selectedDay);
   const weekdays = isEn ? WEEKDAYS_EN : WEEKDAYS_TH;
@@ -222,48 +234,54 @@ export function MonthlyBillCalendar({
           </div>
         )}
 
-        {/* Due-Soon / Overdue Strip */}
-        {urgentBills.length > 0 && (
+        {/* Card-Only Post-Due Alert Strip (0–7 days after due date) */}
+        {urgentCardAlerts.length > 0 && (
           <div className="glass-subpanel rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2 text-xs text-amber-800 dark:text-amber-200">
               <Bell className="w-4 h-4 shrink-0 text-amber-700 dark:text-amber-300" aria-hidden="true" />
               <span className="font-medium">
                 {isEn
-                  ? `${urgentBills.length} unpaid bill(s) due within 7 days:`
-                  : `มีบิลรอจ่ายใกล้ครบกำหนด ${urgentBills.length} รายการ:`}
+                  ? `${urgentCardAlerts.length} card bill(s) due (0–7d after due):`
+                  : `มีบัตรต้องชำระ ${urgentCardAlerts.length} ใบ (หลังครบกำหนดไม่เกิน 7 วัน):`}
               </span>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              {urgentBills.slice(0, 4).map(({ entry, dueDay, diff }) => (
-                <button
-                  key={entry.item.id}
-                  type="button"
-                  onClick={() => setSelectedDayRaw(dueDay)}
-                  className={`px-3 py-1 text-xs rounded-full border transition-colors cursor-pointer whitespace-nowrap ${
-                    diff < 0
-                      ? 'bg-rose-500/20 border-rose-500/35 dark:border-rose-300/40 text-rose-800 dark:text-rose-200'
-                      : 'bg-slate-900/[0.05] dark:bg-white/[0.06] border-slate-900/15 dark:border-white/15 text-slate-800 dark:text-white/85 hover:bg-slate-900/10 dark:hover:bg-white/[0.12]'
-                  }`}
-                >
-                  {entry.item.name} ·{' '}
-                  <span className="font-mono tabular-nums sensitive-value">
-                    {formatTHB(entry.item.amount)}
-                  </span>{' '}
-                  (
-                  {diff < 0
-                    ? isEn
-                      ? `${Math.abs(diff)}d late`
-                      : `เลย ${Math.abs(diff)} วัน`
-                    : diff === 0
-                    ? isEn
-                      ? 'Today'
-                      : 'วันนี้'
-                    : isEn
-                    ? `in ${diff}d`
-                    : `อีก ${diff} วัน`}
-                  )
-                </button>
-              ))}
+              {urgentCardAlerts.slice(0, 4).map((alert) => {
+                const daysPast = Math.abs(alert.daysUntilDue);
+                const alertMonth = alert.dueDate.slice(0, 7);
+                const alertDay = Number(alert.dueDate.slice(8, 10)) || 1;
+                return (
+                  <button
+                    key={alert.id}
+                    type="button"
+                    onClick={() => {
+                      if (alertMonth !== activeMonth) {
+                        onSelectMonth(alertMonth);
+                      }
+                      setSelectedDayRaw(alertDay);
+                    }}
+                    className={`px-3 py-1 text-xs rounded-full border transition-colors cursor-pointer whitespace-nowrap ${
+                      alert.urgency === 'overdue'
+                        ? 'bg-rose-500/15 dark:bg-rose-500/20 border-rose-500/35 dark:border-rose-300/40 text-rose-800 dark:text-rose-200 hover:bg-rose-500/25'
+                        : 'bg-sky-500/10 dark:bg-white/[0.08] border-sky-500/30 dark:border-white/15 text-slate-800 dark:text-white/90 hover:bg-sky-500/15 dark:hover:bg-white/[0.14]'
+                    }`}
+                  >
+                    {alert.name} ·{' '}
+                    <span className="font-mono tabular-nums sensitive-value">
+                      {formatTHB(alert.amount)}
+                    </span>{' '}
+                    (
+                    {alert.urgency === 'overdue'
+                      ? isEn
+                        ? `${daysPast}d past due`
+                        : `หลังครบกำหนด ${daysPast} วัน`
+                      : isEn
+                      ? 'Due today'
+                      : 'ครบกำหนดวันนี้'}
+                    )
+                  </button>
+                );
+              })}
             </div>
           </div>
         )}
@@ -307,12 +325,12 @@ export function MonthlyBillCalendar({
                   onClick={() => setSelectedDayRaw(day)}
                   className={`min-h-[72px] sm:min-h-[92px] rounded-2xl p-2 text-left flex flex-col justify-between border transition-all cursor-pointer focus:outline-none ${
                     isSelected
-                      ? 'bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#181816] border-sky-600 dark:border-[#FAF8EC] shadow-md'
+                      ? 'bg-sky-600 dark:bg-[#FAF8EC] text-white dark:text-[#181816] border-sky-600 dark:border-[#FAF8EC] shadow-md'
                       : isToday
                       ? 'bg-sky-500/12 dark:bg-white/[0.11] text-slate-900 dark:text-white border-sky-500/50 dark:border-[#FAF8EC]/45'
                       : hasActivity
-                      ? 'bg-white/70 dark:bg-white/[0.045] text-slate-900 dark:text-white border-slate-900/10 dark:border-white/10 hover:bg-slate-900/[0.09] dark:hover:bg-white/[0.09]'
-                      : 'bg-white/60 dark:bg-black/20 text-slate-500 dark:text-white/55 border-slate-900/[0.07] dark:border-white/[0.05] hover:bg-white/80 dark:hover:bg-white/[0.05] hover:text-slate-950 dark:hover:text-white'
+                      ? 'bg-white/70 dark:bg-white/[0.045] text-slate-900 dark:text-white border-slate-900/10 dark:border-white/10 hover:bg-sky-500/[0.08] dark:hover:bg-white/[0.09]'
+                      : 'bg-white/60 dark:bg-black/20 text-slate-500 dark:text-white/55 border-slate-900/[0.07] dark:border-white/[0.05] hover:bg-white/85 dark:hover:bg-white/[0.05] hover:text-slate-950 dark:hover:text-white'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-1 w-full">
@@ -466,7 +484,7 @@ export function MonthlyBillCalendar({
                           className={`inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-full transition-colors cursor-pointer shrink-0 whitespace-nowrap ${
                             entry.isPaid
                               ? 'bg-emerald-400 text-[#121210]'
-                              : 'bg-slate-900/[0.08] dark:bg-white/12 text-slate-900 dark:text-white hover:bg-slate-900 dark:bg-[#FAF8EC] hover:text-slate-950 dark:hover:text-white dark:text-[#181816]'
+                              : 'bg-slate-900/[0.08] dark:bg-white/12 text-slate-900 dark:text-white hover:bg-slate-900 hover:text-white dark:hover:bg-[#FAF8EC] dark:hover:text-[#181816]'
                           }`}
                         >
                           <Check className="w-3.5 h-3.5" aria-hidden="true" />

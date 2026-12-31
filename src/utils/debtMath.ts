@@ -1551,7 +1551,9 @@ export function buildWealthAnalytics(
 }
 
 /**
- * Scan unpaid debts and credit card bills due within the next 7 days (or already overdue) for the active month.
+ * Scan credit & cash cards with an unpaid balance due from the due date through
+ * `windowDays` (default 7) days AFTER the due date (`0 <= daysSinceDue <= windowDays`).
+ * Individual debt items are excluded so payment alerts stay strictly card-only.
  */
 export function buildUpcomingBillAlerts(
   summary: MonthSummary,
@@ -1560,73 +1562,76 @@ export function buildUpcomingBillAlerts(
   expenses: DailyExpenseItem[],
   cardPayments: CardPaymentRecord[] = [],
   lang: AppLanguage = 'th',
-  windowDays = 7
+  windowDays = 7,
+  receivables: ReceivableItem[] = [],
+  referenceDateKey?: string
 ): UpcomingBillAlert[] {
   const isEn = lang === 'en';
-  const todayKey = getTodayDateKey();
+  const todayKey =
+    referenceDateKey && /^\d{4}-\d{2}-\d{2}$/.test(referenceDateKey)
+      ? referenceDateKey
+      : getTodayDateKey();
   const [ty, tm, td] = todayKey.split('-').map(Number);
   const todayMs = new Date(ty, tm - 1, td).getTime();
-  const { year, month } = parseMonthKey(summary.monthKey);
+  const todayMonth = todayKey.slice(0, 7);
 
-  const alerts: UpcomingBillAlert[] = [];
-
-  // 1. Unpaid scheduled debt entries in active month
-  for (const entry of summary.entries) {
-    if (entry.isPaid) continue;
-    const dueDay = entry.item.dueDay;
-    if (!dueDay) continue;
-    const safeDay = clampDayInMonth(year, month, dueDay);
-    const dueDate = formatDateKey(year, month, safeDay);
-    const dueMs = new Date(year, month - 1, safeDay).getTime();
-    const daysUntilDue = Math.round((dueMs - todayMs) / 86400000);
-
-    if (daysUntilDue <= windowDays) {
-      const urgency: UpcomingBillAlert['urgency'] =
-        daysUntilDue < 0 ? 'overdue' : daysUntilDue === 0 ? 'today' : 'soon';
-      alerts.push({
-        id: `debt-${entry.item.id}-${summary.monthKey}`,
-        kind: 'debt',
-        sourceId: entry.item.id,
-        name: entry.item.name,
-        amount: roundCurrency(entry.item.amount),
-        dueDate,
-        daysUntilDue,
-        urgency,
-        subtitle: getCategoryLabel(entry.item.category, lang),
-      });
-    }
+  // Inspect active month; if viewing the current calendar month during its first
+  // `windowDays` days, also inspect the previous month so end-of-month card dues
+  // within the last `windowDays` days are not dropped across the month boundary.
+  const monthsToInspect: string[] = [summary.monthKey];
+  if (summary.monthKey === todayMonth && td <= windowDays) {
+    monthsToInspect.push(addMonths(summary.monthKey, -1));
   }
 
-  // 2. Credit cards with positive balance due this month (avoid nagging if already paid this month)
-  for (const card of creditCards) {
-    const usage = getCreditCardUsage(card, items, summary.monthKey, expenses, cardPayments);
-    const dueAmount =
-      usage.thisMonthDue > 0
-        ? usage.thisMonthDue
-        : usage.monthPaidAmount === 0
-        ? usage.initialUsed
-        : 0;
-    if (dueAmount <= 0) continue;
+  const alerts: UpcomingBillAlert[] = [];
+  const seenCardIds = new Set<string>();
 
-    const safeDay = clampDayInMonth(year, month, card.dueDay);
-    const dueDate = formatDateKey(year, month, safeDay);
-    const dueMs = new Date(year, month - 1, safeDay).getTime();
-    const daysUntilDue = Math.round((dueMs - todayMs) / 86400000);
+  for (const monthKey of monthsToInspect) {
+    const { year, month } = parseMonthKey(monthKey);
 
-    if (daysUntilDue <= windowDays) {
-      const urgency: UpcomingBillAlert['urgency'] =
-        daysUntilDue < 0 ? 'overdue' : daysUntilDue === 0 ? 'today' : 'soon';
-      alerts.push({
-        id: `card-${card.id}-${summary.monthKey}`,
-        kind: 'card',
-        sourceId: card.id,
-        name: card.name,
-        amount: roundCurrency(dueAmount),
-        dueDate,
-        daysUntilDue,
-        urgency,
-        subtitle: isEn ? 'Credit Card Bill' : 'บิลบัตรเครดิต',
-      });
+    for (const card of creditCards) {
+      if (seenCardIds.has(card.id)) continue;
+
+      const usage = getCreditCardUsage(
+        card,
+        items,
+        monthKey,
+        expenses,
+        cardPayments,
+        receivables
+      );
+      const dueAmount =
+        usage.thisMonthDue > 0
+          ? usage.thisMonthDue
+          : usage.monthPaidAmount === 0
+          ? usage.initialUsed
+          : 0;
+      if (dueAmount <= 0) continue;
+
+      const safeDay = clampDayInMonth(year, month, card.dueDay);
+      const dueDate = formatDateKey(year, month, safeDay);
+      const dueMs = new Date(year, month - 1, safeDay).getTime();
+      const daysSinceDue = Math.round((todayMs - dueMs) / 86400000);
+
+      // Alert ONLY from due date (0) through `windowDays` days AFTER due date (0..7)
+      if (daysSinceDue >= 0 && daysSinceDue <= windowDays) {
+        seenCardIds.add(card.id);
+        const daysUntilDue = daysSinceDue === 0 ? 0 : -daysSinceDue;
+        const urgency: UpcomingBillAlert['urgency'] =
+          daysSinceDue > 0 ? 'overdue' : 'today';
+        const typeLabel = getCardTypeLabel(card.cardType ?? 'credit', lang);
+        alerts.push({
+          id: `card-${card.id}-${monthKey}`,
+          kind: 'card',
+          sourceId: card.id,
+          name: card.name,
+          amount: roundCurrency(dueAmount),
+          dueDate,
+          daysUntilDue,
+          urgency,
+          subtitle: isEn ? `${typeLabel} Bill` : `บิล${typeLabel}`,
+        });
+      }
     }
   }
 

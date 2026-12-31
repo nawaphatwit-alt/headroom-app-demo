@@ -67,14 +67,14 @@ export function ThaiDatePicker({
             }
             setOpen((v) => !v);
           }}
-          className="w-full px-3.5 py-2.5 text-sm text-left bg-white/80 dark:bg-black/30 border border-slate-900/15 dark:border-white/15 hover:border-slate-900/25 dark:hover:border-white/30 rounded-2xl flex items-center justify-between gap-2 transition-colors cursor-pointer focus:outline-none focus:border-sky-500/70 dark:focus:border-[#FAF8EC]/60"
+          className="w-full px-3.5 py-2.5 text-sm text-left bg-white/85 dark:bg-white/[0.06] border border-slate-900/12 dark:border-white/14 hover:border-sky-500/45 dark:hover:border-white/30 rounded-2xl flex items-center justify-between gap-2 transition-colors cursor-pointer focus:outline-none focus:border-sky-500/70 dark:focus:border-[#FAF8EC]/60"
         >
           <span className={value ? 'text-slate-900 dark:text-white font-mono tabular-nums' : 'text-slate-400 dark:text-white/40'}>
             {value
               ? formatDateDisplay(value, lang)
               : placeholder || (lang === 'en' ? 'Pick a date' : 'เลือกวันที่จากปฏิทิน')}
           </span>
-          <CalendarIcon className="w-4 h-4 text-slate-500 dark:text-white/55 shrink-0" aria-hidden="true" />
+          <CalendarIcon className="w-4 h-4 text-sky-700/80 dark:text-white/55 shrink-0" aria-hidden="true" />
         </button>
 
         {allowClear && value && (
@@ -90,12 +90,12 @@ export function ThaiDatePicker({
       </div>
 
       {open && (
-        <div className="mt-2 p-3.5 rounded-2xl bg-[#1E1D1B]/98 border border-slate-900/15 dark:border-white/15 shadow-2xl animate-panel-enter">
+        <div className="mt-2 p-3.5 rounded-2xl bg-white/95 dark:bg-[#191A1E]/96 backdrop-blur-2xl border border-slate-900/12 dark:border-white/14 shadow-[0_18px_44px_rgba(15,39,74,0.14)] dark:shadow-2xl animate-panel-enter">
           <div className="flex items-center justify-between gap-2 mb-3">
             <button
               type="button"
               onClick={() => setViewMonth((m) => addMonths(m, -1))}
-              className="p-1.5 rounded-full text-slate-600 dark:text-white/65 hover:text-slate-950 dark:hover:text-white hover:bg-slate-900/10 dark:hover:bg-white/10 transition-colors cursor-pointer"
+              className="p-1.5 rounded-full text-slate-600 dark:text-white/65 hover:text-slate-950 dark:hover:text-white hover:bg-sky-500/10 dark:hover:bg-white/10 transition-colors cursor-pointer"
               aria-label="Previous month"
             >
               <ChevronLeft className="w-4 h-4" aria-hidden="true" />
@@ -106,14 +106,14 @@ export function ThaiDatePicker({
             <button
               type="button"
               onClick={() => setViewMonth((m) => addMonths(m, 1))}
-              className="p-1.5 rounded-full text-slate-600 dark:text-white/65 hover:text-slate-950 dark:hover:text-white hover:bg-slate-900/10 dark:hover:bg-white/10 transition-colors cursor-pointer"
+              className="p-1.5 rounded-full text-slate-600 dark:text-white/65 hover:text-slate-950 dark:hover:text-white hover:bg-sky-500/10 dark:hover:bg-white/10 transition-colors cursor-pointer"
               aria-label="Next month"
             >
               <ChevronRight className="w-4 h-4" aria-hidden="true" />
             </button>
           </div>
 
-          <div className="grid grid-cols-7 gap-1 text-center text-[10px] text-slate-500 dark:text-white/45 mb-1.5">
+          <div className="grid grid-cols-7 gap-1 text-center text-[10px] font-medium text-slate-500 dark:text-white/45 mb-1.5">
             {weekdays.map((wd) => (
               <span key={wd}>{wd}</span>
             ))}
@@ -132,10 +132,10 @@ export function ThaiDatePicker({
                   onClick={() => handleSelectDay(day)}
                   className={`w-7 h-7 mx-auto rounded-full flex items-center justify-center transition-colors cursor-pointer ${
                     isSelected
-                      ? 'bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#181816] font-semibold'
+                      ? 'bg-sky-600 dark:bg-[#FAF8EC] text-white dark:text-[#181816] font-semibold shadow-xs'
                       : isToday
-                      ? 'border border-sky-500/45 dark:border-[#FAF8EC]/50 text-sky-700 dark:text-[#FAF8EC] hover:bg-slate-900/12 dark:hover:bg-white/15'
-                      : 'text-slate-700 dark:text-white/80 hover:bg-slate-900/12 dark:hover:bg-white/15'
+                      ? 'bg-sky-500/10 dark:bg-white/[0.08] border border-sky-500/45 dark:border-[#FAF8EC]/50 text-sky-700 dark:text-[#FAF8EC] font-medium hover:bg-sky-500/20 dark:hover:bg-white/15'
+                      : 'text-slate-700 dark:text-white/80 hover:bg-sky-500/10 dark:hover:bg-white/12 hover:text-slate-950 dark:hover:text-white'
                   }`}
                 >
                   {day}
@@ -152,7 +152,7 @@ export function ThaiDatePicker({
                 setViewMonth(todayKey.slice(0, 7));
                 setOpen(false);
               }}
-              className="text-sky-700 dark:text-[#FAF8EC] hover:underline underline-offset-2 cursor-pointer"
+              className="font-medium text-sky-700 dark:text-[#FAF8EC] hover:underline underline-offset-2 cursor-pointer"
             >
               {lang === 'en' ? 'Today' : 'วันนี้'}
             </button>

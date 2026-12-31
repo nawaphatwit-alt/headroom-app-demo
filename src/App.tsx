@@ -1969,6 +1969,8 @@ export default function App() {
                     activeSummary={activeSummary}
                     items={state.items}
                     creditCards={state.creditCards}
+                    cardPayments={state.cardPayments}
+                    receivables={state.receivables}
                     expenses={state.expenses}
                     activeMonth={activeMonth}
                     safeDsrLimit={state.safeDsrLimit}
