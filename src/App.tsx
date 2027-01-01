@@ -75,6 +75,7 @@ import {
 } from './types/debt';
 import {
   addMonths,
+  applyDeleteLoanPayment,
   applyToggleDebtPaid,
   buildMonthSummary,
   buildReceivablesSummary,
@@ -84,6 +85,7 @@ import {
   getCurrentMonthKey,
   getReceivableMetrics,
   getTodayDateKey,
+  isItemActiveInMonth,
   roundCurrency,
 } from './utils/debtMath';
 import { t, TranslationKey } from './utils/i18n';
@@ -226,6 +228,7 @@ export default function App() {
   }, [visualTheme.colorMode]);
 
   const cardPayments = state.cardPayments ?? [];
+  const loanPayments = state.loanPayments ?? [];
 
   const activeSummary = useMemo(
     () =>
@@ -240,7 +243,8 @@ export default function App() {
         state.creditCards,
         state.expenses,
         headroomMode,
-        cardPayments
+        cardPayments,
+        loanPayments
       ),
     [
       state.items,
@@ -254,12 +258,24 @@ export default function App() {
       state.expenses,
       headroomMode,
       cardPayments,
+      loanPayments,
     ]
   );
 
   const overviewWealth = useMemo(
     () => buildWealthAnalytics(state, activeSummary, lang),
     [state, activeSummary, lang]
+  );
+
+  const hasRegularCashAccounts = useMemo(
+    () =>
+      state.assets.some(
+        (a) => !a.isEmergencyFund && (a.category === 'cash' || a.category === 'deposit')
+      ),
+    [state.assets]
+  );
+  const spendableCashNow = roundCurrency(
+    overviewWealth.regularLiquidTotal - activeSummary.unpaidTotal
   );
 
   const overviewReceivablesSummary = useMemo(
@@ -281,7 +297,8 @@ export default function App() {
           state.creditCards,
           state.expenses,
           headroomMode,
-          cardPayments
+          cardPayments,
+          loanPayments
         )
       ),
     [
@@ -296,6 +313,7 @@ export default function App() {
       state.expenses,
       headroomMode,
       cardPayments,
+      loanPayments,
     ]
   );
 
@@ -920,7 +938,10 @@ export default function App() {
     );
   };
 
-  const handlePayCardBill = (payment: CardPaymentRecord) => {
+  const handlePayCardBill = (
+    payment: CardPaymentRecord,
+    options?: { markLinkedBillIds?: string[] }
+  ) => {
     const cleanPayment: CardPaymentRecord = {
       ...payment,
       amount: roundCurrency(payment.amount),
@@ -932,6 +953,8 @@ export default function App() {
       ? state.assets.find((a) => a.id === cleanPayment.assetId)
       : undefined;
     const today = getTodayDateKey();
+    const payMonthKey = cleanPayment.date.slice(0, 7) || activeMonth;
+    const linkedBillIdSet = new Set(options?.markLinkedBillIds ?? []);
 
     mutateState((prev) => {
       const nextAssets = cleanPayment.assetId
@@ -946,8 +969,22 @@ export default function App() {
           )
         : prev.assets;
 
+      const nextItems =
+        linkedBillIdSet.size > 0
+          ? prev.items.map((item) => {
+              if (!linkedBillIdSet.has(item.id) || item.paidMonths.includes(payMonthKey)) {
+                return item;
+              }
+              return {
+                ...item,
+                paidMonths: [...item.paidMonths, payMonthKey].sort(),
+              };
+            })
+          : prev.items;
+
       return {
         ...prev,
+        items: nextItems,
         cardPayments: [cleanPayment, ...(prev.cardPayments ?? [])],
         assets: nextAssets,
         defaultCashAssetId: cleanPayment.assetId ?? prev.defaultCashAssetId,
@@ -1430,6 +1467,49 @@ export default function App() {
     }
   };
 
+  const handleDeleteLoanPayment = (paymentId: string) => {
+    const today = getTodayDateKey();
+    const preview = applyDeleteLoanPayment(
+      state.loanPayments ?? [],
+      state.items,
+      state.assets,
+      paymentId,
+      today
+    );
+    if (!preview.removedPayment) return;
+
+    mutateState((prev) => {
+      const next = applyDeleteLoanPayment(
+        prev.loanPayments ?? [],
+        prev.items,
+        prev.assets,
+        paymentId,
+        today
+      );
+      return {
+        ...prev,
+        loanPayments: next.nextLoanPayments,
+        items: next.nextItems,
+        assets: next.nextAssets,
+        isSampleData: false,
+      };
+    });
+
+    if (preview.refundedAssetName && preview.refundedAssetBalance !== undefined) {
+      setStatusToast(
+        isEn
+          ? `Reversed payment ${formatTHB(preview.removedPayment.amount)} · Refunded to ${preview.refundedAssetName} (Bal ${formatTHB(preview.refundedAssetBalance)})`
+          : `ยกเลิกประวัติชำระ ${formatTHB(preview.removedPayment.amount)} · คืนเข้า ${preview.refundedAssetName} (คงเหลือ ${formatTHB(preview.refundedAssetBalance)})`
+      );
+    } else {
+      setStatusToast(
+        isEn
+          ? `Removed loan payment record (${formatTHB(preview.removedPayment.amount)})`
+          : `ลบประวัติการชำระ ${formatTHB(preview.removedPayment.amount)} แล้ว`
+      );
+    }
+  };
+
   const handleConfirmEarlyPayoff = (itemId: string, payoff: InstallmentEarlyPayoff) => {
     const cleanPayoff: InstallmentEarlyPayoff = {
       ...payoff,
@@ -1889,6 +1969,7 @@ export default function App() {
   };
 
   const handleSaveItem = (saved: DebtItem) => {
+    const isNew = !state.items.some((i) => i.id === saved.id);
     mutateState((prev) => {
       const exists = prev.items.some((i) => i.id === saved.id);
       const nextItems = exists
@@ -1896,6 +1977,15 @@ export default function App() {
         : [saved, ...prev.items];
       return { ...prev, items: nextItems, isSampleData: false };
     });
+
+    if (isNew && hasRegularCashAccounts && isItemActiveInMonth(saved, activeMonth) && saved.amount > 0) {
+      const nextSpendable = roundCurrency(spendableCashNow - saved.amount);
+      setStatusToast(
+        isEn
+          ? `Added "${saved.name}" · Reserved -${formatTHB(saved.amount)} (Spendable ${nextSpendable < 0 ? '-' : ''}${formatTHB(Math.abs(nextSpendable))})`
+          : `เพิ่ม "${saved.name}" แล้ว · กันจ่ายเดือนนี้ -${formatTHB(saved.amount)} (เงินสดพร้อมใช้ ${nextSpendable < 0 ? '-' : ''}${formatTHB(Math.abs(nextSpendable))})`
+      );
+    }
   };
 
   const handleAddSimulatedDebt = (payload: SimulatedDebtPayload) => {
@@ -2523,12 +2613,15 @@ export default function App() {
                     onSaveCard={handleSaveCard}
                     onDeleteCard={handleDeleteCard}
                     onPayCardBill={handlePayCardBill}
+                    hasCashAccounts={hasRegularCashAccounts}
+                    spendableCash={spendableCashNow}
                     onSaveLoanLine={handleSaveLoanLine}
                     onDeleteLoanLine={handleDeleteLoanLine}
                     onSaveLoanDrawdown={handleSaveLoanDrawdown}
                     onAddExtraPrepayment={handleAddExtraPrepayment}
                     onDeleteExtraPrepayment={handleDeleteExtraPrepayment}
                     onPayLoanInstallments={handlePayLoanInstallments}
+                    onDeleteLoanPayment={handleDeleteLoanPayment}
                     onConfirmEarlyPayoff={handleConfirmEarlyPayoff}
                     onUndoEarlyPayoff={handleUndoEarlyPayoff}
                     onSaveIncome={handleSaveIncome}
@@ -3059,6 +3152,8 @@ export default function App() {
         activeMonth={activeMonth}
         creditCards={state.creditCards}
         loanLines={state.loanLines ?? []}
+        hasCashAccounts={hasRegularCashAccounts}
+        spendableCash={spendableCashNow}
         initialCategory={modalDefaultCategory}
         initialCardId={modalDefaultCardId}
         editingItem={editingItem}

@@ -335,7 +335,8 @@ export function OverviewTab({
         creditCards,
         expenses,
         headroomMode,
-        cardPayments
+        cardPayments,
+        loanPayments
       );
     });
   }, [
@@ -350,6 +351,7 @@ export function OverviewTab({
     expenses,
     headroomMode,
     cardPayments,
+    loanPayments,
   ]);
 
   const prevMonthSummary = useMemo(
@@ -365,7 +367,8 @@ export function OverviewTab({
         creditCards,
         expenses,
         headroomMode,
-        cardPayments
+        cardPayments,
+        loanPayments
       ),
     [
       items,
@@ -379,6 +382,7 @@ export function OverviewTab({
       expenses,
       headroomMode,
       cardPayments,
+      loanPayments,
     ]
   );
 
@@ -516,31 +520,38 @@ export function OverviewTab({
 
             {hasCashAccounts ? (
               <>
-                <div className="font-mono tabular-nums text-[1.65rem] font-semibold tracking-tight leading-none text-sky-700 dark:text-[#FAF8EC] sensitive-value">
-                  <AnimatedNumber value={liquidCash} />
+                <div
+                  className={`font-mono tabular-nums text-[1.65rem] font-semibold tracking-tight leading-none sensitive-value ${
+                    cashAfterUnpaidBills < 0
+                      ? 'text-rose-600 dark:text-rose-400'
+                      : 'text-sky-700 dark:text-[#FAF8EC]'
+                  }`}
+                >
+                  {cashAfterUnpaidBills < 0 ? '-' : ''}
+                  <AnimatedNumber value={Math.abs(cashAfterUnpaidBills)} />
                   <sup className="text-xs font-normal text-slate-500 dark:text-white/55 ml-0.5">฿</sup>
                 </div>
 
                 <div className="text-[11px] tabular-nums truncate sensitive-value">
                   {summary.unpaidTotal > 0 ? (
                     cashAfterUnpaidBills >= 0 ? (
-                      <span className="text-emerald-600 dark:text-emerald-400">
+                      <span className="text-slate-600 dark:text-white/60">
                         {isEn
-                          ? `After unpaid bills ${formatTHB(cashAfterUnpaidBills)} · Covered`
-                          : `หลังหักบิลค้าง ${formatTHB(cashAfterUnpaidBills)} · เพียงพอจ่าย`}
+                          ? `In bank ${formatTHB(liquidCash)} · Reserved for bills ${formatTHB(summary.unpaidTotal)}`
+                          : `ในบัญชี ${formatTHB(liquidCash)} · กันจ่ายบิลค้าง ${formatTHB(summary.unpaidTotal)}`}
                       </span>
                     ) : (
                       <span className="text-rose-600 dark:text-rose-400">
                         {isEn
-                          ? `After unpaid bills -${formatTHB(Math.abs(cashAfterUnpaidBills))} · Shortfall`
-                          : `หลังหักบิลค้าง -${formatTHB(Math.abs(cashAfterUnpaidBills))} · ขาดเงินจ่ายบิล`}
+                          ? `In bank ${formatTHB(liquidCash)} · Bills ${formatTHB(summary.unpaidTotal)} · Shortfall`
+                          : `ในบัญชี ${formatTHB(liquidCash)} · บิลค้าง ${formatTHB(summary.unpaidTotal)} · ขาดเงินจ่ายบิล`}
                       </span>
                     )
                   ) : (
                     <span className="text-emerald-600 dark:text-emerald-400">
                       {isEn
-                        ? 'No unpaid bills this month · Ready to use'
-                        : 'ไม่มีบิลค้างจ่ายเดือนนี้ · พร้อมใช้เต็มจำนวน'}
+                        ? `In bank ${formatTHB(liquidCash)} · All bills settled`
+                        : `ในบัญชี ${formatTHB(liquidCash)} · ไม่มีบิลค้างจ่ายเดือนนี้`}
                     </span>
                   )}
                 </div>
@@ -769,7 +780,29 @@ export function OverviewTab({
 
           <div className="text-[11px] text-slate-500 dark:text-white/50 tabular-nums truncate sensitive-value">
             {activeIncome > 0 ? (
-              summary.safeExtraMonthly > 0 ? (
+              summary.actualCashOutflow > 0 ? (
+                <span>
+                  {isEn
+                    ? `Paid out ${formatTHB(summary.actualCashOutflow)}${
+                        summary.extraDebtOutflow > 0
+                          ? ` · Extra payoff ${formatTHB(summary.extraDebtOutflow)}`
+                          : summary.unpaidTotal > 0
+                          ? ` · Unpaid ${formatTHB(summary.unpaidTotal)}`
+                          : summary.safeExtraMonthly > 0
+                          ? ` · Safe +${formatTHB(summary.safeExtraMonthly)}/mo`
+                          : ''
+                      }`
+                    : `จ่ายออกจริง ${formatTHB(summary.actualCashOutflow)}${
+                        summary.extraDebtOutflow > 0
+                          ? ` · โปะ/ปิดเพิ่ม ${formatTHB(summary.extraDebtOutflow)}`
+                          : summary.unpaidTotal > 0
+                          ? ` · ค้างจ่าย ${formatTHB(summary.unpaidTotal)}`
+                          : summary.safeExtraMonthly > 0
+                          ? ` · ผ่อนเพิ่มได้ +${formatTHB(summary.safeExtraMonthly)}/ด.`
+                          : ''
+                      }`}
+                </span>
+              ) : summary.safeExtraMonthly > 0 ? (
                 <span>
                   {isEn
                     ? `Safe room +${formatTHB(summary.safeExtraMonthly)}/mo`
@@ -869,7 +902,23 @@ export function OverviewTab({
           </div>
 
           <div className="text-[11px] text-slate-500 dark:text-white/50 tabular-nums truncate sensitive-value">
-            {headroomMode === 'live' && summary.cardSwipeDue > 0 ? (
+            {summary.paidTotal > 0 || summary.extraDebtOutflow > 0 ? (
+              <span>
+                <span className="text-emerald-600 dark:text-emerald-400">
+                  {isEn
+                    ? `Paid ${formatTHB(summary.paidTotal + summary.extraDebtOutflow)}`
+                    : `จ่ายแล้ว ${formatTHB(summary.paidTotal + summary.extraDebtOutflow)}`}
+                </span>
+                {' · '}
+                {summary.unpaidTotal > 0
+                  ? isEn
+                    ? `Unpaid ${formatTHB(summary.unpaidTotal)}`
+                    : `ค้างจ่าย ${formatTHB(summary.unpaidTotal)}`
+                  : isEn
+                  ? 'Settled'
+                  : 'จ่ายครบเดือนนี้'}
+              </span>
+            ) : headroomMode === 'live' && summary.cardSwipeDue > 0 ? (
               <span>
                 {isEn
                   ? `Card swipes ${formatTHB(summary.cardSwipeDue)} · Unpaid ${formatTHB(summary.unpaidTotal)}`

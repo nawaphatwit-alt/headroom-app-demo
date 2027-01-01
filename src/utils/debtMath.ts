@@ -945,7 +945,8 @@ export function buildMonthSummary(
   creditCards: CreditCardItem[] = [],
   expenses: DailyExpenseItem[] = [],
   headroomMode: HeadroomMode = 'live',
-  cardPayments: CardPaymentRecord[] = []
+  cardPayments: CardPaymentRecord[] = [],
+  loanPayments: LoanPaymentRecord[] = []
 ): MonthSummary {
   const totalIncome = roundCurrency(getMonthlyIncomeTotal(incomes, monthlyIncome, monthKey));
   const entries: ActiveDebtEntry[] = [];
@@ -956,6 +957,10 @@ export function buildMonthSummary(
   let oneOffTotal = 0;
   let paidTotal = 0;
   let remainingInstallmentBalance = 0;
+
+  const unpaidCardLinkedByCardId = new Map<string, number>();
+  const paidCardLinkedWithoutCashRecByCardId = new Map<string, number>();
+  const activeUnpaidByItemId = new Map<string, number>();
 
   for (const item of items) {
     if (item.category === 'installment') {
@@ -977,7 +982,23 @@ export function buildMonthSummary(
       (isEarlyClosingMonth && Boolean(item.earlyPayoff?.settledImmediately)) ||
       item.paidMonths.includes(monthKey);
 
-    if (isPaid) paidTotal = roundCurrency(paidTotal + effectiveAmt);
+    if (isPaid) {
+      paidTotal = roundCurrency(paidTotal + effectiveAmt);
+      if (item.cardId && !item.paidCashRecords?.[monthKey] && !isEarlyClosingMonth) {
+        paidCardLinkedWithoutCashRecByCardId.set(
+          item.cardId,
+          roundCurrency((paidCardLinkedWithoutCashRecByCardId.get(item.cardId) ?? 0) + effectiveAmt)
+        );
+      }
+    } else {
+      activeUnpaidByItemId.set(item.id, effectiveAmt);
+      if (item.cardId) {
+        unpaidCardLinkedByCardId.set(
+          item.cardId,
+          roundCurrency((unpaidCardLinkedByCardId.get(item.cardId) ?? 0) + effectiveAmt)
+        );
+      }
+    }
 
     if (item.category === 'fixed') {
       fixedTotal = roundCurrency(fixedTotal + effectiveAmt);
@@ -1039,28 +1060,124 @@ export function buildMonthSummary(
   const totalDailySpent = roundCurrency(cashDailySpent + cardDailySpent);
 
   let rawCardSwipeDue = 0;
+  let paidCardTowardSwipe = 0;
+  let paidCardTowardUnpaidLinked = 0;
+  let extraDebtOutflow = 0;
+
   for (const card of creditCards) {
     const rolloverEnabled = isCardRolloverEnabled(card);
     const win = getCardStatementWindow(card, monthKey);
+    let swipeForCard = 0;
     for (const exp of expenses) {
       if (exp.cardId !== card.id) continue;
       const inCurrentBill = rolloverEnabled
         ? exp.date >= win.periodStart && exp.date <= win.periodEnd
         : exp.date.startsWith(monthKey);
       if (inCurrentBill) {
-        rawCardSwipeDue = roundCurrency(rawCardSwipeDue + Math.max(0, exp.amount));
+        swipeForCard = roundCurrency(swipeForCard + Math.max(0, exp.amount));
+      }
+    }
+    rawCardSwipeDue = roundCurrency(rawCardSwipeDue + swipeForCard);
+
+    const paidForCardThisMonth = roundCurrency(
+      cardPayments
+        .filter((p) => p.cardId === card.id && p.date.startsWith(monthKey))
+        .reduce((sum, p) => sum + Math.max(0, p.amount), 0)
+    );
+    if (paidForCardThisMonth <= 0) continue;
+
+    // 4-step reconciliation waterfall per card:
+    // 1) Offset current cycle swipes -> 2) Offset unpaid linked bills ->
+    // 3) Absorb linked bills settled without separate cash tick -> 4) Remaining = prior balance paydown
+    let remPay = paidForCardThisMonth;
+    const toSwipe = roundCurrency(Math.min(swipeForCard, remPay));
+    paidCardTowardSwipe = roundCurrency(paidCardTowardSwipe + toSwipe);
+    remPay = roundCurrency(Math.max(0, remPay - toSwipe));
+
+    const unpaidLinked = unpaidCardLinkedByCardId.get(card.id) ?? 0;
+    const toUnpaidLinked = roundCurrency(Math.min(unpaidLinked, remPay));
+    paidCardTowardUnpaidLinked = roundCurrency(paidCardTowardUnpaidLinked + toUnpaidLinked);
+    remPay = roundCurrency(Math.max(0, remPay - toUnpaidLinked));
+
+    const settledLinkedWithoutCashRec = paidCardLinkedWithoutCashRecByCardId.get(card.id) ?? 0;
+    const absorbedLinked = roundCurrency(Math.min(settledLinkedWithoutCashRec, remPay));
+    remPay = roundCurrency(Math.max(0, remPay - absorbedLinked));
+
+    if (remPay > 0) {
+      extraDebtOutflow = roundCurrency(extraDebtOutflow + remPay);
+    }
+  }
+
+  // Reconcile Installment Loan payments (partial installments, prior balance paydowns & prepayments)
+  const partialLoanCreditByItemId = new Map<string, number>();
+  const seenPrepayIds = new Set<string>();
+  const monthLoanPayments = loanPayments.filter((p) =>
+    p.monthKey ? p.monthKey === monthKey : p.date.startsWith(monthKey)
+  );
+
+  for (const p of monthLoanPayments) {
+    const amt = roundCurrency(Math.max(0, p.amount));
+    if (amt <= 0) continue;
+    if (p.kind === 'prepayment') {
+      extraDebtOutflow = roundCurrency(extraDebtOutflow + amt);
+      if (p.id.startsWith('lpay-pre-')) {
+        seenPrepayIds.add(p.id.slice('lpay-pre-'.length));
+      }
+      continue;
+    }
+
+    // Installment payment
+    const ids = p.debtItemIds ?? [];
+    if (ids.length === 0) {
+      // Payment toward unconverted prior loan balance (initialUsedBalance)
+      extraDebtOutflow = roundCurrency(extraDebtOutflow + amt);
+      continue;
+    }
+
+    const unpaidTargets = ids.filter((id) => (activeUnpaidByItemId.get(id) ?? 0) > 0);
+    if (unpaidTargets.length === 0) {
+      // All referenced drawdowns are already marked paid in paidMonths -> already in paidTotal
+      continue;
+    }
+
+    const unpaidSum = unpaidTargets.reduce(
+      (sum, id) => sum + (activeUnpaidByItemId.get(id) ?? 0),
+      0
+    );
+    if (unpaidSum > 0) {
+      let distributed = 0;
+      for (let idx = 0; idx < unpaidTargets.length; idx++) {
+        const id = unpaidTargets[idx];
+        const due = activeUnpaidByItemId.get(id) ?? 0;
+        const share =
+          idx === unpaidTargets.length - 1
+            ? roundCurrency(Math.max(0, amt - distributed))
+            : roundCurrency(amt * (due / unpaidSum));
+        const prevCred = partialLoanCreditByItemId.get(id) ?? 0;
+        const nextCred = roundCurrency(Math.min(due, prevCred + share));
+        partialLoanCreditByItemId.set(id, nextCred);
+        distributed = roundCurrency(distributed + share);
       }
     }
   }
 
-  const monthCardPayments = roundCurrency(
-    cardPayments
-      .filter((p) => p.date.startsWith(monthKey) && cardIdSet.has(p.cardId))
-      .reduce((sum, p) => sum + Math.max(0, p.amount), 0)
-  );
-  const cardSwipeDue = rawCardSwipeDue;
-  const paidCardTowardSwipe = roundCurrency(Math.min(cardSwipeDue, monthCardPayments));
+  let paidLoanPartialTowardUnpaid = 0;
+  for (const cred of partialLoanCreditByItemId.values()) {
+    paidLoanPartialTowardUnpaid = roundCurrency(paidLoanPartialTowardUnpaid + cred);
+  }
 
+  // Also include extraPrepayments recorded directly on non-loan-line installments in this month
+  for (const item of items) {
+    if (!item.extraPrepayments || item.extraPrepayments.length === 0) continue;
+    for (const pre of item.extraPrepayments) {
+      if (seenPrepayIds.has(pre.id)) continue;
+      if (pre.monthKey === monthKey || (!pre.monthKey && pre.date.startsWith(monthKey))) {
+        extraDebtOutflow = roundCurrency(extraDebtOutflow + Math.max(0, pre.amount));
+      }
+    }
+  }
+
+  const cardSwipeDue = rawCardSwipeDue;
   const scheduledDebt = roundCurrency(fixedTotal + installmentTotal + oneOffTotal);
   const effectiveTotalDebt = roundCurrency(scheduledDebt + cardSwipeDue);
 
@@ -1071,13 +1188,21 @@ export function buildMonthSummary(
   const effectiveLivingExpense = roundCurrency(baseLiving + dailyOverspend);
 
   const plannedHeadroom = roundCurrency(totalIncome - baseLiving - scheduledDebt);
-  const liveHeadroom = roundCurrency(totalIncome - effectiveLivingExpense - effectiveTotalDebt);
+  const liveHeadroom = roundCurrency(
+    totalIncome - effectiveLivingExpense - effectiveTotalDebt - extraDebtOutflow
+  );
 
   const totalDebt = headroomMode === 'live' ? effectiveTotalDebt : scheduledDebt;
   const effectivePaidTotal = roundCurrency(
-    headroomMode === 'live' ? paidTotal + paidCardTowardSwipe : paidTotal
+    Math.min(
+      totalDebt,
+      headroomMode === 'live'
+        ? paidTotal + paidCardTowardSwipe + paidCardTowardUnpaidLinked + paidLoanPartialTowardUnpaid
+        : paidTotal + paidCardTowardUnpaidLinked + paidLoanPartialTowardUnpaid
+    )
   );
   const unpaidTotal = roundCurrency(Math.max(0, totalDebt - effectivePaidTotal));
+  const actualCashOutflow = roundCurrency(effectivePaidTotal + extraDebtOutflow + cashDailySpent);
   const headroom = headroomMode === 'live' ? liveHeadroom : plannedHeadroom;
   const dsrPercent = totalIncome > 0 ? (totalDebt / totalIncome) * 100 : 0;
   const maxByDsr = roundCurrency(Math.max(0, (totalIncome * safeDsrLimit) / 100 - totalDebt));
@@ -1103,6 +1228,8 @@ export function buildMonthSummary(
     totalDebt,
     paidTotal: effectivePaidTotal,
     unpaidTotal,
+    extraDebtOutflow,
+    actualCashOutflow,
     remainingInstallmentBalance,
     cashDailySpent,
     cardDailySpent,
@@ -2914,6 +3041,105 @@ export function applyToggleDebtPaid(
     hasRegularCashAccount,
   };
 }
+
+export interface DeleteLoanPaymentResult {
+  nextLoanPayments: LoanPaymentRecord[];
+  nextItems: DebtItem[];
+  nextAssets: AssetItem[];
+  removedPayment?: LoanPaymentRecord;
+  refundedAssetName?: string;
+  refundedAssetBalance?: number;
+}
+
+/**
+ * Pure reversible deletion for a LoanPaymentRecord:
+ * refunds exact amount to original non-emergency cash asset, removes matching extraPrepayment
+ * when kind === 'prepayment', and unmarks paidMonths for covered installment drawdowns when no
+ * other installment payment covers that month.
+ */
+export function applyDeleteLoanPayment(
+  loanPayments: LoanPaymentRecord[],
+  items: DebtItem[],
+  assets: AssetItem[],
+  paymentId: string,
+  todayKey: string = getTodayDateKey()
+): DeleteLoanPaymentResult {
+  const target = loanPayments.find((p) => p.id === paymentId);
+  if (!target) {
+    return {
+      nextLoanPayments: loanPayments,
+      nextItems: items,
+      nextAssets: assets,
+    };
+  }
+
+  const nextLoanPayments = loanPayments.filter((p) => p.id !== paymentId);
+  const refundAsset = target.assetId
+    ? assets.find((a) => a.id === target.assetId && !a.isEmergencyFund)
+    : undefined;
+  const refundAmt = roundCurrency(Math.max(0, target.amount));
+  const nextBal =
+    refundAsset && refundAmt > 0 ? roundCurrency(refundAsset.amount + refundAmt) : undefined;
+
+  const nextAssets =
+    refundAsset && refundAmt > 0 && nextBal !== undefined
+      ? assets.map((a) =>
+          a.id === refundAsset.id ? { ...a, amount: nextBal, updatedAt: todayKey } : a
+        )
+      : assets;
+
+  const prepayId =
+    target.kind === 'prepayment' && target.id.startsWith('lpay-pre-')
+      ? target.id.slice('lpay-pre-'.length)
+      : undefined;
+
+  const targetItemIds = new Set(target.debtItemIds ?? []);
+
+  const nextItems = items.map((item) => {
+    let updated = item;
+
+    if (prepayId && item.extraPrepayments?.some((pre) => pre.id === prepayId)) {
+      const remainingPre = item.extraPrepayments.filter((pre) => pre.id !== prepayId);
+      updated = {
+        ...updated,
+        extraPrepayments: remainingPre.length > 0 ? remainingPre : undefined,
+      };
+    }
+
+    if (
+      target.kind === 'installment' &&
+      targetItemIds.has(item.id) &&
+      item.paidMonths.includes(target.monthKey) &&
+      !item.paidCashRecords?.[target.monthKey]
+    ) {
+      // Only unmark paid if no other installment payment still covers this item in the same month
+      const otherCovering = nextLoanPayments.some(
+        (p) =>
+          p.kind === 'installment' &&
+          p.monthKey === target.monthKey &&
+          p.debtItemIds.includes(item.id)
+      );
+      if (!otherCovering) {
+        updated = {
+          ...updated,
+          paidMonths: updated.paidMonths.filter((m) => m !== target.monthKey),
+        };
+      }
+    }
+
+    return updated;
+  });
+
+  return {
+    nextLoanPayments,
+    nextItems,
+    nextAssets,
+    removedPayment: target,
+    refundedAssetName: refundAsset && refundAmt > 0 ? refundAsset.name : undefined,
+    refundedAssetBalance: nextBal,
+  };
+}
+
 
 
 

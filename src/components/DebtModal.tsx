@@ -32,6 +32,8 @@ interface DebtModalProps {
   activeMonth: string;
   creditCards: CreditCardItem[];
   loanLines?: InstallmentLoanLine[];
+  hasCashAccounts?: boolean;
+  spendableCash?: number;
   initialCategory?: DebtCategory;
   initialCardId?: string;
   editingItem?: DebtItem | null;
@@ -61,6 +63,8 @@ export function DebtModal({
   activeMonth,
   creditCards,
   loanLines = [],
+  hasCashAccounts = false,
+  spendableCash = 0,
   initialCategory = 'fixed',
   initialCardId,
   editingItem,
@@ -807,6 +811,43 @@ export function DebtModal({
               className="w-full px-4 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-white/35 bg-white/80 dark:bg-black/30 border border-slate-900/15 dark:border-white/15 rounded-2xl focus:outline-none focus:border-sky-500/70 dark:focus:border-[#FAF8EC]/60"
             />
           </label>
+
+          {/* Live Spendable Cash Impact Preview */}
+          {!editingItem && hasCashAccounts && effectiveMonthlyAmount > 0 && (
+            <div className="px-3.5 py-2.5 rounded-2xl bg-slate-900/[0.04] dark:bg-white/[0.04] border border-slate-900/10 dark:border-white/10 text-xs font-mono tabular-nums flex flex-wrap items-center justify-between gap-2">
+              {startMonthDerived === activeMonth ? (
+                <>
+                  <span className="font-sans text-slate-600 dark:text-white/65">
+                    {lang === 'en'
+                      ? 'Spendable cash this month after saving'
+                      : 'เงินสดพร้อมใช้เดือนนี้หลังบันทึก'}
+                  </span>
+                  <span
+                    className={
+                      roundCurrency(spendableCash - effectiveMonthlyAmount) < 0
+                        ? 'text-rose-600 dark:text-rose-400 font-semibold'
+                        : 'text-sky-700 dark:text-[#FAF8EC] font-semibold'
+                    }
+                  >
+                    {formatTHB(spendableCash)} →{' '}
+                    {roundCurrency(spendableCash - effectiveMonthlyAmount) < 0 ? '-' : ''}
+                    {formatTHB(Math.abs(roundCurrency(spendableCash - effectiveMonthlyAmount)))}
+                    {roundCurrency(spendableCash - effectiveMonthlyAmount) < 0
+                      ? lang === 'en'
+                        ? ' · Shortfall'
+                        : ' · ขาดเงินจ่ายบิล'
+                      : ''}
+                  </span>
+                </>
+              ) : (
+                <span className="font-sans text-slate-600 dark:text-white/65">
+                  {lang === 'en'
+                    ? `Starts billing in ${formatThaiMonthShort(startMonthDerived, lang)} · Does not deduct from ${formatThaiMonthShort(activeMonth, lang)} spendable cash`
+                    : `เริ่มเรียกเก็บเดือน ${formatThaiMonthShort(startMonthDerived, lang)} · ยังไม่หักจากเงินสดพร้อมใช้เดือน ${formatThaiMonthShort(activeMonth, lang)}`}
+                </span>
+              )}
+            </div>
+          )}
 
           {error && <p className="text-xs text-rose-700 dark:text-rose-300 font-medium">{error}</p>}
 

@@ -401,6 +401,10 @@ export interface MonthSummary {
   totalDebt: number;
   paidTotal: number;
   unpaidTotal: number;
+  /** Extra cash paid this month beyond scheduled bills/swipes (loan prepayments & prior card/loan balance paydowns) */
+  extraDebtOutflow: number;
+  /** Total real cash actually paid out this month (paid bills + card/loan settlements + extra debt outflow + cash daily spend) */
+  actualCashOutflow: number;
   remainingInstallmentBalance: number;
   cashDailySpent: number;
   cardDailySpent: number;

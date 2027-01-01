@@ -98,7 +98,12 @@ interface DebtsAndCardsTabProps {
   onOpenQuickExpenseForCard: (cardId: string) => void;
   onSaveCard: (card: CreditCardItem) => void;
   onDeleteCard: (cardId: string) => void;
-  onPayCardBill: (payment: CardPaymentRecord) => void;
+  onPayCardBill: (
+    payment: CardPaymentRecord,
+    options?: { markLinkedBillIds?: string[] }
+  ) => void;
+  hasCashAccounts?: boolean;
+  spendableCash?: number;
   onSaveLoanLine?: (
     line: InstallmentLoanLine,
     initialDrawdown?: DebtItem,
@@ -112,6 +117,7 @@ interface DebtsAndCardsTabProps {
     payment: LoanPaymentRecord,
     options?: LoanInstallmentPaymentOptions
   ) => void;
+  onDeleteLoanPayment?: (paymentId: string) => void;
   onConfirmEarlyPayoff?: (itemId: string, payoff: InstallmentEarlyPayoff) => void;
   onUndoEarlyPayoff?: (itemId: string) => void;
   onSaveIncome: (income: IncomeItem) => void;
@@ -199,12 +205,15 @@ export function DebtsAndCardsTab({
   onSaveCard,
   onDeleteCard,
   onPayCardBill,
+  hasCashAccounts = false,
+  spendableCash = 0,
   onSaveLoanLine,
   onDeleteLoanLine,
   onSaveLoanDrawdown,
   onAddExtraPrepayment,
   onDeleteExtraPrepayment,
   onPayLoanInstallments,
+  onDeleteLoanPayment,
   onConfirmEarlyPayoff,
   onUndoEarlyPayoff,
   onSaveIncome,
@@ -248,7 +257,20 @@ export function DebtsAndCardsTab({
   const [payAssetId, setPayAssetId] = useState('');
   const [payDate, setPayDate] = useState<string>(() => getTodayDateKey());
   const [payNote, setPayNote] = useState('');
+  const [payMarkLinkedBills, setPayMarkLinkedBills] = useState(true);
   const [payError, setPayError] = useState('');
+
+  const payingCardUnpaidEntries = useMemo(() => {
+    if (!payingCard) return [];
+    return summary.entries.filter(
+      (entry) => !entry.isPaid && entry.item.cardId === payingCard.id
+    );
+  }, [payingCard, summary.entries]);
+
+  const payingCardUnpaidTotal = useMemo(
+    () => payingCardUnpaidEntries.reduce((s, e) => s + e.item.amount, 0),
+    [payingCardUnpaidEntries]
+  );
 
   // Credit Card Filter & Modal State
   const [cardTypeFilter, setCardTypeFilter] = useState<'all' | CreditCardType>('all');
@@ -293,6 +315,7 @@ export function DebtsAndCardsTab({
         : clampDateToMonth(activeMonth, card.dueDay)
     );
     setPayNote('');
+    setPayMarkLinkedBills(true);
     setPayError('');
   };
 
@@ -310,14 +333,22 @@ export function DebtsAndCardsTab({
         ? crypto.randomUUID()
         : `cardpay-${Date.now()}`;
 
-    onPayCardBill({
-      id,
-      cardId: payingCard.id,
-      amount,
-      date: payDate || getTodayDateKey(),
-      assetId: payAssetId || undefined,
-      note: payNote.trim() || undefined,
-    });
+    const markLinkedBillIds =
+      payMarkLinkedBills && payingCardUnpaidEntries.length > 0 && amount >= payingCardUnpaidTotal
+        ? payingCardUnpaidEntries.map((entry) => entry.item.id)
+        : undefined;
+
+    onPayCardBill(
+      {
+        id,
+        cardId: payingCard.id,
+        amount,
+        date: payDate || getTodayDateKey(),
+        assetId: payAssetId || undefined,
+        note: payNote.trim() || undefined,
+      },
+      markLinkedBillIds ? { markLinkedBillIds } : undefined
+    );
     setPayingCard(null);
   };
 
@@ -631,6 +662,8 @@ export function DebtsAndCardsTab({
           loanPayments={loanPayments}
           assets={assets}
           defaultCashAssetId={defaultCashAssetId}
+          hasCashAccounts={hasCashAccounts}
+          spendableCash={spendableCash}
           onSaveLoanLine={onSaveLoanLine}
           onDeleteLoanLine={onDeleteLoanLine}
           onSaveDrawdown={onSaveLoanDrawdown}
@@ -638,6 +671,8 @@ export function DebtsAndCardsTab({
           onAddExtraPrepayment={onAddExtraPrepayment}
           onDeleteExtraPrepayment={onDeleteExtraPrepayment}
           onPayLoanInstallments={onPayLoanInstallments}
+          onDeleteLoanPayment={onDeleteLoanPayment}
+          onTogglePaid={onTogglePaid}
           onOpenEarlyPayoff={(item) => setEarlyPayoffTargetId(item.id)}
           openAddTrigger={openAddLoanTrigger}
         />
@@ -1917,6 +1952,22 @@ export function DebtsAndCardsTab({
                     className="w-full px-3.5 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-white/35 bg-white/80 dark:bg-black/30 border border-slate-900/15 dark:border-white/15 rounded-2xl focus:outline-none focus:border-sky-500/70 dark:focus:border-[#FAF8EC]/60"
                   />
                 </label>
+
+                {payingCardUnpaidEntries.length > 0 && (
+                  <label className="flex items-start gap-2.5 p-3 rounded-2xl bg-slate-900/[0.04] dark:bg-white/[0.04] border border-slate-900/10 dark:border-white/10 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={payMarkLinkedBills}
+                      onChange={(e) => setPayMarkLinkedBills(e.target.checked)}
+                      className="mt-0.5 rounded accent-sky-600 dark:accent-[#FAF8EC]"
+                    />
+                    <span className="text-xs text-slate-700 dark:text-white/80 leading-relaxed">
+                      {isEn
+                        ? `Also mark ${payingCardUnpaidEntries.length} linked card bill(s) paid for this month (${formatTHB(payingCardUnpaidTotal)} · no double cash deduction)`
+                        : `ติ๊กจ่ายรายการผ่อน/บิลบนบัตรเดือนนี้ด้วย (${payingCardUnpaidEntries.length} รายการ · ${formatTHB(payingCardUnpaidTotal)} ไม่หักเงินสดซ้ำ)`}
+                    </span>
+                  </label>
+                )}
 
                 {payError && <p className="text-xs text-rose-700 dark:text-rose-300 font-medium">{payError}</p>}
 
