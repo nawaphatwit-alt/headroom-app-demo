@@ -816,6 +816,8 @@ export function getCreditCardUsage(
   const cycleWindow = getCardStatementWindow(card, monthKey);
   let linkedUsedCredit = 0;
   let linkedDebtDue = 0;
+  let unpaidLinkedDebtDue = 0;
+  let settledViaCardBillLinked = 0;
   let activeCount = 0;
 
   for (const item of linkedItems) {
@@ -831,13 +833,25 @@ export function getCreditCardUsage(
       if (monthKey === item.earlyPayoff.monthKey) {
         activeCount += 1;
         linkedDebtDue = roundCurrency(linkedDebtDue + item.earlyPayoff.totalAmount);
-        if (!item.paidMonths.includes(monthKey)) {
+        const isPaid = item.paidMonths.includes(monthKey);
+        if (!isPaid) {
           linkedUsedCredit = roundCurrency(linkedUsedCredit + item.earlyPayoff.totalAmount);
+          unpaidLinkedDebtDue = roundCurrency(unpaidLinkedDebtDue + item.earlyPayoff.totalAmount);
+        } else if (!item.paidCashRecords?.[monthKey]) {
+          settledViaCardBillLinked = roundCurrency(
+            settledViaCardBillLinked + item.earlyPayoff.totalAmount
+          );
         }
       } else if (monthKey < item.earlyPayoff.monthKey && active) {
         activeCount += 1;
         linkedDebtDue = roundCurrency(linkedDebtDue + effectiveAmt);
         linkedUsedCredit = roundCurrency(linkedUsedCredit + item.earlyPayoff.totalAmount);
+        const isPaid = item.paidMonths.includes(monthKey);
+        if (!isPaid) {
+          unpaidLinkedDebtDue = roundCurrency(unpaidLinkedDebtDue + effectiveAmt);
+        } else if (!item.paidCashRecords?.[monthKey]) {
+          settledViaCardBillLinked = roundCurrency(settledViaCardBillLinked + effectiveAmt);
+        }
       }
       continue;
     }
@@ -845,6 +859,13 @@ export function getCreditCardUsage(
     if (active) {
       activeCount += 1;
       linkedDebtDue = roundCurrency(linkedDebtDue + effectiveAmt);
+      const isPaid = item.paidMonths.includes(monthKey);
+      if (!isPaid) {
+        unpaidLinkedDebtDue = roundCurrency(unpaidLinkedDebtDue + effectiveAmt);
+      } else if (!item.paidCashRecords?.[monthKey]) {
+        // Marked paid without an independent cash-account tick (e.g. auto-marked by Pay Card Bill)
+        settledViaCardBillLinked = roundCurrency(settledViaCardBillLinked + effectiveAmt);
+      }
     }
     if (item.category === 'installment') {
       linkedUsedCredit = roundCurrency(
@@ -898,16 +919,76 @@ export function getCreditCardUsage(
     paymentsForCard.reduce((sum, p) => sum + Math.max(0, p.amount), 0)
   );
 
-  const rawThisMonthDue = roundCurrency(linkedDebtDue + cycleExpenseTotal);
-  const thisMonthDue = roundCurrency(Math.max(0, rawThisMonthDue - monthPaidAmount));
-  const rawUsedCredit = roundCurrency(
-    initialUsed +
-      linkedUsedCredit +
-      cycleExpenseTotal +
+  // Reconcile current-month card payment waterfall (matches buildMonthSummary 1:1):
+  // 1) offset cycle swipes -> 2) absorb linked bills settled via card pay -> 3) offset unpaid linked bills
+  let remMonthPay = monthPaidAmount;
+  const paidCycleSwipe = roundCurrency(Math.min(cycleExpenseTotal, remMonthPay));
+  remMonthPay = roundCurrency(Math.max(0, remMonthPay - paidCycleSwipe));
+
+  const absorbedSettledLinked = roundCurrency(Math.min(settledViaCardBillLinked, remMonthPay));
+  remMonthPay = roundCurrency(Math.max(0, remMonthPay - absorbedSettledLinked));
+
+  const paidUnpaidLinked = roundCurrency(Math.min(unpaidLinkedDebtDue, remMonthPay));
+  remMonthPay = roundCurrency(Math.max(0, remMonthPay - paidUnpaidLinked));
+
+  const unpaidCycleSwipe = roundCurrency(Math.max(0, cycleExpenseTotal - paidCycleSwipe));
+  const remainingUnpaidLinked = roundCurrency(Math.max(0, unpaidLinkedDebtDue - paidUnpaidLinked));
+  const thisMonthDue = roundCurrency(unpaidCycleSwipe + remainingUnpaidLinked);
+
+  // Allocate all-time card payments month-by-month so prior balance (initialUsed) is reduced
+  // ONLY by payment amounts above each month's swipes and card-settled linked bills (zero double-subtraction)
+  const paymentsByMonth = new Map<string, number>();
+  for (const p of paymentsForCard) {
+    const pMonth = p.date.slice(0, 7);
+    if (!/^\d{4}-\d{2}$/.test(pMonth)) continue;
+    paymentsByMonth.set(
+      pMonth,
+      roundCurrency((paymentsByMonth.get(pMonth) ?? 0) + Math.max(0, p.amount))
+    );
+  }
+
+  let paidTowardInitialAllTime = 0;
+  for (const [pMonth, mPay] of paymentsByMonth.entries()) {
+    const win = getCardStatementWindow(card, pMonth);
+    const mSwipe = roundCurrency(
+      cardExpenses
+        .filter((e) =>
+          rolloverEnabled
+            ? e.date >= win.periodStart && e.date <= win.periodEnd
+            : e.date.startsWith(pMonth)
+        )
+        .reduce((sum, e) => sum + Math.max(0, e.amount), 0)
+    );
+
+    let mLinkedCardEligible = 0;
+    for (const item of linkedItems) {
+      if (!isItemActiveInMonth(item, pMonth)) continue;
+      if (item.category === 'installment' && item.earlyPayoff?.settledImmediately) continue;
+      if (item.paidMonths.includes(pMonth) && item.paidCashRecords?.[pMonth]) {
+        // Paid independently via cash tick in รายการบิล, not via cardPayments
+        continue;
+      }
+      mLinkedCardEligible = roundCurrency(
+        mLinkedCardEligible + getEffectiveItemAmountInMonth(item, pMonth)
+      );
+    }
+
+    const afterSwipe = roundCurrency(Math.max(0, mPay - mSwipe));
+    const afterLinked = roundCurrency(Math.max(0, afterSwipe - mLinkedCardEligible));
+    if (afterLinked > 0) {
+      paidTowardInitialAllTime = roundCurrency(paidTowardInitialAllTime + afterLinked);
+    }
+  }
+
+  const remainingInitialUsed = roundCurrency(Math.max(0, initialUsed - paidTowardInitialAllTime));
+  const unpaidLinkedCredit = roundCurrency(Math.max(0, linkedUsedCredit - paidUnpaidLinked));
+  const usedCredit = roundCurrency(
+    remainingInitialUsed +
+      unpaidLinkedCredit +
+      unpaidCycleSwipe +
       openCycleExpenseTotal +
       receivableUsedCredit
   );
-  const usedCredit = roundCurrency(Math.max(0, rawUsedCredit - totalPaidAmount));
   const availableCredit = roundCurrency(Math.max(0, card.creditLimit - usedCredit));
   const utilizationPct =
     card.creditLimit > 0 ? Math.min(100, (usedCredit / card.creditLimit) * 100) : 0;
@@ -917,10 +998,13 @@ export function getCreditCardUsage(
     linkedItems,
     activeCount,
     initialUsed,
+    remainingInitialUsed,
     linkedUsedCredit,
     linkedDebtDue,
+    unpaidLinkedDebtDue,
     cycleExpenses,
     cycleExpenseTotal,
+    unpaidCycleSwipe,
     openCycleExpenses,
     openCycleExpenseTotal,
     receivableUsedCredit,
@@ -1592,10 +1676,15 @@ export function buildWealthAnalytics(
   const cardPayments = state.cardPayments ?? [];
   const cardManualLiabilities = roundCurrency(
     state.creditCards.reduce((sum, c) => {
-      const paidForCard = cardPayments
-        .filter((p) => p.cardId === c.id)
-        .reduce((pSum, p) => pSum + Math.max(0, p.amount), 0);
-      return sum + Math.max(0, (c.initialUsedBalance ?? 0) - paidForCard);
+      const usage = getCreditCardUsage(
+        c,
+        state.items,
+        summary.monthKey,
+        state.expenses ?? [],
+        cardPayments,
+        state.receivables ?? []
+      );
+      return sum + usage.remainingInitialUsed + usage.unpaidCycleSwipe + usage.openCycleExpenseTotal;
     }, 0)
   );
 
@@ -1907,9 +1996,10 @@ export function buildWealthAnalytics(
 }
 
 /**
- * Scan credit/cash cards AND installment loan lines with an unpaid balance due from the due date
- * through `windowDays` (default 7) days AFTER the due date (`0 <= daysSinceDue <= windowDays`).
- * Individual unlinked debt items are excluded so payment alerts stay cleanly card & loan-line focused.
+ * Scan credit/cash cards, installment loan lines, AND standalone general bills (unlinked to any
+ * card or loan line) with an unpaid balance due from the due date through `windowDays` (default 7)
+ * days AFTER the due date (`0 <= daysSinceDue <= windowDays`).
+ * Strictly deduplicated: card-linked and loan-linked items roll up into their Card / Loan alert only.
  */
 export function buildUpcomingBillAlerts(
   summary: MonthSummary,
@@ -1934,7 +2024,7 @@ export function buildUpcomingBillAlerts(
   const todayMonth = todayKey.slice(0, 7);
 
   // Inspect active month; if viewing the current calendar month during its first
-  // `windowDays` days, also inspect the previous month so end-of-month card/loan dues
+  // `windowDays` days, also inspect the previous month so end-of-month dues
   // within the last `windowDays` days are not dropped across the month boundary.
   const monthsToInspect: string[] = [summary.monthKey];
   if (summary.monthKey === todayMonth && td <= windowDays) {
@@ -1944,6 +2034,7 @@ export function buildUpcomingBillAlerts(
   const alerts: UpcomingBillAlert[] = [];
   const seenCardIds = new Set<string>();
   const seenLoanIds = new Set<string>();
+  const seenDebtIds = new Set<string>();
 
   for (const monthKey of monthsToInspect) {
     const { year, month } = parseMonthKey(monthKey);
@@ -1963,7 +2054,7 @@ export function buildUpcomingBillAlerts(
         usage.thisMonthDue > 0
           ? usage.thisMonthDue
           : usage.monthPaidAmount === 0
-          ? usage.initialUsed
+          ? usage.remainingInitialUsed
           : 0;
       if (dueAmount <= 0) continue;
 
@@ -1983,6 +2074,7 @@ export function buildUpcomingBillAlerts(
           id: `card-${card.id}-${monthKey}`,
           kind: 'card',
           sourceId: card.id,
+          monthKey,
           name: card.name,
           amount: roundCurrency(dueAmount),
           dueDate,
@@ -2020,12 +2112,55 @@ export function buildUpcomingBillAlerts(
           id: `loan-${line.id}-${monthKey}`,
           kind: 'loan',
           sourceId: line.id,
+          monthKey,
           name: line.name,
           amount: roundCurrency(dueAmount),
           dueDate,
           daysUntilDue,
           urgency,
           subtitle: isEn ? `${typeLabel} Bill` : `บิล${typeLabel}`,
+        });
+      }
+    }
+
+    // Standalone general bills with a dueDay (strictly excluding card-linked & loan-linked items to prevent duplicates)
+    for (const item of items) {
+      if (seenDebtIds.has(item.id)) continue;
+      if (item.cardId || item.loanLineId) continue;
+      if (typeof item.dueDay !== 'number' || item.dueDay < 1) continue;
+      if (!isItemActiveInMonth(item, monthKey)) continue;
+
+      const isEarlySettled = Boolean(
+        item.category === 'installment' &&
+          item.earlyPayoff?.settledImmediately &&
+          monthKey === item.earlyPayoff.monthKey
+      );
+      if (isEarlySettled || item.paidMonths.includes(monthKey)) continue;
+
+      const effectiveAmt = getEffectiveItemAmountInMonth(item, monthKey);
+      if (effectiveAmt <= 0) continue;
+
+      const safeDay = clampDayInMonth(year, month, item.dueDay);
+      const dueDate = formatDateKey(year, month, safeDay);
+      const dueMs = new Date(year, month - 1, safeDay).getTime();
+      const daysSinceDue = Math.round((todayMs - dueMs) / 86400000);
+
+      if (daysSinceDue >= 0 && daysSinceDue <= windowDays) {
+        seenDebtIds.add(item.id);
+        const daysUntilDue = daysSinceDue === 0 ? 0 : -daysSinceDue;
+        const urgency: UpcomingBillAlert['urgency'] =
+          daysSinceDue > 0 ? 'overdue' : 'today';
+        alerts.push({
+          id: `debt-${item.id}-${monthKey}`,
+          kind: 'debt',
+          sourceId: item.id,
+          monthKey,
+          name: item.name,
+          amount: roundCurrency(effectiveAmt),
+          dueDate,
+          daysUntilDue,
+          urgency,
+          subtitle: getCategoryLabel(item.category, lang),
         });
       }
     }
@@ -2880,6 +3015,8 @@ export interface ToggleDebtPaidResult {
   nextAssets: AssetItem[];
   itemName?: string;
   markedPaid: boolean;
+  /** True when toggle was blocked because item was settled immediately via Early Payoff */
+  blockedByEarlyPayoff?: boolean;
   /** Negative when cash was deducted, positive when cash was refunded, 0 when no cash account moved */
   cashDelta: number;
   affectedAssetName?: string;
@@ -2890,8 +3027,9 @@ export interface ToggleDebtPaidResult {
 /**
  * Pure state transition for ticking/unticking a monthly bill (installment loan, Fix bill,
  * general installment, or one-off) as paid with exact reversible cash-account reconciliation.
- * Strictly excludes hidden Emergency Vault accounts and prevents double-deduction when a
- * partial loan bill payment was already logged for the same month.
+ * Strictly excludes hidden Emergency Vault accounts, locks immediately-settled Early Payoff
+ * rows against accidental re-charge, and prevents double-deduction when a card bill payment
+ * or partial loan bill payment was already logged for the same month.
  */
 export function applyToggleDebtPaid(
   items: DebtItem[],
@@ -2900,7 +3038,10 @@ export function applyToggleDebtPaid(
   defaultCashAssetId: string | undefined,
   itemId: string,
   monthKey: string,
-  todayKey: string = getTodayDateKey()
+  todayKey: string = getTodayDateKey(),
+  cardPayments: CardPaymentRecord[] = [],
+  creditCards: CreditCardItem[] = [],
+  expenses: DailyExpenseItem[] = []
 ): ToggleDebtPaidResult {
   const target = items.find((i) => i.id === itemId);
   const regularCashAssets = assets.filter(
@@ -2913,6 +3054,24 @@ export function applyToggleDebtPaid(
       nextItems: items,
       nextAssets: assets,
       markedPaid: false,
+      cashDelta: 0,
+      hasRegularCashAccount,
+    };
+  }
+
+  // Guard: Installment closed immediately via Early Payoff cannot be toggled via normal checkbox
+  // (must use Undo Early Payoff to refund the exact lump sum and prevent double-deduction)
+  if (
+    target.category === 'installment' &&
+    target.earlyPayoff?.settledImmediately &&
+    monthKey === target.earlyPayoff.monthKey
+  ) {
+    return {
+      nextItems: items,
+      nextAssets: assets,
+      itemName: target.name,
+      markedPaid: true,
+      blockedByEarlyPayoff: true,
       cashDelta: 0,
       hasRegularCashAccount,
     };
@@ -2965,7 +3124,9 @@ export function applyToggleDebtPaid(
   }
 
   // Branch 2: Tick (Mark Paid) -> compute remaining unpaid amount & deduct from primary regular cash account
+  const effectiveTargetAmount = getEffectiveItemAmountInMonth(target, monthKey);
   let partialAlreadyPaid = 0;
+
   if (target.loanLineId) {
     const monthLoanInstallmentPays = loanPayments.filter(
       (p) =>
@@ -2980,18 +3141,71 @@ export function applyToggleDebtPaid(
       } else {
         const groupTotal = p.debtItemIds.reduce((sum, id) => {
           const found = items.find((x) => x.id === id);
-          return sum + Math.max(0, found?.amount ?? 0);
+          return sum + Math.max(0, found ? getEffectiveItemAmountInMonth(found, monthKey) : 0);
         }, 0);
         if (groupTotal > 0) {
           partialAlreadyPaid = roundCurrency(
-            partialAlreadyPaid + Math.max(0, p.amount) * (Math.max(0, target.amount) / groupTotal)
+            partialAlreadyPaid +
+              Math.max(0, p.amount) * (Math.max(0, effectiveTargetAmount) / groupTotal)
           );
         }
       }
     }
   }
 
-  const deductAmount = roundCurrency(Math.max(0, target.amount - partialAlreadyPaid));
+  // Prevent double-deduction when a card bill payment already covered this card-linked bill in monthKey
+  if (target.cardId && cardPayments.length > 0) {
+    const monthCardPaid = roundCurrency(
+      cardPayments
+        .filter((p) => p.cardId === target.cardId && p.date.startsWith(monthKey))
+        .reduce((sum, p) => sum + Math.max(0, p.amount), 0)
+    );
+    if (monthCardPaid > 0) {
+      const card = creditCards.find((c) => c.id === target.cardId);
+      const rolloverEnabled = card ? isCardRolloverEnabled(card) : false;
+      const win = card ? getCardStatementWindow(card, monthKey) : null;
+      const cardCycleSwipe = roundCurrency(
+        expenses
+          .filter((e) => {
+            if (e.cardId !== target.cardId) return false;
+            return rolloverEnabled && win
+              ? e.date >= win.periodStart && e.date <= win.periodEnd
+              : e.date.startsWith(monthKey);
+          })
+          .reduce((sum, e) => sum + Math.max(0, e.amount), 0)
+      );
+
+      let otherCardSettledWithoutCashRec = 0;
+      let unpaidCardLinkedSum = 0;
+      for (const item of items) {
+        if (item.cardId !== target.cardId || !isItemActiveInMonth(item, monthKey)) continue;
+        if (item.category === 'installment' && item.earlyPayoff?.settledImmediately) continue;
+        const amt = getEffectiveItemAmountInMonth(item, monthKey);
+        if (item.paidMonths.includes(monthKey)) {
+          if (!item.paidCashRecords?.[monthKey]) {
+            otherCardSettledWithoutCashRec = roundCurrency(otherCardSettledWithoutCashRec + amt);
+          }
+        } else {
+          unpaidCardLinkedSum = roundCurrency(unpaidCardLinkedSum + amt);
+        }
+      }
+
+      const cardPoolForUnpaidLinked = roundCurrency(
+        Math.max(0, monthCardPaid - cardCycleSwipe - otherCardSettledWithoutCashRec)
+      );
+      if (cardPoolForUnpaidLinked > 0 && unpaidCardLinkedSum > 0) {
+        const coveredShare =
+          cardPoolForUnpaidLinked >= unpaidCardLinkedSum
+            ? effectiveTargetAmount
+            : roundCurrency(
+                cardPoolForUnpaidLinked * (effectiveTargetAmount / unpaidCardLinkedSum)
+              );
+        partialAlreadyPaid = roundCurrency(partialAlreadyPaid + coveredShare);
+      }
+    }
+  }
+
+  const deductAmount = roundCurrency(Math.max(0, effectiveTargetAmount - partialAlreadyPaid));
   const preferredId = defaultCashAssetId || regularCashAssets[0]?.id;
   const targetAsset =
     regularCashAssets.find((a) => a.id === preferredId) ?? regularCashAssets[0];
@@ -3036,6 +3250,87 @@ export function applyToggleDebtPaid(
     itemName: target.name,
     markedPaid: true,
     cashDelta: shouldDeductCash ? -deductAmount : 0,
+    affectedAssetName: shouldDeductCash ? targetAsset?.name : undefined,
+    affectedAssetBalance: nextBalance,
+    hasRegularCashAccount,
+  };
+}
+
+/**
+ * Pure atomic settlement for paying a standalone general bill directly from a Bill Alert
+ * with a user-confirmed payment amount and chosen regular cash account (never touches Emergency Vault).
+ * Writes exact paidCashRecords[monthKey] so unticking later refunds the exact amount to the exact account.
+ */
+export function applyPayStandaloneDebtAlert(
+  items: DebtItem[],
+  assets: AssetItem[],
+  itemId: string,
+  monthKey: string,
+  paidAmount: number,
+  selectedAssetId: string | undefined,
+  todayKey: string = getTodayDateKey()
+): ToggleDebtPaidResult {
+  const target = items.find((i) => i.id === itemId);
+  const regularCashAssets = assets.filter(
+    (a) => !a.isEmergencyFund && (a.category === 'cash' || a.category === 'deposit')
+  );
+  const hasRegularCashAccount = regularCashAssets.length > 0;
+  const cleanAmount = roundCurrency(Math.max(0, paidAmount));
+
+  if (!target || target.paidMonths.includes(monthKey)) {
+    return {
+      nextItems: items,
+      nextAssets: assets,
+      itemName: target?.name,
+      markedPaid: Boolean(target?.paidMonths.includes(monthKey)),
+      cashDelta: 0,
+      hasRegularCashAccount,
+    };
+  }
+
+  const targetAsset = selectedAssetId
+    ? regularCashAssets.find((a) => a.id === selectedAssetId)
+    : undefined;
+  const shouldDeductCash = Boolean(targetAsset && cleanAmount > 0);
+  const nextBalance =
+    shouldDeductCash && targetAsset
+      ? roundCurrency(targetAsset.amount - cleanAmount)
+      : undefined;
+
+  const nextAssets =
+    shouldDeductCash && targetAsset && nextBalance !== undefined
+      ? assets.map((a) =>
+          a.id === targetAsset.id ? { ...a, amount: nextBalance, updatedAt: todayKey } : a
+        )
+      : assets;
+
+  const nextItems = items.map((item) => {
+    if (item.id !== itemId) return item;
+    const nextPaidMonths = Array.from(new Set([...item.paidMonths, monthKey])).sort();
+    const nextRecords =
+      shouldDeductCash && targetAsset
+        ? {
+            ...(item.paidCashRecords ?? {}),
+            [monthKey]: {
+              assetId: targetAsset.id,
+              amount: cleanAmount,
+              paidAt: todayKey,
+            },
+          }
+        : item.paidCashRecords;
+    return {
+      ...item,
+      paidMonths: nextPaidMonths,
+      paidCashRecords: nextRecords,
+    };
+  });
+
+  return {
+    nextItems,
+    nextAssets,
+    itemName: target.name,
+    markedPaid: true,
+    cashDelta: shouldDeductCash ? -cleanAmount : 0,
     affectedAssetName: shouldDeductCash ? targetAsset?.name : undefined,
     affectedAssetBalance: nextBalance,
     hasRegularCashAccount,

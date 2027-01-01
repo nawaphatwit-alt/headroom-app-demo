@@ -18,6 +18,7 @@ import {
   LoanPaymentRecord,
   MonthSummary,
   ReceivableItem,
+  UpcomingBillAlert,
 } from '../types/debt';
 import {
   addMonths,
@@ -58,6 +59,7 @@ interface TimelineTabProps {
   onInspectMonthLedger: (monthKey: string) => void;
   onOpenAddDebt: (defaultCategory?: DebtCategory) => void;
   onQuickLogExpenseForDate: (dateKey: string) => void;
+  onQuickPayAlert?: (alert: UpcomingBillAlert) => void;
 }
 
 export function TimelineTab({
@@ -81,6 +83,7 @@ export function TimelineTab({
   onInspectMonthLedger,
   onOpenAddDebt,
   onQuickLogExpenseForDate,
+  onQuickPayAlert,
 }: TimelineTabProps) {
   const isEn = lang === 'en';
 
@@ -230,6 +233,7 @@ export function TimelineTab({
           onTogglePaid={onTogglePaid}
           onOpenAddDebt={onOpenAddDebt}
           onQuickLogExpenseForDate={onQuickLogExpenseForDate}
+          onQuickPayAlert={onQuickPayAlert}
         />
       ) : subView === 'optimizer' ? (
         <PayoffOptimizerPanel

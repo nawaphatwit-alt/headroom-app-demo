@@ -359,6 +359,8 @@ export interface UpcomingBillAlert {
   id: string;
   kind: 'debt' | 'card' | 'loan';
   sourceId: string;
+  /** Exact YYYY-MM billing month this alert belongs to */
+  monthKey: string;
   name: string;
   amount: number;
   dueDate: string;

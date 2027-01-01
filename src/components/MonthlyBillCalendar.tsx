@@ -9,6 +9,7 @@ import {
   Landmark,
   Plus,
   Receipt,
+  ReceiptText,
   Wallet,
 } from 'lucide-react';
 import {
@@ -23,6 +24,7 @@ import {
   LoanPaymentRecord,
   MonthSummary,
   ReceivableItem,
+  UpcomingBillAlert,
 } from '../types/debt';
 import { downloadIcsFile } from '../utils/backupExport';
 import {
@@ -32,8 +34,13 @@ import {
   formatNumber,
   formatTHB,
   formatThaiMonthFull,
+  getCardTypeLabel,
   getCategoryLabel,
+  getCreditCardUsage,
+  getEffectiveItemAmountInMonth,
   getExpenseCategoryLabel,
+  getLoanLineUsage,
+  getLoanTypeLabel,
   getTodayDateKey,
   parseMonthKey,
 } from '../utils/debtMath';
@@ -54,6 +61,7 @@ interface MonthlyBillCalendarProps {
   onTogglePaid: (itemId: string) => void;
   onOpenAddDebt: (defaultCategory?: DebtCategory) => void;
   onQuickLogExpenseForDate: (dateKey: string) => void;
+  onQuickPayAlert?: (alert: UpcomingBillAlert) => void;
 }
 
 const WEEKDAYS_TH = ['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'];
@@ -88,6 +96,7 @@ export function MonthlyBillCalendar({
   onTogglePaid,
   onOpenAddDebt,
   onQuickLogExpenseForDate,
+  onQuickPayAlert,
 }: MonthlyBillCalendarProps) {
   const isEn = lang === 'en';
   const todayKey = getTodayDateKey();
@@ -129,7 +138,7 @@ export function MonthlyBillCalendar({
       const bucket = map.get(day);
       if (!bucket) continue;
       bucket.debts.push(entry);
-      bucket.debtTotal += entry.item.amount;
+      bucket.debtTotal += getEffectiveItemAmountInMonth(entry.item, activeMonth);
       if (!entry.isPaid) bucket.hasUnpaidDebt = true;
     }
 
@@ -259,52 +268,107 @@ export function MonthlyBillCalendar({
           </div>
         )}
 
-        {/* Unified Card & Loan Post-Due Alert Strip (0–7 days after due date) */}
+        {/* Unified Card, Loan & Scheduled Bill Post-Due Alert Strip (0–7 days after due date) */}
         {urgentCardAlerts.length > 0 && (
-          <div className="glass-subpanel rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2 text-xs text-amber-800 dark:text-amber-200">
-              <Bell className="w-4 h-4 shrink-0 text-amber-700 dark:text-amber-300" aria-hidden="true" />
-              <span className="font-medium">
-                {isEn
-                  ? `${urgentCardAlerts.length} card / loan bill(s) due (0–7d after due):`
-                  : `มีบิลบัตร/สินเชื่อต้องชำระ ${urgentCardAlerts.length} รายการ (หลังครบกำหนดไม่เกิน 7 วัน):`}
+          <div className="glass-subpanel rounded-2xl p-3.5 space-y-2.5">
+            <div className="flex items-center justify-between gap-2 text-xs text-amber-800 dark:text-amber-200">
+              <div className="flex items-center gap-2">
+                <Bell className="w-4 h-4 shrink-0 text-amber-700 dark:text-amber-300" aria-hidden="true" />
+                <span className="font-medium">
+                  {isEn
+                    ? `${urgentCardAlerts.length} bill(s) due (0–7d after due)`
+                    : `มีบิลต้องชำระ ${urgentCardAlerts.length} รายการ (หลังครบกำหนดไม่เกิน 7 วัน)`}
+                </span>
+              </div>
+              <span className="text-[11px] text-slate-500 dark:text-white/50 hidden sm:inline">
+                {isEn ? 'Click a name to inspect date, or Pay directly' : 'กดชื่อเพื่อดูวันในปฏิทิน หรือกดชำระบิลได้ทันที'}
               </span>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              {urgentCardAlerts.slice(0, 4).map((alert) => {
+
+            <div className="divide-y divide-slate-900/[0.07] dark:divide-white/[0.07] border-t border-slate-900/[0.08] dark:border-white/[0.08]">
+              {urgentCardAlerts.slice(0, 5).map((alert) => {
                 const daysPast = Math.abs(alert.daysUntilDue);
                 const alertMonth = alert.dueDate.slice(0, 7);
                 const alertDay = Number(alert.dueDate.slice(8, 10)) || 1;
+                const isLoan = alert.kind === 'loan';
+                const isDebt = alert.kind === 'debt';
+                const statusTone =
+                  alert.urgency === 'overdue'
+                    ? 'text-rose-600 dark:text-rose-400'
+                    : 'text-amber-700 dark:text-amber-300';
+                const dueLabel =
+                  alert.urgency === 'overdue'
+                    ? isEn
+                      ? `${daysPast}d past due`
+                      : `หลังครบกำหนด ${daysPast} วัน`
+                    : isEn
+                    ? 'Due today'
+                    : 'ครบกำหนดวันนี้';
+
                 return (
-                  <button
+                  <div
                     key={alert.id}
-                    type="button"
-                    onClick={() => {
-                      if (alertMonth !== activeMonth) {
-                        onSelectMonth(alertMonth);
-                      }
-                      setSelectedDayRaw(alertDay);
-                    }}
-                    className={`px-3 py-1 text-xs rounded-full border transition-colors cursor-pointer whitespace-nowrap ${
-                      alert.urgency === 'overdue'
-                        ? 'bg-rose-500/15 dark:bg-rose-500/20 border-rose-500/35 dark:border-rose-300/40 text-rose-800 dark:text-rose-200 hover:bg-rose-500/25'
-                        : 'bg-sky-500/10 dark:bg-white/[0.08] border-sky-500/30 dark:border-white/15 text-slate-800 dark:text-white/90 hover:bg-sky-500/15 dark:hover:bg-white/[0.14]'
-                    }`}
+                    className="py-2 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5"
                   >
-                    {alert.name} ·{' '}
-                    <span className="font-mono tabular-nums sensitive-value">
-                      {formatTHB(alert.amount)}
-                    </span>{' '}
-                    (
-                    {alert.urgency === 'overdue'
-                      ? isEn
-                        ? `${daysPast}d past due`
-                        : `หลังครบกำหนด ${daysPast} วัน`
-                      : isEn
-                      ? 'Due today'
-                      : 'ครบกำหนดวันนี้'}
-                    )
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (alertMonth !== activeMonth) {
+                          onSelectMonth(alertMonth);
+                        }
+                        setSelectedDayRaw(alertDay);
+                      }}
+                      className="min-w-0 flex-1 text-left flex items-center gap-2 hover:opacity-85 transition-opacity cursor-pointer"
+                    >
+                      {isLoan ? (
+                        <Landmark
+                          className="w-3.5 h-3.5 text-sky-700 dark:text-sky-300 shrink-0"
+                          aria-hidden="true"
+                        />
+                      ) : isDebt ? (
+                        <ReceiptText
+                          className="w-3.5 h-3.5 text-amber-700 dark:text-amber-300 shrink-0"
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <CreditCard
+                          className="w-3.5 h-3.5 text-slate-500 dark:text-white/55 shrink-0"
+                          aria-hidden="true"
+                        />
+                      )}
+                      <span className="text-xs font-medium text-slate-900 dark:text-white truncate">
+                        {alert.name}
+                      </span>
+                      <span className="text-[11px] text-slate-500 dark:text-white/45 hidden md:inline truncate">
+                        · {alert.subtitle} · {alert.dueDate}
+                      </span>
+                      <span className={`text-[11px] font-medium whitespace-nowrap ${statusTone}`}>
+                        · {dueLabel}
+                      </span>
+                    </button>
+
+                    <div className="flex items-center gap-2.5 shrink-0 ml-auto">
+                      <span className="font-mono tabular-nums text-xs font-semibold text-slate-900 dark:text-white sensitive-value">
+                        {formatTHB(alert.amount)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (onQuickPayAlert) {
+                            onQuickPayAlert(alert);
+                            return;
+                          }
+                          if (alertMonth !== activeMonth) {
+                            onSelectMonth(alertMonth);
+                          }
+                          setSelectedDayRaw(alertDay);
+                        }}
+                        className="px-2.5 py-1 text-[11px] font-medium rounded-lg bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#181816] hover:bg-slate-800 dark:hover:bg-white transition-colors whitespace-nowrap cursor-pointer"
+                      >
+                        {isEn ? 'Pay' : 'ชำระบิล'}
+                      </button>
+                    </div>
+                  </div>
                 );
               })}
             </div>
@@ -502,42 +566,72 @@ export function MonthlyBillCalendar({
                   </p>
                 ) : (
                   <div className="space-y-2">
-                    {selectedBucket.debts.map((entry) => (
-                      <div
-                        key={entry.item.id}
-                        className="glass-subpanel rounded-2xl p-3 flex items-center justify-between gap-3"
-                      >
-                        <div className="min-w-0">
-                          <div className="text-sm font-medium text-slate-900 dark:text-white truncate">
-                            {entry.item.name}
-                          </div>
-                          <div className="text-[11px] text-slate-500 dark:text-white/55">
-                            {getCategoryLabel(entry.item.category, lang)} ·{' '}
-                            <span className="font-mono tabular-nums text-slate-700 dark:text-white/80 sensitive-value">
-                              {formatTHB(entry.item.amount)}
-                            </span>
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => onTogglePaid(entry.item.id)}
-                          className={`inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-full transition-colors cursor-pointer shrink-0 whitespace-nowrap ${
-                            entry.isPaid
-                              ? 'bg-emerald-400 text-[#121210]'
-                              : 'bg-slate-900/[0.08] dark:bg-white/12 text-slate-900 dark:text-white hover:bg-slate-900 hover:text-white dark:hover:bg-[#FAF8EC] dark:hover:text-[#181816]'
-                          }`}
+                    {selectedBucket.debts.map((entry) => {
+                      const effectiveAmount = getEffectiveItemAmountInMonth(
+                        entry.item,
+                        activeMonth
+                      );
+                      const isStandaloneUnpaid =
+                        !entry.isPaid && !entry.item.cardId && !entry.item.loanLineId;
+
+                      return (
+                        <div
+                          key={entry.item.id}
+                          className="glass-subpanel rounded-2xl p-3 flex items-center justify-between gap-3"
                         >
-                          <Check className="w-3.5 h-3.5" aria-hidden="true" />
-                          {entry.isPaid
-                            ? isEn
-                              ? 'Paid'
-                              : 'จ่ายแล้ว'
-                            : isEn
-                            ? 'Mark Paid'
-                            : 'ติ๊กจ่าย'}
-                        </button>
-                      </div>
-                    ))}
+                          <div className="min-w-0">
+                            <div className="text-sm font-medium text-slate-900 dark:text-white truncate">
+                              {entry.item.name}
+                            </div>
+                            <div className="text-[11px] text-slate-500 dark:text-white/55">
+                              {getCategoryLabel(entry.item.category, lang)} ·{' '}
+                              <span className="font-mono tabular-nums text-slate-700 dark:text-white/80 sensitive-value">
+                                {formatTHB(effectiveAmount)}
+                              </span>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (isStandaloneUnpaid && onQuickPayAlert) {
+                                onQuickPayAlert({
+                                  id: `debt-${entry.item.id}-${activeMonth}`,
+                                  kind: 'debt',
+                                  sourceId: entry.item.id,
+                                  monthKey: activeMonth,
+                                  name: entry.item.name,
+                                  subtitle: getCategoryLabel(entry.item.category, lang),
+                                  dueDate: selectedBucket.dateKey,
+                                  daysUntilDue: 0,
+                                  amount: effectiveAmount,
+                                  urgency: 'soon',
+                                });
+                                return;
+                              }
+                              onTogglePaid(entry.item.id);
+                            }}
+                            className={`inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-lg transition-colors cursor-pointer shrink-0 whitespace-nowrap ${
+                              entry.isPaid
+                                ? 'bg-emerald-500/15 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30'
+                                : 'bg-slate-900/[0.08] dark:bg-white/12 text-slate-900 dark:text-white hover:bg-slate-900 hover:text-white dark:hover:bg-[#FAF8EC] dark:hover:text-[#181816]'
+                            }`}
+                          >
+                            {entry.isPaid && <Check className="w-3.5 h-3.5" aria-hidden="true" />}
+                            {entry.isPaid
+                              ? isEn
+                                ? 'Paid'
+                                : 'จ่ายแล้ว'
+                              : isStandaloneUnpaid && onQuickPayAlert
+                              ? isEn
+                                ? 'Pay'
+                                : 'ชำระบิล'
+                              : isEn
+                              ? 'Mark Paid'
+                              : 'ติ๊กจ่าย'}
+                          </button>
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
               </div>
@@ -554,7 +648,7 @@ export function MonthlyBillCalendar({
                     {selectedBucket.cardStatements.map((c) => (
                       <div
                         key={`stmt-${c.id}`}
-                        className="glass-subpanel rounded-xl px-3 py-2 flex items-center justify-between"
+                        className="glass-subpanel rounded-xl px-3 py-2 flex items-center justify-between gap-2"
                       >
                         <span className="text-slate-800 dark:text-white/85 truncate">{c.name}</span>
                         <span className="text-sky-700 dark:text-sky-300 shrink-0">
@@ -562,17 +656,79 @@ export function MonthlyBillCalendar({
                         </span>
                       </div>
                     ))}
-                    {selectedBucket.cardDues.map((c) => (
-                      <div
-                        key={`due-${c.id}`}
-                        className="glass-subpanel rounded-xl px-3 py-2 flex items-center justify-between"
-                      >
-                        <span className="text-slate-800 dark:text-white/85 truncate">{c.name}</span>
-                        <span className="text-amber-700 dark:text-amber-300 shrink-0">
-                          {isEn ? 'Payment due' : 'วันครบกำหนดจ่าย'}
-                        </span>
-                      </div>
-                    ))}
+                    {selectedBucket.cardDues.map((c) => {
+                      const usage = getCreditCardUsage(
+                        c,
+                        items,
+                        activeMonth,
+                        expenses,
+                        cardPayments,
+                        receivables
+                      );
+                      const dueAmount =
+                        usage.thisMonthDue > 0
+                          ? usage.thisMonthDue
+                          : usage.monthPaidAmount === 0
+                          ? usage.remainingInitialUsed
+                          : 0;
+                      const isSettled = dueAmount <= 0;
+
+                      return (
+                        <div
+                          key={`due-${c.id}`}
+                          className="glass-subpanel rounded-xl px-3 py-2 flex items-center justify-between gap-2"
+                        >
+                          <div className="min-w-0">
+                            <div className="text-slate-900 dark:text-white font-medium truncate">
+                              {c.name}
+                            </div>
+                            <div className="text-[11px] text-slate-500 dark:text-white/50">
+                              {isEn ? 'Payment due' : 'วันครบกำหนดจ่าย'}
+                              {!isSettled && (
+                                <>
+                                  {' · '}
+                                  <span className="font-mono tabular-nums text-amber-700 dark:text-amber-300 font-semibold sensitive-value">
+                                    {formatTHB(dueAmount)}
+                                  </span>
+                                </>
+                              )}
+                            </div>
+                          </div>
+
+                          {isSettled ? (
+                            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-300 shrink-0 whitespace-nowrap">
+                              <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                              {isEn ? 'Settled' : 'จ่ายแล้ว'}
+                            </span>
+                          ) : onQuickPayAlert ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onQuickPayAlert({
+                                  id: `card-${c.id}-${activeMonth}`,
+                                  kind: 'card',
+                                  sourceId: c.id,
+                                  monthKey: activeMonth,
+                                  name: c.name,
+                                  subtitle: getCardTypeLabel(c.cardType ?? 'credit', lang),
+                                  dueDate: selectedBucket.dateKey,
+                                  daysUntilDue: 0,
+                                  amount: dueAmount,
+                                  urgency: 'soon',
+                                })
+                              }
+                              className="px-2.5 py-1 text-[11px] font-medium rounded-lg bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#181816] hover:bg-slate-800 dark:hover:bg-white transition-colors shrink-0 whitespace-nowrap cursor-pointer"
+                            >
+                              {isEn ? 'Pay' : 'ชำระบิล'}
+                            </button>
+                          ) : (
+                            <span className="text-amber-700 dark:text-amber-300 shrink-0">
+                              {isEn ? 'Due' : 'รอชำระ'}
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               )}
@@ -599,19 +755,72 @@ export function MonthlyBillCalendar({
                         </span>
                       </div>
                     ))}
-                    {selectedBucket.loanDues.map((loan) => (
-                      <div
-                        key={`loan-due-${loan.id}`}
-                        className="glass-subpanel rounded-xl px-3 py-2 flex items-center justify-between gap-2"
-                      >
-                        <span className="text-slate-800 dark:text-white/85 truncate">
-                          {loan.name}
-                        </span>
-                        <span className="text-amber-700 dark:text-amber-300 shrink-0">
-                          {isEn ? 'Payment due' : 'วันครบกำหนดจ่าย'}
-                        </span>
-                      </div>
-                    ))}
+                    {selectedBucket.loanDues.map((loan) => {
+                      const usage = getLoanLineUsage(loan, items, activeMonth, loanPayments);
+                      const dueAmount =
+                        usage.thisMonthDue > 0
+                          ? usage.thisMonthDue
+                          : usage.thisMonthScheduled === 0 && usage.thisMonthPaid === 0
+                          ? usage.initialUsed
+                          : 0;
+                      const isSettled = dueAmount <= 0;
+
+                      return (
+                        <div
+                          key={`loan-due-${loan.id}`}
+                          className="glass-subpanel rounded-xl px-3 py-2 flex items-center justify-between gap-2"
+                        >
+                          <div className="min-w-0">
+                            <div className="text-slate-900 dark:text-white font-medium truncate">
+                              {loan.name}
+                            </div>
+                            <div className="text-[11px] text-slate-500 dark:text-white/50">
+                              {isEn ? 'Payment due' : 'วันครบกำหนดจ่าย'}
+                              {!isSettled && (
+                                <>
+                                  {' · '}
+                                  <span className="font-mono tabular-nums text-amber-700 dark:text-amber-300 font-semibold sensitive-value">
+                                    {formatTHB(dueAmount)}
+                                  </span>
+                                </>
+                              )}
+                            </div>
+                          </div>
+
+                          {isSettled ? (
+                            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-300 shrink-0 whitespace-nowrap">
+                              <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                              {isEn ? 'Settled' : 'จ่ายแล้ว'}
+                            </span>
+                          ) : onQuickPayAlert ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onQuickPayAlert({
+                                  id: `loan-${loan.id}-${activeMonth}`,
+                                  kind: 'loan',
+                                  sourceId: loan.id,
+                                  monthKey: activeMonth,
+                                  name: loan.name,
+                                  subtitle: getLoanTypeLabel(loan.loanType, lang),
+                                  dueDate: selectedBucket.dateKey,
+                                  daysUntilDue: 0,
+                                  amount: dueAmount,
+                                  urgency: 'soon',
+                                })
+                              }
+                              className="px-2.5 py-1 text-[11px] font-medium rounded-lg bg-slate-900 dark:bg-[#FAF8EC] text-white dark:text-[#181816] hover:bg-slate-800 dark:hover:bg-white transition-colors shrink-0 whitespace-nowrap cursor-pointer"
+                            >
+                              {isEn ? 'Pay' : 'ชำระบิล'}
+                            </button>
+                          ) : (
+                            <span className="text-amber-700 dark:text-amber-300 shrink-0">
+                              {isEn ? 'Due' : 'รอชำระ'}
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               )}

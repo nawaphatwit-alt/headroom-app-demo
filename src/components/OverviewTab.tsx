@@ -40,6 +40,7 @@ import {
   LoanPaymentRecord,
   MonthSummary,
   ReceivableItem,
+  UpcomingBillAlert,
   VerdictLevel,
 } from '../types/debt';
 import { FintechAnalyticsChart } from './FintechAnalyticsChart';
@@ -118,6 +119,7 @@ interface OverviewTabProps {
   onQuickAddSavings: (goalId: string, amount: number) => void;
   onSelectMonth: (monthKey: string) => void;
   onNavigateTab: (tab: AppTab, categoryFilter?: 'all' | DebtCategory) => void;
+  onQuickPayAlert?: (alert: UpcomingBillAlert) => void;
 }
 
 const VERDICT_META: Record<
@@ -200,6 +202,7 @@ export function OverviewTab({
   onQuickAddSavings,
   onSelectMonth,
   onNavigateTab,
+  onQuickPayAlert,
 }: OverviewTabProps) {
   const [categoryFilter, setCategoryFilter] = useState<'all' | DebtCategory>('all');
   const [selectedDueDay, setSelectedDueDay] = useState<number | null>(null);
@@ -1640,7 +1643,7 @@ export function OverviewTab({
           aria-label={isEn ? 'Upcoming bills and due calendar' : 'แจ้งเตือนบิลและปฏิทินวันจ่าย'}
           className="xl:col-span-5 glass-panel rounded-2xl p-5 flex flex-col justify-between gap-5"
         >
-          {/* Top Half: Unified Card & Installment Loan 7-Day Post-Due Alerts */}
+          {/* Top Half: Unified Card, Loan & Scheduled Bill 7-Day Post-Due Alerts */}
           <div className="space-y-3">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
@@ -1652,8 +1655,8 @@ export function OverviewTab({
                 />
                 <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
                   {isEn
-                    ? 'Card & Loan Bills Due (7d After Due)'
-                    : 'บิลบัตรและสินเชื่อต้องชำระ (หลังครบกำหนด 7 วัน)'}
+                    ? 'Bills Due (7d After Due)'
+                    : 'บิลครบกำหนดชำระ (หลังครบกำหนด 7 วัน)'}
                 </h2>
               </div>
               {upcomingAlerts.length > 0 && (
@@ -1668,15 +1671,16 @@ export function OverviewTab({
                 <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>
                   {isEn
-                    ? 'All clear — no card or loan bills due or within 7 days after due date.'
-                    : 'เรียบร้อยดี ไม่มีบิลบัตรหรือสินเชื่อที่ครบกำหนดหรือหลังครบกำหนดใน 7 วันนี้'}
+                    ? 'All clear — no card, loan, or scheduled bills due or within 7 days after due date.'
+                    : 'เรียบร้อยดี ไม่มีบิลบัตร สินเชื่อ หรือบิลทั่วไปที่ครบกำหนดหรือหลังครบกำหนดใน 7 วันนี้'}
                 </span>
               </div>
             ) : (
               <div className="divide-y divide-slate-900/[0.07] dark:divide-white/[0.06] border-t border-slate-900/[0.08] dark:border-white/[0.07]">
-                {upcomingAlerts.slice(0, 5).map((alert) => {
+                {upcomingAlerts.slice(0, 6).map((alert) => {
                   const daysPast = Math.abs(alert.daysUntilDue);
                   const isLoan = alert.kind === 'loan';
+                  const isDebt = alert.kind === 'debt';
                   const statusTone =
                     alert.urgency === 'overdue'
                       ? 'text-rose-600 dark:text-rose-400'
@@ -1703,6 +1707,11 @@ export function OverviewTab({
                               className="w-3.5 h-3.5 text-sky-700 dark:text-sky-300 shrink-0"
                               aria-hidden="true"
                             />
+                          ) : isDebt ? (
+                            <ReceiptText
+                              className="w-3.5 h-3.5 text-amber-700 dark:text-amber-300 shrink-0"
+                              aria-hidden="true"
+                            />
                           ) : (
                             <CreditCard
                               className="w-3.5 h-3.5 text-slate-500 dark:text-white/55 shrink-0"
@@ -1727,9 +1736,21 @@ export function OverviewTab({
                         </span>
                         <button
                           type="button"
-                          onClick={
-                            isLoan && onOpenLoanManager ? onOpenLoanManager : onOpenCardManager
-                          }
+                          onClick={() => {
+                            if (onQuickPayAlert) {
+                              onQuickPayAlert(alert);
+                              return;
+                            }
+                            if (isLoan && onOpenLoanManager) {
+                              onOpenLoanManager();
+                              return;
+                            }
+                            if (isDebt) {
+                              onTogglePaid(alert.sourceId);
+                              return;
+                            }
+                            onOpenCardManager();
+                          }}
                           className="px-2.5 py-1 text-[11px] font-medium rounded-lg bg-slate-900/[0.06] dark:bg-white/[0.08] hover:bg-slate-900/12 dark:hover:bg-white/[0.15] text-sky-700 dark:text-[#FAF8EC] border border-slate-900/12 dark:border-white/12 transition-colors whitespace-nowrap cursor-pointer"
                         >
                           {isEn ? 'Pay' : 'ชำระบิล'}

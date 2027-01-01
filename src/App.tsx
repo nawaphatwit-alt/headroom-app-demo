@@ -34,6 +34,7 @@ import { LoanInstallmentPaymentOptions } from './components/InstallmentLoansPane
 import { ModalPortal } from './components/ModalPortal';
 import { MonthlyReportModal } from './components/MonthlyReportModal';
 import { AppTab, OverviewTab } from './components/OverviewTab';
+import { QuickAlertPayModal, QuickAlertPayPayload } from './components/QuickAlertPayModal';
 import { QuickExpenseModal } from './components/QuickExpenseModal';
 import { ReceivablesTab } from './components/ReceivablesTab';
 import { SettingsTab } from './components/SettingsTab';
@@ -72,10 +73,12 @@ import {
   LoanPaymentRecord,
   ReceivableItem,
   ReceivableRepayment,
+  UpcomingBillAlert,
 } from './types/debt';
 import {
   addMonths,
   applyDeleteLoanPayment,
+  applyPayStandaloneDebtAlert,
   applyToggleDebtPaid,
   buildMonthSummary,
   buildReceivablesSummary,
@@ -83,6 +86,7 @@ import {
   formatTHB,
   formatThaiMonthFull,
   getCurrentMonthKey,
+  getLoanLineUsage,
   getReceivableMetrics,
   getTodayDateKey,
   isItemActiveInMonth,
@@ -163,6 +167,7 @@ export default function App() {
   const [modalDefaultCardId, setModalDefaultCardId] = useState<string | undefined>(undefined);
   const [quickExpenseOpen, setQuickExpenseOpen] = useState(false);
   const [quickExpenseCardId, setQuickExpenseCardId] = useState<string | undefined>(undefined);
+  const [quickPayAlert, setQuickPayAlert] = useState<UpcomingBillAlert | null>(null);
   const [mobileActionSheetOpen, setMobileActionSheetOpen] = useState(false);
   const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<DebtItem | null>(null);
@@ -586,16 +591,25 @@ export default function App() {
   };
 
   const handleSaveExpense = (saved: DailyExpenseItem) => {
+    // Enforce strict mutual exclusion: a credit card swipe must never simultaneously deduct a cash account
+    const safeAssetId = saved.cardId
+      ? undefined
+      : saved.assetId && state.assets.some((a) => a.id === saved.assetId && !a.isEmergencyFund)
+      ? saved.assetId
+      : undefined;
     const normalized: DailyExpenseItem = {
       ...saved,
       amount: roundCurrency(saved.amount),
+      assetId: safeAssetId,
     };
     const today = getTodayDateKey();
 
     let toastMessage: string | null = null;
     const prevExp = state.expenses.find((e) => e.id === normalized.id);
     if (normalized.assetId) {
-      const targetAsset = state.assets.find((a) => a.id === normalized.assetId);
+      const targetAsset = state.assets.find(
+        (a) => a.id === normalized.assetId && !a.isEmergencyFund
+      );
       if (targetAsset) {
         const refundSame =
           prevExp && prevExp.assetId === normalized.assetId ? prevExp.amount : 0;
@@ -607,7 +621,9 @@ export default function App() {
           : `หักยอด ${formatTHB(normalized.amount)} จาก ${targetAsset.name} · คงเหลือ ${formatTHB(previewBalance)}`;
       }
     } else if (prevExp?.assetId) {
-      const refundedAsset = state.assets.find((a) => a.id === prevExp.assetId);
+      const refundedAsset = state.assets.find(
+        (a) => a.id === prevExp.assetId && !a.isEmergencyFund
+      );
       if (refundedAsset) {
         const previewBalance = roundCurrency(refundedAsset.amount + prevExp.amount);
         toastMessage = isEn
@@ -639,6 +655,7 @@ export default function App() {
       const nextAssets =
         deltaByAsset.size > 0
           ? prev.assets.map((asset) => {
+              if (asset.isEmergencyFund) return asset;
               const delta = deltaByAsset.get(asset.id);
               if (delta === undefined || delta === 0) return asset;
               return {
@@ -669,7 +686,9 @@ export default function App() {
 
     let toastMessage: string | null = null;
     if (target?.assetId) {
-      const linkedAsset = state.assets.find((a) => a.id === target.assetId);
+      const linkedAsset = state.assets.find(
+        (a) => a.id === target.assetId && !a.isEmergencyFund
+      );
       if (linkedAsset) {
         const nextBal = roundCurrency(linkedAsset.amount + target.amount);
         toastMessage = isEn
@@ -683,7 +702,7 @@ export default function App() {
       const nextAssets =
         existing?.assetId
           ? prev.assets.map((asset) =>
-              asset.id === existing.assetId
+              asset.id === existing.assetId && !asset.isEmergencyFund
                 ? {
                     ...asset,
                     amount: roundCurrency(asset.amount + existing.amount),
@@ -950,19 +969,24 @@ export default function App() {
 
     const card = state.creditCards.find((c) => c.id === cleanPayment.cardId);
     const asset = cleanPayment.assetId
-      ? state.assets.find((a) => a.id === cleanPayment.assetId)
+      ? state.assets.find((a) => a.id === cleanPayment.assetId && !a.isEmergencyFund)
       : undefined;
+    const safeAssetId = asset?.id;
+    const safePayment: CardPaymentRecord = {
+      ...cleanPayment,
+      assetId: safeAssetId,
+    };
     const today = getTodayDateKey();
-    const payMonthKey = cleanPayment.date.slice(0, 7) || activeMonth;
+    const payMonthKey = safePayment.date.slice(0, 7) || activeMonth;
     const linkedBillIdSet = new Set(options?.markLinkedBillIds ?? []);
 
     mutateState((prev) => {
-      const nextAssets = cleanPayment.assetId
+      const nextAssets = safeAssetId
         ? prev.assets.map((a) =>
-            a.id === cleanPayment.assetId
+            a.id === safeAssetId && !a.isEmergencyFund
               ? {
                   ...a,
-                  amount: roundCurrency(a.amount - cleanPayment.amount),
+                  amount: roundCurrency(a.amount - safePayment.amount),
                   updatedAt: today,
                 }
               : a
@@ -985,9 +1009,9 @@ export default function App() {
       return {
         ...prev,
         items: nextItems,
-        cardPayments: [cleanPayment, ...(prev.cardPayments ?? [])],
+        cardPayments: [safePayment, ...(prev.cardPayments ?? [])],
         assets: nextAssets,
-        defaultCashAssetId: cleanPayment.assetId ?? prev.defaultCashAssetId,
+        defaultCashAssetId: safeAssetId ?? prev.defaultCashAssetId,
         isSampleData: false,
       };
     });
@@ -1198,8 +1222,9 @@ export default function App() {
 
     const targetItem = state.items.find((i) => i.id === itemId);
     const asset = cleanPrepayment.assetId
-      ? state.assets.find((a) => a.id === cleanPrepayment.assetId)
+      ? state.assets.find((a) => a.id === cleanPrepayment.assetId && !a.isEmergencyFund)
       : undefined;
+    const safePreAssetId = asset?.id;
     const today = getTodayDateKey();
 
     mutateState((prev) => {
@@ -1208,15 +1233,16 @@ export default function App() {
         const existing = item.extraPrepayments ?? [];
         return {
           ...item,
-          extraPrepayments: [...existing, cleanPrepayment].sort((a, b) =>
-            a.date.localeCompare(b.date)
-          ),
+          extraPrepayments: [
+            ...existing,
+            { ...cleanPrepayment, assetId: safePreAssetId },
+          ].sort((a, b) => a.date.localeCompare(b.date)),
         };
       });
 
-      const nextAssets = cleanPrepayment.assetId
+      const nextAssets = safePreAssetId
         ? prev.assets.map((a) =>
-            a.id === cleanPrepayment.assetId
+            a.id === safePreAssetId && !a.isEmergencyFund
               ? {
                   ...a,
                   amount: roundCurrency(a.amount - cleanPrepayment.amount),
@@ -1277,7 +1303,7 @@ export default function App() {
 
     const today = getTodayDateKey();
     const refundedAsset = targetPrepayment.assetId
-      ? state.assets.find((a) => a.id === targetPrepayment.assetId)
+      ? state.assets.find((a) => a.id === targetPrepayment.assetId && !a.isEmergencyFund)
       : undefined;
 
     mutateState((prev) => ({
@@ -1295,7 +1321,7 @@ export default function App() {
       ),
       assets: targetPrepayment.assetId
         ? prev.assets.map((a) =>
-            a.id === targetPrepayment.assetId
+            a.id === targetPrepayment.assetId && !a.isEmergencyFund
               ? {
                   ...a,
                   amount: roundCurrency(a.amount + targetPrepayment.amount),
@@ -1339,10 +1365,15 @@ export default function App() {
 
     const line = (state.loanLines ?? []).find((l) => l.id === cleanPayment.loanLineId);
     const asset = cleanPayment.assetId
-      ? state.assets.find((a) => a.id === cleanPayment.assetId)
+      ? state.assets.find((a) => a.id === cleanPayment.assetId && !a.isEmergencyFund)
       : undefined;
+    const safeLoanAssetId = asset?.id;
+    const safeLoanPayment: LoanPaymentRecord = {
+      ...cleanPayment,
+      assetId: safeLoanAssetId,
+    };
     const today = getTodayDateKey();
-    const itemIdSet = new Set(cleanPayment.debtItemIds ?? []);
+    const itemIdSet = new Set(safeLoanPayment.debtItemIds ?? []);
     const shouldMarkPaid =
       options?.markDrawdownsPaid !== undefined
         ? options.markDrawdownsPaid
@@ -1358,12 +1389,12 @@ export default function App() {
       hasOverpayPortion && preId
         ? {
             id: preId,
-            date: cleanPayment.date || today,
-            monthKey: cleanPayment.monthKey,
+            date: safeLoanPayment.date || today,
+            monthKey: safeLoanPayment.monthKey,
             amount: overpayAmount,
-            assetId: cleanPayment.assetId,
+            assetId: safeLoanAssetId,
             note:
-              cleanPayment.note ||
+              safeLoanPayment.note ||
               (isEn ? 'Extra principal from bill overpayment' : 'ยอดจ่ายเกินบิล (ตัดเงินต้นเพิ่ม)'),
           }
         : undefined;
@@ -1372,12 +1403,12 @@ export default function App() {
       hasOverpayPortion && preId && overpayTargetId
         ? {
             id: `lpay-pre-${preId}`,
-            loanLineId: cleanPayment.loanLineId,
+            loanLineId: safeLoanPayment.loanLineId,
             debtItemIds: [overpayTargetId],
-            monthKey: cleanPayment.monthKey,
+            monthKey: safeLoanPayment.monthKey,
             amount: overpayAmount,
-            date: cleanPayment.date || today,
-            assetId: cleanPayment.assetId,
+            date: safeLoanPayment.date || today,
+            assetId: safeLoanAssetId,
             kind: 'prepayment',
             note: extraPrepayment?.note,
           }
@@ -1386,10 +1417,10 @@ export default function App() {
     mutateState((prev) => {
       const nextItems = prev.items.map((item) => {
         let updated = item;
-        if (shouldMarkPaid && itemIdSet.has(item.id) && !item.paidMonths.includes(cleanPayment.monthKey)) {
+        if (shouldMarkPaid && itemIdSet.has(item.id) && !item.paidMonths.includes(safeLoanPayment.monthKey)) {
           updated = {
             ...updated,
-            paidMonths: [...updated.paidMonths, cleanPayment.monthKey].sort(),
+            paidMonths: [...updated.paidMonths, safeLoanPayment.monthKey].sort(),
           };
         }
         if (extraPrepayment && overpayTargetId && item.id === overpayTargetId) {
@@ -1403,9 +1434,9 @@ export default function App() {
         return updated;
       });
 
-      const nextAssets = cleanPayment.assetId
+      const nextAssets = safeLoanAssetId
         ? prev.assets.map((a) =>
-            a.id === cleanPayment.assetId
+            a.id === safeLoanAssetId && !a.isEmergencyFund
               ? {
                   ...a,
                   amount: roundCurrency(a.amount - totalCashDeducted),
@@ -1417,14 +1448,14 @@ export default function App() {
 
       const addedRecords: LoanPaymentRecord[] = [];
       if (extraPrepayLog) addedRecords.push(extraPrepayLog);
-      if (hasInstallmentPortion) addedRecords.push(cleanPayment);
+      if (hasInstallmentPortion) addedRecords.push(safeLoanPayment);
 
       return {
         ...prev,
         items: nextItems,
         assets: nextAssets,
         loanPayments: [...addedRecords, ...(prev.loanPayments ?? [])],
-        defaultCashAssetId: cleanPayment.assetId ?? prev.defaultCashAssetId,
+        defaultCashAssetId: safeLoanAssetId ?? prev.defaultCashAssetId,
         isSampleData: false,
       };
     });
@@ -1523,30 +1554,35 @@ export default function App() {
 
     const asset =
       cleanPayoff.settledImmediately && cleanPayoff.assetId
-        ? state.assets.find((a) => a.id === cleanPayoff.assetId)
+        ? state.assets.find((a) => a.id === cleanPayoff.assetId && !a.isEmergencyFund)
         : undefined;
+    const safePayoffAssetId = asset?.id;
+    const safePayoff: InstallmentEarlyPayoff = {
+      ...cleanPayoff,
+      assetId: safePayoffAssetId,
+    };
     const today = getTodayDateKey();
 
     mutateState((prev) => {
       const nextItems = prev.items.map((item) => {
         if (item.id !== itemId) return item;
-        const paidMonths = cleanPayoff.settledImmediately
-          ? Array.from(new Set([...item.paidMonths, cleanPayoff.monthKey])).sort()
+        const paidMonths = safePayoff.settledImmediately
+          ? Array.from(new Set([...item.paidMonths, safePayoff.monthKey])).sort()
           : item.paidMonths;
         return {
           ...item,
-          earlyPayoff: cleanPayoff,
+          earlyPayoff: safePayoff,
           paidMonths,
         };
       });
 
       const nextAssets =
-        cleanPayoff.settledImmediately && cleanPayoff.assetId
+        safePayoff.settledImmediately && safePayoffAssetId
           ? prev.assets.map((a) =>
-              a.id === cleanPayoff.assetId
+              a.id === safePayoffAssetId && !a.isEmergencyFund
                 ? {
                     ...a,
-                    amount: roundCurrency(a.amount - cleanPayoff.totalAmount),
+                    amount: roundCurrency(a.amount - safePayoff.totalAmount),
                     updatedAt: today,
                   }
                 : a
@@ -1558,31 +1594,31 @@ export default function App() {
         items: nextItems,
         assets: nextAssets,
         defaultCashAssetId:
-          cleanPayoff.settledImmediately && cleanPayoff.assetId
-            ? cleanPayoff.assetId
+          safePayoff.settledImmediately && safePayoffAssetId
+            ? safePayoffAssetId
             : prev.defaultCashAssetId,
         isSampleData: false,
       };
     });
 
-    if (cleanPayoff.settledImmediately && asset) {
-      const nextBal = roundCurrency(asset.amount - cleanPayoff.totalAmount);
+    if (safePayoff.settledImmediately && asset) {
+      const nextBal = roundCurrency(asset.amount - safePayoff.totalAmount);
       setStatusToast(
         isEn
-          ? `Closed "${targetItem.name}" early (${formatTHB(cleanPayoff.totalAmount)}) from ${asset.name} · Saved ${formatTHB(cleanPayoff.interestSaved)} interest · Bal ${formatTHB(nextBal)}`
-          : `ปิดยอดตัดจบ "${targetItem.name}" ${formatTHB(cleanPayoff.totalAmount)} จาก ${asset.name} · ประหยัดดอกเบี้ย ${formatTHB(cleanPayoff.interestSaved)} · คงเหลือ ${formatTHB(nextBal)}`
+          ? `Closed "${targetItem.name}" early (${formatTHB(safePayoff.totalAmount)}) from ${asset.name} · Saved ${formatTHB(safePayoff.interestSaved)} interest · Bal ${formatTHB(nextBal)}`
+          : `ปิดยอดตัดจบ "${targetItem.name}" ${formatTHB(safePayoff.totalAmount)} จาก ${asset.name} · ประหยัดดอกเบี้ย ${formatTHB(safePayoff.interestSaved)} · คงเหลือ ${formatTHB(nextBal)}`
       );
-    } else if (cleanPayoff.settledImmediately) {
+    } else if (safePayoff.settledImmediately) {
       setStatusToast(
         isEn
-          ? `Closed "${targetItem.name}" early (${formatTHB(cleanPayoff.totalAmount)}) · Saved ${formatTHB(cleanPayoff.interestSaved)} interest`
-          : `ปิดยอดตัดจบ "${targetItem.name}" ${formatTHB(cleanPayoff.totalAmount)} แล้ว · ประหยัดดอกเบี้ย ${formatTHB(cleanPayoff.interestSaved)}`
+          ? `Closed "${targetItem.name}" early (${formatTHB(safePayoff.totalAmount)}) · Saved ${formatTHB(safePayoff.interestSaved)} interest`
+          : `ปิดยอดตัดจบ "${targetItem.name}" ${formatTHB(safePayoff.totalAmount)} แล้ว · ประหยัดดอกเบี้ย ${formatTHB(safePayoff.interestSaved)}`
       );
     } else {
       setStatusToast(
         isEn
-          ? `Billed early payoff ${formatTHB(cleanPayoff.totalAmount)} for "${targetItem.name}" to card statement · Saved ${formatTHB(cleanPayoff.interestSaved)} interest`
-          : `ปิดยอดตัดจบ "${targetItem.name}" ${formatTHB(cleanPayoff.totalAmount)} ลงบิลบัตรแล้ว · ประหยัดดอกเบี้ย ${formatTHB(cleanPayoff.interestSaved)}`
+          ? `Billed early payoff ${formatTHB(safePayoff.totalAmount)} for "${targetItem.name}" to card statement · Saved ${formatTHB(safePayoff.interestSaved)} interest`
+          : `ปิดยอดตัดจบ "${targetItem.name}" ${formatTHB(safePayoff.totalAmount)} ลงบิลบัตรแล้ว · ประหยัดดอกเบี้ย ${formatTHB(safePayoff.interestSaved)}`
       );
     }
   };
@@ -1595,7 +1631,7 @@ export default function App() {
     const today = getTodayDateKey();
     const refundedAsset =
       payoff.settledImmediately && payoff.assetId
-        ? state.assets.find((a) => a.id === payoff.assetId)
+        ? state.assets.find((a) => a.id === payoff.assetId && !a.isEmergencyFund)
         : undefined;
 
     mutateState((prev) => ({
@@ -1613,7 +1649,7 @@ export default function App() {
       assets:
         payoff.settledImmediately && payoff.assetId
           ? prev.assets.map((a) =>
-              a.id === payoff.assetId
+              a.id === payoff.assetId && !a.isEmergencyFund
                 ? {
                     ...a,
                     amount: roundCurrency(a.amount + payoff.totalAmount),
@@ -1670,6 +1706,7 @@ export default function App() {
       const nextAssets =
         deltaByAsset.size > 0
           ? prev.assets.map((asset) => {
+              if (asset.isEmergencyFund) return asset;
               const delta = deltaByAsset.get(asset.id);
               if (delta === undefined || delta === 0) return asset;
               return {
@@ -1690,7 +1727,9 @@ export default function App() {
 
     if (!prevRec) {
       if (cleanSaved.sourceType === 'cash' && cleanSaved.sourceAssetId) {
-        const linkedAsset = state.assets.find((a) => a.id === cleanSaved.sourceAssetId);
+        const linkedAsset = state.assets.find(
+          (a) => a.id === cleanSaved.sourceAssetId && !a.isEmergencyFund
+        );
         if (linkedAsset) {
           setStatusToast(
             isEn
@@ -1743,6 +1782,7 @@ export default function App() {
       const nextAssets =
         deltaByAsset.size > 0
           ? prev.assets.map((asset) => {
+              if (asset.isEmergencyFund) return asset;
               const delta = deltaByAsset.get(asset.id);
               if (delta === undefined || delta === 0) return asset;
               return {
@@ -1791,7 +1831,7 @@ export default function App() {
 
       const nextAssets = cleanRepayment.receivedToAssetId
         ? prev.assets.map((asset) =>
-            asset.id === cleanRepayment.receivedToAssetId
+            asset.id === cleanRepayment.receivedToAssetId && !asset.isEmergencyFund
               ? {
                   ...asset,
                   amount: roundCurrency(asset.amount + cleanRepayment.amount),
@@ -1810,7 +1850,7 @@ export default function App() {
     });
 
     const destAsset = cleanRepayment.receivedToAssetId
-      ? state.assets.find((a) => a.id === cleanRepayment.receivedToAssetId)
+      ? state.assets.find((a) => a.id === cleanRepayment.receivedToAssetId && !a.isEmergencyFund)
       : undefined;
 
     if (destAsset) {
@@ -1849,7 +1889,7 @@ export default function App() {
 
       const nextAssets = targetRep.receivedToAssetId
         ? prev.assets.map((asset) =>
-            asset.id === targetRep.receivedToAssetId
+            asset.id === targetRep.receivedToAssetId && !asset.isEmergencyFund
               ? {
                   ...asset,
                   amount: roundCurrency(asset.amount - targetRep.amount),
@@ -2051,8 +2091,20 @@ export default function App() {
       state.defaultCashAssetId,
       itemId,
       activeMonth,
-      today
+      today,
+      cardPayments,
+      state.creditCards,
+      state.expenses
     );
+
+    if (preview.blockedByEarlyPayoff) {
+      setStatusToast(
+        isEn
+          ? `"${preview.itemName}" was closed via Early Payoff — use Undo Early Payoff in Debts/Loans to reverse it.`
+          : `"${preview.itemName}" ปิดยอดตัดจบไปแล้ว หากต้องการยกเลิกให้กด "ยกเลิกปิดยอด" เพื่อคืนเงินยอดเต็มแทนครับ`
+      );
+      return;
+    }
 
     mutateState((prev) => {
       const next = applyToggleDebtPaid(
@@ -2062,7 +2114,10 @@ export default function App() {
         prev.defaultCashAssetId,
         itemId,
         activeMonth,
-        today
+        today,
+        prev.cardPayments ?? [],
+        prev.creditCards,
+        prev.expenses
       );
       return {
         ...prev,
@@ -2081,6 +2136,12 @@ export default function App() {
             ? `Paid "${preview.itemName}" ${formatTHB(Math.abs(preview.cashDelta))} from ${preview.affectedAssetName} · Bal ${formatTHB(preview.affectedAssetBalance)}`
             : `จ่าย "${preview.itemName}" ${formatTHB(Math.abs(preview.cashDelta))} ตัดจาก ${preview.affectedAssetName} · คงเหลือ ${formatTHB(preview.affectedAssetBalance)}`
         );
+      } else if (preview.cashDelta === 0 && preview.hasRegularCashAccount) {
+        setStatusToast(
+          isEn
+            ? `Marked "${preview.itemName}" paid (already covered by card/loan bill payment — no extra cash deducted).`
+            : `ติ๊กปิด "${preview.itemName}" แล้ว (ยอดนี้ชำระผ่านบิลบัตร/สินเชื่อไปแล้ว จึงไม่หักเงินสดซ้ำ)`
+        );
       } else if (!preview.hasRegularCashAccount) {
         setStatusToast(
           isEn
@@ -2095,6 +2156,150 @@ export default function App() {
           : `ยกเลิกจ่าย "${preview.itemName}" คืนเงิน +${formatTHB(preview.cashDelta)} เข้า ${preview.affectedAssetName} · คงเหลือ ${formatTHB(preview.affectedAssetBalance)}`
       );
     }
+  };
+
+  const handleConfirmQuickPayAlert = (payload: QuickAlertPayPayload) => {
+    const { alert, amount, assetId, markLinkedBills } = payload;
+    const cleanAmount = roundCurrency(Math.max(0, amount));
+    if (cleanAmount <= 0) return;
+
+    const today = getTodayDateKey();
+    const payDate = today.startsWith(alert.monthKey) ? today : alert.dueDate;
+    const genId = (prefix: string) =>
+      typeof crypto !== 'undefined' && 'randomUUID' in crypto
+        ? `${prefix}-${crypto.randomUUID()}`
+        : `${prefix}-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+
+    if (alert.kind === 'card') {
+      const linkedUnpaidIds = markLinkedBills
+        ? state.items
+            .filter(
+              (item) =>
+                item.cardId === alert.sourceId &&
+                isItemActiveInMonth(item, alert.monthKey) &&
+                !item.paidMonths.includes(alert.monthKey) &&
+                !(item.category === 'installment' && item.earlyPayoff?.settledImmediately)
+            )
+            .map((item) => item.id)
+        : [];
+
+      handlePayCardBill(
+        {
+          id: genId('cpay'),
+          cardId: alert.sourceId,
+          amount: cleanAmount,
+          date: payDate,
+          assetId,
+          note: isEn ? 'Paid from bill alert' : 'ชำระจากแจ้งเตือนบิล',
+        },
+        { markLinkedBillIds: linkedUnpaidIds }
+      );
+      setQuickPayAlert(null);
+      return;
+    }
+
+    if (alert.kind === 'loan') {
+      const line = (state.loanLines ?? []).find((l) => l.id === alert.sourceId);
+      if (!line) {
+        setQuickPayAlert(null);
+        return;
+      }
+      const usage = getLoanLineUsage(line, state.items, alert.monthKey, state.loanPayments ?? []);
+      const unpaidDrawdowns = usage.unpaidDrawdownsThisMonth;
+      const dueNow = usage.thisMonthDue;
+
+      if (unpaidDrawdowns.length > 0 && dueNow > 0) {
+        const installmentPortion = roundCurrency(Math.min(cleanAmount, dueNow));
+        const overpayPortion = roundCurrency(Math.max(0, cleanAmount - dueNow));
+        const highestRateTarget = [...unpaidDrawdowns].sort(
+          (a, b) => (b.interestRate ?? 0) - (a.interestRate ?? 0)
+        )[0];
+
+        handlePayLoanInstallments(
+          {
+            id: genId('lpay'),
+            loanLineId: line.id,
+            debtItemIds: unpaidDrawdowns.map((d) => d.id),
+            monthKey: alert.monthKey,
+            amount: installmentPortion,
+            date: payDate,
+            assetId,
+            kind: 'installment',
+            note: isEn ? 'Paid from bill alert' : 'ชำระจากแจ้งเตือนบิล',
+          },
+          {
+            markDrawdownsPaid: cleanAmount >= dueNow,
+            overpayAmount: overpayPortion > 0 ? overpayPortion : undefined,
+            overpayTargetItemId: overpayPortion > 0 ? highestRateTarget?.id : undefined,
+          }
+        );
+      } else {
+        // Prior unconverted loan balance payment (debtItemIds: [])
+        handlePayLoanInstallments(
+          {
+            id: genId('lpay'),
+            loanLineId: line.id,
+            debtItemIds: [],
+            monthKey: alert.monthKey,
+            amount: cleanAmount,
+            date: payDate,
+            assetId,
+            kind: 'installment',
+            note: isEn ? 'Paid from bill alert' : 'ชำระจากแจ้งเตือนบิล',
+          },
+          { markDrawdownsPaid: false }
+        );
+      }
+      setQuickPayAlert(null);
+      return;
+    }
+
+    // Standalone general bill (kind === 'debt')
+    const preview = applyPayStandaloneDebtAlert(
+      state.items,
+      state.assets,
+      alert.sourceId,
+      alert.monthKey,
+      cleanAmount,
+      assetId,
+      today
+    );
+
+    mutateState((prev) => {
+      const next = applyPayStandaloneDebtAlert(
+        prev.items,
+        prev.assets,
+        alert.sourceId,
+        alert.monthKey,
+        cleanAmount,
+        assetId,
+        today
+      );
+      return {
+        ...prev,
+        items: next.nextItems,
+        assets: next.nextAssets,
+        defaultCashAssetId: assetId ?? prev.defaultCashAssetId,
+        isSampleData: false,
+      };
+    });
+
+    if (preview.itemName) {
+      if (preview.cashDelta < 0 && preview.affectedAssetName && preview.affectedAssetBalance !== undefined) {
+        setStatusToast(
+          isEn
+            ? `Paid "${preview.itemName}" ${formatTHB(Math.abs(preview.cashDelta))} from ${preview.affectedAssetName} · Bal ${formatTHB(preview.affectedAssetBalance)}`
+            : `ชำระบิล "${preview.itemName}" ${formatTHB(Math.abs(preview.cashDelta))} จาก ${preview.affectedAssetName} · คงเหลือ ${formatTHB(preview.affectedAssetBalance)}`
+        );
+      } else {
+        setStatusToast(
+          isEn
+            ? `Marked "${preview.itemName}" paid for ${alert.monthKey}`
+            : `บันทึกชำระบิล "${preview.itemName}" เรียบร้อยแล้ว`
+        );
+      }
+    }
+    setQuickPayAlert(null);
   };
 
   const handleDeleteItem = (itemId: string) => {
@@ -2569,6 +2774,7 @@ export default function App() {
                   setQuickExpenseOpen(true);
                 }}
                 onOpenBillCalendar={handleOpenBillCalendar}
+                onQuickPayAlert={setQuickPayAlert}
                 onTogglePaid={handleTogglePaid}
                 onToggleIncomeDeposit={handleToggleIncomeDeposit}
                 onEditItem={handleEditItem}
@@ -2720,6 +2926,7 @@ export default function App() {
                     monthlyHeadroom={activeSummary.headroom}
                     onSelectMonth={setActiveMonth}
                     onTogglePaid={handleTogglePaid}
+                    onQuickPayAlert={setQuickPayAlert}
                     onInspectMonthLedger={(monthKey) => {
                       setActiveMonth(monthKey);
                       setLedgerFilter('all');
@@ -3173,6 +3380,23 @@ export default function App() {
         summary={activeSummary}
         onClose={() => setReportModalOpen(false)}
       />
+
+      {quickPayAlert && (
+        <ModalPortal>
+          <QuickAlertPayModal
+            lang={lang}
+            alert={quickPayAlert}
+            assets={state.assets}
+            defaultCashAssetId={state.defaultCashAssetId}
+            items={state.items}
+            creditCards={state.creditCards}
+            loanLines={state.loanLines ?? []}
+            spendableCash={spendableCashNow}
+            onClose={() => setQuickPayAlert(null)}
+            onConfirm={handleConfirmQuickPayAlert}
+          />
+        </ModalPortal>
+      )}
     </div>
   );
 }
