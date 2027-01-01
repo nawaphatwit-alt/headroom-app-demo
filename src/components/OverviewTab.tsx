@@ -503,6 +503,11 @@ export function OverviewTab({
           <button
             type="button"
             onClick={() => onNavigateTab('wealth')}
+            title={
+              isEn
+                ? 'Real balance across regular cash/deposit accounts — drops immediately on every cash-backed bill payment (incl. overdraft)'
+                : 'ยอดจริงในบัญชีเงินสด/เงินฝากปกติ ลดทันทีทุกครั้งที่จ่ายบิลจริง (แสดงยอดติดลบหากเกินยอดบัญชี)'
+            }
             className="p-5 text-left group cursor-pointer hover:bg-white/70 dark:hover:bg-white/[0.02] transition-colors flex flex-col justify-between gap-2.5"
           >
             <div className="flex items-center justify-between gap-2">
@@ -570,6 +575,11 @@ export function OverviewTab({
           <button
             type="button"
             onClick={() => onNavigateTab('debts')}
+            title={
+              isEn
+                ? 'Liquid Cash minus unpaid bills & all remaining card/loan debt — stays balanced when paying already-counted bills because cash and debt drop together'
+                : 'เงินสดหักบิลค้างและหนี้บัตร/สินเชื่อทั้งหมด เมื่อจ่ายบิลที่นับรวมไว้แล้วเงินสดและหนี้จะลดลงเท่ากันจึงคงที่'
+            }
             className="p-5 text-left group cursor-pointer hover:bg-white/70 dark:hover:bg-white/[0.02] transition-colors flex flex-col justify-between gap-2.5 border-t sm:border-t-0 sm:border-l border-slate-900/[0.08] dark:border-white/[0.08]"
           >
             <div className="flex items-center justify-between gap-2">
@@ -790,7 +800,14 @@ export function OverviewTab({
           className="rounded-2xl p-5 flex flex-col justify-between gap-3.5"
         >
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-medium text-slate-500 dark:text-white/55 truncate">
+            <span
+              className="text-xs font-medium text-slate-500 dark:text-white/55 truncate"
+              title={
+                isEn
+                  ? 'Monthly income minus living budget and all scheduled bills this month (paid + unpaid) — ticking planned bills paid does not reduce this again'
+                  : 'รายรับหักงบกินอยู่และบิลทั้งเดือน (รวมทั้งจ่ายแล้วและค้างจ่าย) จึงไม่ลดซ้ำเมื่อติ๊กจ่ายบิลตามแผน'
+              }
+            >
               {t(lang, 'headroomLabel')}
             </span>
             <span className={`inline-flex items-center gap-1 text-[11px] font-medium ${verdictMeta.colorClass}`}>

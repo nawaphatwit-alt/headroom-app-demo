@@ -979,7 +979,14 @@ export default function App() {
       assetId: safeAssetId,
     };
     const today = getTodayDateKey();
-    const payMonthKey = safePayment.date.slice(0, 7) || activeMonth;
+    const payMonthKey =
+      safePayment.monthKey && /^\d{4}-\d{2}$/.test(safePayment.monthKey)
+        ? safePayment.monthKey
+        : safePayment.date.slice(0, 7) || activeMonth;
+    const finalizedPayment: CardPaymentRecord = {
+      ...safePayment,
+      monthKey: payMonthKey,
+    };
     const linkedBillIdSet = new Set(options?.markLinkedBillIds ?? []);
 
     mutateState((prev) => {
@@ -988,7 +995,7 @@ export default function App() {
             a.id === safeAssetId && !a.isEmergencyFund
               ? {
                   ...a,
-                  amount: roundCurrency(a.amount - safePayment.amount),
+                  amount: roundCurrency(a.amount - finalizedPayment.amount),
                   updatedAt: today,
                 }
               : a
@@ -1011,7 +1018,7 @@ export default function App() {
       return {
         ...prev,
         items: nextItems,
-        cardPayments: [safePayment, ...(prev.cardPayments ?? [])],
+        cardPayments: [finalizedPayment, ...(prev.cardPayments ?? [])],
         assets: nextAssets,
         defaultCashAssetId: safeAssetId ?? prev.defaultCashAssetId,
         isSampleData: false,
@@ -2138,17 +2145,29 @@ export default function App() {
             ? `Paid "${preview.itemName}" ${formatTHB(Math.abs(preview.cashDelta))} from ${preview.affectedAssetName} · Bal ${formatTHB(preview.affectedAssetBalance)}`
             : `จ่าย "${preview.itemName}" ${formatTHB(Math.abs(preview.cashDelta))} ตัดจาก ${preview.affectedAssetName} · คงเหลือ ${formatTHB(preview.affectedAssetBalance)}`
         );
-      } else if (preview.cashDelta === 0 && preview.hasRegularCashAccount) {
+      } else if (preview.cashSkipReason === 'covered_by_card') {
         setStatusToast(
           isEn
-            ? `Marked "${preview.itemName}" paid (already covered by card/loan bill payment — no extra cash deducted).`
-            : `ติ๊กปิด "${preview.itemName}" แล้ว (ยอดนี้ชำระผ่านบิลบัตร/สินเชื่อไปแล้ว จึงไม่หักเงินสดซ้ำ)`
+            ? `Marked "${preview.itemName}" paid (already covered by card bill payment — no extra cash deducted).`
+            : `ติ๊กปิด "${preview.itemName}" แล้ว (ชำระผ่านบิลบัตรเครดิตเดือนนี้ไปแล้ว จึงไม่หักเงินสดซ้ำ)`
         );
-      } else if (!preview.hasRegularCashAccount) {
+      } else if (preview.cashSkipReason === 'covered_by_loan') {
+        setStatusToast(
+          isEn
+            ? `Marked "${preview.itemName}" paid (already covered by loan bill payment — no extra cash deducted).`
+            : `ติ๊กปิด "${preview.itemName}" แล้ว (ชำระผ่านงวดสินเชื่อเดือนนี้ไปแล้ว จึงไม่หักเงินสดซ้ำ)`
+        );
+      } else if (preview.cashSkipReason === 'no_cash_account' || !preview.hasRegularCashAccount) {
         setStatusToast(
           isEn
             ? `Marked "${preview.itemName}" paid (add a cash account in Wealth to auto-deduct cash).`
-            : `ติ๊กจ่าย "${preview.itemName}" แล้ว (เพิ่มบัญชีเงินสดในแท็บสินทรัพย์เพื่อให้ตัดเงินสดอัตโนมัติ)`
+            : `ติ๊กจ่าย "${preview.itemName}" แล้ว — เงินสดพร้อมใช้ยังไม่ลด เพราะยังไม่มีบัญชีเงินสดปกติในแท็บสินทรัพย์`
+        );
+      } else {
+        setStatusToast(
+          isEn
+            ? `Marked "${preview.itemName}" paid (no cash amount deducted).`
+            : `ติ๊กจ่าย "${preview.itemName}" แล้ว (ไม่มีรายการหักเงินสดเพิ่ม)`
         );
       }
     } else if (preview.cashDelta > 0 && preview.affectedAssetName && preview.affectedAssetBalance !== undefined) {
@@ -2156,6 +2175,12 @@ export default function App() {
         isEn
           ? `Undid "${preview.itemName}" · Refunded +${formatTHB(preview.cashDelta)} to ${preview.affectedAssetName} · Bal ${formatTHB(preview.affectedAssetBalance)}`
           : `ยกเลิกจ่าย "${preview.itemName}" คืนเงิน +${formatTHB(preview.cashDelta)} เข้า ${preview.affectedAssetName} · คงเหลือ ${formatTHB(preview.affectedAssetBalance)}`
+      );
+    } else {
+      setStatusToast(
+        isEn
+          ? `Marked "${preview.itemName}" unpaid (no cash deduction was linked to this month).`
+          : `ยกเลิกสถานะจ่าย "${preview.itemName}" แล้ว (ไม่มีรายการตัดเงินสดผูกกับเดือนนี้)`
       );
     }
   };
@@ -2191,6 +2216,7 @@ export default function App() {
           cardId: alert.sourceId,
           amount: cleanAmount,
           date: payDate,
+          monthKey: alert.monthKey,
           assetId,
           note: isEn ? 'Paid from bill alert' : 'ชำระจากแจ้งเตือนบิล',
         },
@@ -2230,7 +2256,7 @@ export default function App() {
             note: isEn ? 'Paid from bill alert' : 'ชำระจากแจ้งเตือนบิล',
           },
           {
-            markDrawdownsPaid: cleanAmount >= dueNow,
+            markDrawdownsPaid: cleanAmount >= roundCurrency(dueNow - 0.01),
             overpayAmount: overpayPortion > 0 ? overpayPortion : undefined,
             overpayTargetItemId: overpayPortion > 0 ? highestRateTarget?.id : undefined,
           }
@@ -2292,6 +2318,18 @@ export default function App() {
           isEn
             ? `Paid "${preview.itemName}" ${formatTHB(Math.abs(preview.cashDelta))} from ${preview.affectedAssetName} · Bal ${formatTHB(preview.affectedAssetBalance)}`
             : `ชำระบิล "${preview.itemName}" ${formatTHB(Math.abs(preview.cashDelta))} จาก ${preview.affectedAssetName} · คงเหลือ ${formatTHB(preview.affectedAssetBalance)}`
+        );
+      } else if (preview.cashSkipReason === 'no_cash_account') {
+        setStatusToast(
+          isEn
+            ? `Marked "${preview.itemName}" paid for ${alert.monthKey} (no regular cash account to deduct).`
+            : `บันทึกชำระบิล "${preview.itemName}" แล้ว — เงินสดพร้อมใช้ยังไม่ลด เพราะยังไม่มีบัญชีเงินสดปกติ`
+        );
+      } else if (preview.cashSkipReason === 'no_selected_account') {
+        setStatusToast(
+          isEn
+            ? `Marked "${preview.itemName}" paid for ${alert.monthKey} (status only — cash account not deducted).`
+            : `บันทึกชำระบิล "${preview.itemName}" แล้ว (เลือกไม่ตัดบัญชีเงินสด ยอดเงินสดพร้อมใช้จึงไม่ลด)`
         );
       } else {
         setStatusToast(

@@ -344,6 +344,7 @@ export function DebtsAndCardsTab({
         cardId: payingCard.id,
         amount,
         date: payDate || getTodayDateKey(),
+        monthKey: activeMonth,
         assetId: payAssetId || undefined,
         note: payNote.trim() || undefined,
       },

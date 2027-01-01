@@ -717,6 +717,7 @@ export function normalizeFinanceState(
     .map((entry, idx) => {
       const rawCardId = typeof entry.cardId === 'string' ? entry.cardId : '';
       const rawAssetId = typeof entry.assetId === 'string' ? entry.assetId : undefined;
+      const pDate = normalizeDateKey(entry.date, today);
       return {
         id:
           typeof entry.id === 'string' && entry.id.trim()
@@ -724,7 +725,8 @@ export function normalizeFinanceState(
             : makeFallbackId('cpay', idx),
         cardId: rawCardId,
         amount: toNonNegativeCurrency(entry.amount, 0),
-        date: normalizeDateKey(entry.date, today),
+        date: pDate,
+        monthKey: normalizeMonthKey(entry.monthKey, pDate.slice(0, 7)),
         assetId: rawAssetId && assetIdSet.has(rawAssetId) ? rawAssetId : undefined,
         note: typeof entry.note === 'string' && entry.note.trim() ? entry.note.trim() : undefined,
       };

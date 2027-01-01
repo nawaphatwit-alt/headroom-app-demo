@@ -292,13 +292,25 @@ export const QuickAlertPayModal: React.FC<QuickAlertPayModalProps> = ({
               </option>
             </select>
 
-            {regularCashAssets.length === 0 && (
-              <p className="text-[11px] text-slate-500 dark:text-white/50">
-                {isEn
-                  ? 'No regular cash accounts found in Wealth. This will mark the bill paid without deducting cash.'
-                  : 'ยังไม่มีบัญชีเงินสด/เงินฝากปกติในหน้าสินทรัพย์ ระบบจะบันทึกสถานะจ่ายแล้วให้ทันที'}
+            {regularCashAssets.length === 0 ? (
+              <p className="text-[11px] text-amber-700 dark:text-amber-300 flex items-center gap-1.5">
+                <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>
+                  {isEn
+                    ? 'No regular cash accounts found in Wealth. Liquid Cash will not decrease until you add one.'
+                    : 'ยังไม่มีบัญชีเงินสด/เงินฝากปกติในหน้าสินทรัพย์ ยอดเงินสดพร้อมใช้จึงยังไม่ลด'}
+                </span>
               </p>
-            )}
+            ) : !selectedAssetId ? (
+              <p className="text-[11px] text-amber-700 dark:text-amber-300 flex items-center gap-1.5">
+                <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>
+                  {isEn
+                    ? 'Status only — Liquid Cash will not decrease because no cash account is selected.'
+                    : 'เลือกบันทึกสถานะอย่างเดียว — ยอดเงินสดพร้อมใช้จะไม่ลดลง'}
+                </span>
+              </p>
+            ) : null}
           </div>
 
           {/* Linked Bills Reconciliation Option (Card / Loan) */}

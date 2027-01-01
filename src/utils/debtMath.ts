@@ -909,10 +909,13 @@ export function getCreditCardUsage(
     }
   }
 
+  const getCardPayMonth = (p: CardPaymentRecord): string =>
+    p.monthKey && /^\d{4}-\d{2}$/.test(p.monthKey) ? p.monthKey : p.date.slice(0, 7);
+
   const paymentsForCard = cardPayments.filter((p) => p.cardId === card.id);
   const monthPaidAmount = roundCurrency(
     paymentsForCard
-      .filter((p) => p.date.startsWith(monthKey))
+      .filter((p) => getCardPayMonth(p) === monthKey)
       .reduce((sum, p) => sum + Math.max(0, p.amount), 0)
   );
   const totalPaidAmount = roundCurrency(
@@ -939,7 +942,7 @@ export function getCreditCardUsage(
   // ONLY by payment amounts above each month's swipes and card-settled linked bills (zero double-subtraction)
   const paymentsByMonth = new Map<string, number>();
   for (const p of paymentsForCard) {
-    const pMonth = p.date.slice(0, 7);
+    const pMonth = getCardPayMonth(p);
     if (!/^\d{4}-\d{2}$/.test(pMonth)) continue;
     paymentsByMonth.set(
       pMonth,
@@ -1002,6 +1005,7 @@ export function getCreditCardUsage(
     linkedUsedCredit,
     linkedDebtDue,
     unpaidLinkedDebtDue,
+    settledViaCardBillLinked,
     cycleExpenses,
     cycleExpenseTotal,
     unpaidCycleSwipe,
@@ -1165,7 +1169,11 @@ export function buildMonthSummary(
 
     const paidForCardThisMonth = roundCurrency(
       cardPayments
-        .filter((p) => p.cardId === card.id && p.date.startsWith(monthKey))
+        .filter((p) => {
+          const pMonth =
+            p.monthKey && /^\d{4}-\d{2}$/.test(p.monthKey) ? p.monthKey : p.date.slice(0, 7);
+          return p.cardId === card.id && pMonth === monthKey;
+        })
         .reduce((sum, p) => sum + Math.max(0, p.amount), 0)
     );
     if (paidForCardThisMonth <= 0) continue;
@@ -1659,10 +1667,11 @@ export function buildWealthAnalytics(
 
   // Strictly exclude hidden Emergency Vault accounts from public Total Assets & Net Worth
   const totalAssets = roundCurrency(regularAssets.reduce((sum, a) => sum + a.amount, 0));
+  // Preserve signed sum so negative/overdrawn cash accounts visibly reduce Liquid Cash on every payment
   const regularLiquidTotal = roundCurrency(
     regularAssets
       .filter((a) => a.category === 'cash' || a.category === 'deposit')
-      .reduce((sum, a) => sum + Math.max(0, a.amount), 0)
+      .reduce((sum, a) => sum + a.amount, 0)
   );
   const nonLiquidTotal = roundCurrency(Math.max(0, totalAssets - regularLiquidTotal));
 
@@ -1756,9 +1765,9 @@ export function buildWealthAnalytics(
       cardPayments,
       state.receivables ?? []
     );
-    // Remaining card bill pool after current-cycle swipes & already-settled linked items
+    // Remaining card bill pool after current-cycle swipes & already-settled linked items (matches getCreditCardUsage waterfall)
     const remPool = roundCurrency(
-      Math.max(0, usage.monthPaidAmount - usage.cycleExpenseTotal)
+      Math.max(0, usage.monthPaidAmount - usage.cycleExpenseTotal - usage.settledViaCardBillLinked)
     );
     const installOnCard = unpaidInstallByCardId.get(cardId) ?? 0;
     const availableForNonInstall = roundCurrency(Math.max(0, remPool - installOnCard));
@@ -3090,6 +3099,13 @@ export interface ToggleDebtPaidResult {
   blockedByEarlyPayoff?: boolean;
   /** Negative when cash was deducted, positive when cash was refunded, 0 when no cash account moved */
   cashDelta: number;
+  /** Explains why cashDelta is 0 when marking paid */
+  cashSkipReason?:
+    | 'no_cash_account'
+    | 'covered_by_card'
+    | 'covered_by_loan'
+    | 'no_selected_account'
+    | 'zero_amount';
   affectedAssetName?: string;
   affectedAssetBalance?: number;
   hasRegularCashAccount: boolean;
@@ -3197,6 +3213,8 @@ export function applyToggleDebtPaid(
   // Branch 2: Tick (Mark Paid) -> compute remaining unpaid amount & deduct from primary regular cash account
   const effectiveTargetAmount = getEffectiveItemAmountInMonth(target, monthKey);
   let partialAlreadyPaid = 0;
+  let coveredByLoan = false;
+  let coveredByCard = false;
 
   if (target.loanLineId) {
     const monthLoanInstallmentPays = loanPayments.filter(
@@ -3222,13 +3240,20 @@ export function applyToggleDebtPaid(
         }
       }
     }
+    if (partialAlreadyPaid >= roundCurrency(effectiveTargetAmount - 0.01) && effectiveTargetAmount > 0) {
+      coveredByLoan = true;
+    }
   }
 
   // Prevent double-deduction when a card bill payment already covered this card-linked bill in monthKey
   if (target.cardId && cardPayments.length > 0) {
     const monthCardPaid = roundCurrency(
       cardPayments
-        .filter((p) => p.cardId === target.cardId && p.date.startsWith(monthKey))
+        .filter((p) => {
+          const pMonth =
+            p.monthKey && /^\d{4}-\d{2}$/.test(p.monthKey) ? p.monthKey : p.date.slice(0, 7);
+          return p.cardId === target.cardId && pMonth === monthKey;
+        })
         .reduce((sum, p) => sum + Math.max(0, p.amount), 0)
     );
     if (monthCardPaid > 0) {
@@ -3272,16 +3297,32 @@ export function applyToggleDebtPaid(
                 cardPoolForUnpaidLinked * (effectiveTargetAmount / unpaidCardLinkedSum)
               );
         partialAlreadyPaid = roundCurrency(partialAlreadyPaid + coveredShare);
+        if (partialAlreadyPaid >= roundCurrency(effectiveTargetAmount - 0.01) && effectiveTargetAmount > 0) {
+          coveredByCard = true;
+        }
       }
     }
   }
 
-  const deductAmount = roundCurrency(Math.max(0, effectiveTargetAmount - partialAlreadyPaid));
+  const rawDeduct = roundCurrency(Math.max(0, effectiveTargetAmount - partialAlreadyPaid));
+  const deductAmount = rawDeduct <= 0.01 ? 0 : rawDeduct;
   const preferredId = defaultCashAssetId || regularCashAssets[0]?.id;
   const targetAsset =
     regularCashAssets.find((a) => a.id === preferredId) ?? regularCashAssets[0];
 
   const shouldDeductCash = Boolean(targetAsset && deductAmount > 0);
+  const cashSkipReason: ToggleDebtPaidResult['cashSkipReason'] = shouldDeductCash
+    ? undefined
+    : effectiveTargetAmount <= 0
+    ? 'zero_amount'
+    : coveredByCard
+    ? 'covered_by_card'
+    : coveredByLoan
+    ? 'covered_by_loan'
+    : !targetAsset
+    ? 'no_cash_account'
+    : 'zero_amount';
+
   const nextBalance =
     shouldDeductCash && targetAsset
       ? roundCurrency(targetAsset.amount - deductAmount)
@@ -3321,6 +3362,7 @@ export function applyToggleDebtPaid(
     itemName: target.name,
     markedPaid: true,
     cashDelta: shouldDeductCash ? -deductAmount : 0,
+    cashSkipReason,
     affectedAssetName: shouldDeductCash ? targetAsset?.name : undefined,
     affectedAssetBalance: nextBalance,
     hasRegularCashAccount,
@@ -3363,6 +3405,13 @@ export function applyPayStandaloneDebtAlert(
     ? regularCashAssets.find((a) => a.id === selectedAssetId)
     : undefined;
   const shouldDeductCash = Boolean(targetAsset && cleanAmount > 0);
+  const cashSkipReason: ToggleDebtPaidResult['cashSkipReason'] = shouldDeductCash
+    ? undefined
+    : !hasRegularCashAccount
+    ? 'no_cash_account'
+    : !selectedAssetId || !targetAsset
+    ? 'no_selected_account'
+    : 'zero_amount';
   const nextBalance =
     shouldDeductCash && targetAsset
       ? roundCurrency(targetAsset.amount - cleanAmount)
@@ -3402,6 +3451,7 @@ export function applyPayStandaloneDebtAlert(
     itemName: target.name,
     markedPaid: true,
     cashDelta: shouldDeductCash ? -cleanAmount : 0,
+    cashSkipReason,
     affectedAssetName: shouldDeductCash ? targetAsset?.name : undefined,
     affectedAssetBalance: nextBalance,
     hasRegularCashAccount,

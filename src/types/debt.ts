@@ -71,6 +71,8 @@ export interface CardPaymentRecord {
   amount: number;
   /** YYYY-MM-DD */
   date: string;
+  /** Optional YYYY-MM billing month this payment settles (defaults to date.slice(0, 7)) */
+  monthKey?: string;
   /** Optional cash/deposit asset ID deducted when paying this card bill */
   assetId?: string;
   note?: string;
