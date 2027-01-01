@@ -253,7 +253,10 @@ export function OverviewTab({
   }, [regularCashAssets]);
   const hasCashAccounts = regularCashAssets.length > 0;
   const liquidCash = wealth.regularLiquidTotal;
-  const cashAfterUnpaidBills = roundCurrency(liquidCash - summary.unpaidTotal);
+  const netCashAfterAll = wealth.netCashAfterAllObligations;
+  const unpaidMonthBills = summary.unpaidTotal;
+  const unpaidNonInstallBills = wealth.unpaidNonInstallmentBills;
+  const totalAllCardLoanDebt = wealth.totalLiabilities;
 
   const activeMonthIncomes = useMemo(
     () => incomes.filter((inc) => inc.amount > 0 && isIncomeActiveInMonth(inc, summary.monthKey)),
@@ -495,26 +498,26 @@ export function OverviewTab({
         aria-label={isEn ? 'Real financial position today' : 'สถานะยอดเงินจริงวันนี้'}
         className="glass-panel rounded-2xl overflow-hidden"
       >
-        <div className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-slate-900/[0.08] dark:divide-white/[0.08]">
-          {/* Pillar 1: Liquid Cash on Hand & After Unpaid Bills */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4">
+          {/* Pillar 1: Liquid Cash in Regular Accounts (Immediately Drops When Bills Are Paid) */}
           <button
             type="button"
             onClick={() => onNavigateTab('wealth')}
             className="p-5 text-left group cursor-pointer hover:bg-white/70 dark:hover:bg-white/[0.02] transition-colors flex flex-col justify-between gap-2.5"
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-medium text-slate-500 dark:text-white/55 inline-flex items-center gap-1.5 group-hover:text-slate-950 dark:group-hover:text-white transition-colors">
-                <Wallet className="w-3.5 h-3.5 text-[#FAF8EC]/75 shrink-0" aria-hidden="true" />
-                <span>{isEn ? 'Liquid Cash Available' : 'เงินสดพร้อมใช้จริง'}</span>
+              <span className="text-xs font-medium text-slate-500 dark:text-white/55 inline-flex items-center gap-1.5 group-hover:text-slate-950 dark:group-hover:text-white transition-colors whitespace-nowrap">
+                <Wallet className="w-3.5 h-3.5 text-sky-700/80 dark:text-[#FAF8EC]/75 shrink-0" aria-hidden="true" />
+                <span>{isEn ? 'Liquid Cash' : 'เงินสดพร้อมใช้'}</span>
               </span>
-              <span className="text-[11px] text-slate-500 dark:text-white/45 inline-flex items-center gap-1 whitespace-nowrap">
+              <span className="text-[11px] text-slate-500 dark:text-white/45 inline-flex items-center gap-1 whitespace-nowrap shrink-0">
                 <span>
                   {hasCashAccounts
                     ? isEn
-                      ? `${regularCashAssets.length} accounts`
+                      ? `${regularCashAssets.length} acct`
                       : `${regularCashAssets.length} บัญชี`
                     : isEn
-                    ? 'Add account'
+                    ? 'Add'
                     : 'เพิ่มบัญชี'}
                 </span>
                 <ArrowRight className="w-3 h-3 opacity-60 group-hover:opacity-100" aria-hidden="true" />
@@ -524,37 +527,27 @@ export function OverviewTab({
             {hasCashAccounts ? (
               <>
                 <div
-                  className={`font-mono tabular-nums text-[1.65rem] font-semibold tracking-tight leading-none sensitive-value ${
-                    cashAfterUnpaidBills < 0
+                  className={`font-mono tabular-nums text-[1.5rem] font-semibold tracking-tight leading-none sensitive-value ${
+                    liquidCash < 0
                       ? 'text-rose-600 dark:text-rose-400'
                       : 'text-sky-700 dark:text-[#FAF8EC]'
                   }`}
                 >
-                  {cashAfterUnpaidBills < 0 ? '-' : ''}
-                  <AnimatedNumber value={Math.abs(cashAfterUnpaidBills)} />
+                  {liquidCash < 0 ? '-' : ''}
+                  <AnimatedNumber value={Math.abs(liquidCash)} />
                   <sup className="text-xs font-normal text-slate-500 dark:text-white/55 ml-0.5">฿</sup>
                 </div>
 
                 <div className="text-[11px] tabular-nums truncate sensitive-value">
-                  {summary.unpaidTotal > 0 ? (
-                    cashAfterUnpaidBills >= 0 ? (
-                      <span className="text-slate-600 dark:text-white/60">
-                        {isEn
-                          ? `In bank ${formatTHB(liquidCash)} · Reserved for bills ${formatTHB(summary.unpaidTotal)}`
-                          : `ในบัญชี ${formatTHB(liquidCash)} · กันจ่ายบิลค้าง ${formatTHB(summary.unpaidTotal)}`}
-                      </span>
-                    ) : (
-                      <span className="text-rose-600 dark:text-rose-400">
-                        {isEn
-                          ? `In bank ${formatTHB(liquidCash)} · Bills ${formatTHB(summary.unpaidTotal)} · Shortfall`
-                          : `ในบัญชี ${formatTHB(liquidCash)} · บิลค้าง ${formatTHB(summary.unpaidTotal)} · ขาดเงินจ่ายบิล`}
-                      </span>
-                    )
+                  {unpaidMonthBills > 0 ? (
+                    <span className="text-slate-600 dark:text-white/60">
+                      {isEn
+                        ? `Unpaid bills this month ${formatTHB(unpaidMonthBills)}`
+                        : `บิลค้างเดือนนี้ ${formatTHB(unpaidMonthBills)}`}
+                    </span>
                   ) : (
                     <span className="text-emerald-600 dark:text-emerald-400">
-                      {isEn
-                        ? `In bank ${formatTHB(liquidCash)} · All bills settled`
-                        : `ในบัญชี ${formatTHB(liquidCash)} · ไม่มีบิลค้างจ่ายเดือนนี้`}
+                      {isEn ? 'No unpaid bills this month' : 'ไม่มีบิลค้างจ่ายเดือนนี้'}
                     </span>
                   )}
                 </div>
@@ -562,35 +555,88 @@ export function OverviewTab({
             ) : (
               <>
                 <div className="text-base font-medium text-sky-700 dark:text-[#FAF8EC] leading-snug">
-                  {isEn ? 'No bank/cash account linked' : 'ยังไม่ผูกบัญชีเงินสด / ธนาคาร'}
+                  {isEn ? 'No cash account linked' : 'ยังไม่ผูกบัญชีเงินสด'}
                 </div>
                 <div className="text-[11px] text-slate-500 dark:text-white/50 truncate">
                   {isEn
-                    ? 'Add cash accounts in Wealth to track real balance'
-                    : 'เพิ่มยอดเงินในแท็บสินทรัพย์เพื่อให้หน้าภาพรวมตรงกับเงินจริง'}
+                    ? 'Add cash accounts in Wealth'
+                    : 'เพิ่มยอดเงินในแท็บสินทรัพย์เพื่อหักจริง'}
                 </div>
               </>
             )}
           </button>
 
-          {/* Pillar 2: Public Net Worth (Excludes Hidden Emergency Vault) */}
+          {/* Pillar 2: True Net Cash After ALL Obligations (Unpaid Bills + All Remaining Card & Loan Balances) */}
           <button
             type="button"
-            onClick={() => onNavigateTab('wealth')}
-            className="p-5 text-left group cursor-pointer hover:bg-white/70 dark:hover:bg-white/[0.02] transition-colors flex flex-col justify-between gap-2.5"
+            onClick={() => onNavigateTab('debts')}
+            className="p-5 text-left group cursor-pointer hover:bg-white/70 dark:hover:bg-white/[0.02] transition-colors flex flex-col justify-between gap-2.5 border-t sm:border-t-0 sm:border-l border-slate-900/[0.08] dark:border-white/[0.08]"
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-medium text-slate-500 dark:text-white/55 inline-flex items-center gap-1.5 group-hover:text-slate-950 dark:group-hover:text-white transition-colors">
-                <Landmark className="w-3.5 h-3.5 text-slate-600 dark:text-white/65 shrink-0" aria-hidden="true" />
-                <span>{isEn ? 'Net Worth' : 'สินทรัพย์สุทธิ'}</span>
+              <span className="text-xs font-medium text-slate-500 dark:text-white/55 inline-flex items-center gap-1.5 group-hover:text-slate-950 dark:group-hover:text-white transition-colors min-w-0">
+                <ReceiptText className="w-3.5 h-3.5 text-slate-600 dark:text-white/65 shrink-0" aria-hidden="true" />
+                <span className="truncate">
+                  {isEn ? 'Net After All Debts' : 'เหลือสุทธิหลังหักทุกอย่าง'}
+                </span>
               </span>
-              <span className="text-[11px] text-slate-400 dark:text-white/40 whitespace-nowrap">
-                {isEn ? 'Excl. Secret Vault' : 'ไม่รวมตู้เซฟลับ'}
+              <span
+                className={`text-[11px] whitespace-nowrap shrink-0 font-medium ${
+                  netCashAfterAll < 0
+                    ? 'text-rose-600 dark:text-rose-400'
+                    : 'text-emerald-600 dark:text-emerald-400'
+                }`}
+              >
+                {netCashAfterAll < 0
+                  ? isEn
+                    ? 'Shortfall'
+                    : 'ยังขาดอีก'
+                  : isEn
+                  ? 'Covered'
+                  : 'ครอบคลุม'}
               </span>
             </div>
 
             <div
-              className={`font-mono tabular-nums text-[1.65rem] font-semibold tracking-tight leading-none sensitive-value ${
+              className={`font-mono tabular-nums text-[1.5rem] font-semibold tracking-tight leading-none sensitive-value ${
+                netCashAfterAll < 0
+                  ? 'text-rose-600 dark:text-rose-400'
+                  : 'text-emerald-700 dark:text-emerald-300'
+              }`}
+            >
+              {netCashAfterAll < 0 ? '-' : ''}
+              <AnimatedNumber value={Math.abs(netCashAfterAll)} />
+              <sup className="text-xs font-normal text-slate-500 dark:text-white/55 ml-0.5">฿</sup>
+            </div>
+
+            <div className="text-[11px] text-slate-500 dark:text-white/50 tabular-nums truncate sensitive-value">
+              {hasCashAccounts
+                ? isEn
+                  ? `Bills ${formatTHB(unpaidNonInstallBills)} · Cards/Loans ${formatTHB(totalAllCardLoanDebt)}`
+                  : `บิลค้าง ${formatTHB(unpaidNonInstallBills)} · บัตร/สินเชื่อ ${formatTHB(totalAllCardLoanDebt)}`
+                : isEn
+                ? `Total owed ${formatTHB(wealth.totalAllObligations)} · Add cash acct`
+                : `ภาระรวม ${formatTHB(wealth.totalAllObligations)} · เพิ่มบัญชีเงินสด`}
+            </div>
+          </button>
+
+          {/* Pillar 3: Public Net Worth (Excludes Hidden Emergency Vault) */}
+          <button
+            type="button"
+            onClick={() => onNavigateTab('wealth')}
+            className="p-5 text-left group cursor-pointer hover:bg-white/70 dark:hover:bg-white/[0.02] transition-colors flex flex-col justify-between gap-2.5 border-t xl:border-t-0 xl:border-l border-slate-900/[0.08] dark:border-white/[0.08]"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-slate-500 dark:text-white/55 inline-flex items-center gap-1.5 group-hover:text-slate-950 dark:group-hover:text-white transition-colors whitespace-nowrap">
+                <Landmark className="w-3.5 h-3.5 text-slate-600 dark:text-white/65 shrink-0" aria-hidden="true" />
+                <span>{isEn ? 'Net Worth' : 'สินทรัพย์สุทธิ'}</span>
+              </span>
+              <span className="text-[11px] text-slate-400 dark:text-white/40 whitespace-nowrap shrink-0">
+                {isEn ? 'Excl. Vault' : 'ไม่รวมตู้เซฟลับ'}
+              </span>
+            </div>
+
+            <div
+              className={`font-mono tabular-nums text-[1.5rem] font-semibold tracking-tight leading-none sensitive-value ${
                 wealth.netWorth < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-900 dark:text-white'
               }`}
             >
@@ -602,22 +648,22 @@ export function OverviewTab({
             <div className="text-[11px] text-slate-500 dark:text-white/50 tabular-nums truncate sensitive-value">
               {isEn
                 ? `Assets ${formatTHB(wealth.totalAssets)} · Debt ${formatTHB(wealth.totalLiabilities)}`
-                : `สินทรัพย์รวม ${formatTHB(wealth.totalAssets)} · หนี้คงเหลือ ${formatTHB(wealth.totalLiabilities)}`}
+                : `สินทรัพย์ ${formatTHB(wealth.totalAssets)} · หนี้ ${formatTHB(wealth.totalLiabilities)}`}
             </div>
           </button>
 
-          {/* Pillar 3: Lent Money Outstanding */}
+          {/* Pillar 4: Lent Money Outstanding */}
           <button
             type="button"
             onClick={() => onNavigateTab('receivables')}
-            className="p-5 text-left group cursor-pointer hover:bg-white/70 dark:hover:bg-white/[0.02] transition-colors flex flex-col justify-between gap-2.5"
+            className="p-5 text-left group cursor-pointer hover:bg-white/70 dark:hover:bg-white/[0.02] transition-colors flex flex-col justify-between gap-2.5 border-t xl:border-t-0 sm:border-l border-slate-900/[0.08] dark:border-white/[0.08]"
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-medium text-slate-500 dark:text-white/55 inline-flex items-center gap-1.5 group-hover:text-slate-950 dark:group-hover:text-white transition-colors">
+              <span className="text-xs font-medium text-slate-500 dark:text-white/55 inline-flex items-center gap-1.5 group-hover:text-slate-950 dark:group-hover:text-white transition-colors whitespace-nowrap">
                 <HandCoins className="w-3.5 h-3.5 text-slate-600 dark:text-white/65 shrink-0" aria-hidden="true" />
                 <span>{isEn ? 'Lent Money Owed' : 'เงินให้ยืมรอคืน'}</span>
               </span>
-              <span className="text-[11px] text-slate-500 dark:text-white/45 inline-flex items-center gap-1 whitespace-nowrap">
+              <span className="text-[11px] text-slate-500 dark:text-white/45 inline-flex items-center gap-1 whitespace-nowrap shrink-0">
                 <span>
                   {receivablesSummary.activeCount > 0
                     ? isEn
@@ -631,7 +677,7 @@ export function OverviewTab({
               </span>
             </div>
 
-            <div className="font-mono tabular-nums text-[1.65rem] font-semibold tracking-tight leading-none text-slate-900 dark:text-white sensitive-value">
+            <div className="font-mono tabular-nums text-[1.5rem] font-semibold tracking-tight leading-none text-slate-900 dark:text-white sensitive-value">
               <AnimatedNumber value={receivablesSummary.totalOutstanding} />
               <sup className="text-xs font-normal text-slate-500 dark:text-white/55 ml-0.5">฿</sup>
             </div>
@@ -641,12 +687,12 @@ export function OverviewTab({
                 isEn ? (
                   `Cash ${formatTHB(receivablesSummary.cashLentOutstanding)} · Card ${formatTHB(receivablesSummary.cardLentOutstanding)}`
                 ) : (
-                  `จากเงินสด ${formatTHB(receivablesSummary.cashLentOutstanding)} · รูดบัตรให้ ${formatTHB(receivablesSummary.cardLentOutstanding)}`
+                  `เงินสด ${formatTHB(receivablesSummary.cashLentOutstanding)} · บัตร ${formatTHB(receivablesSummary.cardLentOutstanding)}`
                 )
               ) : (
                 <span>
                   {isEn
-                    ? 'No unpaid lent money right now'
+                    ? 'No unpaid lent money'
                     : 'ไม่มีรายการเงินให้ยืมค้างรับคืน'}
                 </span>
               )}

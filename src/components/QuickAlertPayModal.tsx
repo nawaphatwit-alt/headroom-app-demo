@@ -141,12 +141,11 @@ export const QuickAlertPayModal: React.FC<QuickAlertPayModalProps> = ({
       ? roundCurrency(selectedAsset.amount - parsedAmount)
       : selectedAsset?.amount;
 
-  // Paying an already-scheduled due bill shifts cash -> paid bill (spendable cash stays unchanged for scheduled portion;
-  // only excess above alert.amount reduces spendable cash further)
-  const extraAboveDue = roundCurrency(Math.max(0, parsedAmount - alert.amount));
-  const afterSpendableCash = selectedAsset
-    ? roundCurrency(spendableCash - extraAboveDue)
-    : spendableCash;
+  // Liquid Cash reflects real cash in regular bank accounts — drops immediately by the exact payment amount
+  const afterLiquidCash =
+    selectedAsset && parsedAmount > 0
+      ? roundCurrency(spendableCash - parsedAmount)
+      : spendableCash;
 
   const daysPast = Math.abs(alert.daysUntilDue);
   const urgencyText =
@@ -360,16 +359,23 @@ export const QuickAlertPayModal: React.FC<QuickAlertPayModalProps> = ({
 
               <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-900/[0.06] dark:border-white/[0.06]">
                 <span className="text-slate-500 dark:text-white/50">
-                  {isEn ? 'Spendable Cash After Bills' : 'เงินสดพร้อมใช้จริงหลังจ่าย'}
+                  {isEn ? 'Total Liquid Cash After Pay' : 'เงินสดพร้อมใช้รวมหลังจ่าย'}
                 </span>
-                <span
-                  className={`font-mono tabular-nums font-medium sensitive-value shrink-0 ${
-                    afterSpendableCash < 0
-                      ? 'text-rose-600 dark:text-rose-400'
-                      : 'text-emerald-700 dark:text-emerald-300'
-                  }`}
-                >
-                  {formatTHB(afterSpendableCash)}
+                <span className="font-mono tabular-nums inline-flex items-center gap-1.5 sensitive-value shrink-0">
+                  <span className="text-slate-500 dark:text-white/50">
+                    {formatTHB(spendableCash)}
+                  </span>
+                  <ArrowRight className="w-3 h-3 text-slate-400 dark:text-white/40" aria-hidden="true" />
+                  <span
+                    className={
+                      afterLiquidCash < 0
+                        ? 'font-semibold text-rose-600 dark:text-rose-400'
+                        : 'font-semibold text-emerald-700 dark:text-emerald-300'
+                    }
+                  >
+                    {afterLiquidCash < 0 ? '-' : ''}
+                    {formatTHB(Math.abs(afterLiquidCash))}
+                  </span>
                 </span>
               </div>
 

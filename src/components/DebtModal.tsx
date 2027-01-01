@@ -812,15 +812,15 @@ export function DebtModal({
             />
           </label>
 
-          {/* Live Spendable Cash Impact Preview */}
+          {/* Live Net-After-All-Obligations Impact Preview */}
           {!editingItem && hasCashAccounts && effectiveMonthlyAmount > 0 && (
             <div className="px-3.5 py-2.5 rounded-2xl bg-slate-900/[0.04] dark:bg-white/[0.04] border border-slate-900/10 dark:border-white/10 text-xs font-mono tabular-nums flex flex-wrap items-center justify-between gap-2">
               {startMonthDerived === activeMonth ? (
                 <>
                   <span className="font-sans text-slate-600 dark:text-white/65">
                     {lang === 'en'
-                      ? 'Spendable cash this month after saving'
-                      : 'เงินสดพร้อมใช้เดือนนี้หลังบันทึก'}
+                      ? 'Net after all debts (bank cash untouched until paid)'
+                      : 'เหลือสุทธิหลังหักทุกอย่าง (เงินสดในบัญชีลดเมื่อกดจ่าย)'}
                   </span>
                   <span
                     className={
@@ -829,21 +829,22 @@ export function DebtModal({
                         : 'text-sky-700 dark:text-[#FAF8EC] font-semibold'
                     }
                   >
-                    {formatTHB(spendableCash)} →{' '}
+                    {spendableCash < 0 ? '-' : ''}
+                    {formatTHB(Math.abs(spendableCash))} →{' '}
                     {roundCurrency(spendableCash - effectiveMonthlyAmount) < 0 ? '-' : ''}
                     {formatTHB(Math.abs(roundCurrency(spendableCash - effectiveMonthlyAmount)))}
                     {roundCurrency(spendableCash - effectiveMonthlyAmount) < 0
                       ? lang === 'en'
                         ? ' · Shortfall'
-                        : ' · ขาดเงินจ่ายบิล'
+                        : ' · ยังขาดอีก'
                       : ''}
                   </span>
                 </>
               ) : (
                 <span className="font-sans text-slate-600 dark:text-white/65">
                   {lang === 'en'
-                    ? `Starts billing in ${formatThaiMonthShort(startMonthDerived, lang)} · Does not deduct from ${formatThaiMonthShort(activeMonth, lang)} spendable cash`
-                    : `เริ่มเรียกเก็บเดือน ${formatThaiMonthShort(startMonthDerived, lang)} · ยังไม่หักจากเงินสดพร้อมใช้เดือน ${formatThaiMonthShort(activeMonth, lang)}`}
+                    ? `Starts billing in ${formatThaiMonthShort(startMonthDerived, lang)} · Bank cash stays unchanged until you pay`
+                    : `เริ่มเรียกเก็บเดือน ${formatThaiMonthShort(startMonthDerived, lang)} · เงินสดในบัญชีจะลดลงเมื่อกดจ่ายจริง`}
                 </span>
               )}
             </div>

@@ -279,9 +279,11 @@ export default function App() {
       ),
     [state.assets]
   );
-  const spendableCashNow = roundCurrency(
-    overviewWealth.regularLiquidTotal - activeSummary.unpaidTotal
-  );
+  // Liquid Cash = real balance in regular cash/deposit accounts (drops immediately on every bill payment)
+  const liquidCashNow = overviewWealth.regularLiquidTotal;
+  // Net After All = Liquid Cash minus unpaid non-installment bills & all remaining card/loan/installment balances
+  const netCashAfterAllNow = overviewWealth.netCashAfterAllObligations;
+  const spendableCashNow = netCashAfterAllNow;
 
   const overviewReceivablesSummary = useMemo(
     () => buildReceivablesSummary(state.receivables ?? [], activeMonth),
@@ -2019,11 +2021,11 @@ export default function App() {
     });
 
     if (isNew && hasRegularCashAccounts && isItemActiveInMonth(saved, activeMonth) && saved.amount > 0) {
-      const nextSpendable = roundCurrency(spendableCashNow - saved.amount);
+      const nextNetAfterAll = roundCurrency(netCashAfterAllNow - saved.amount);
       setStatusToast(
         isEn
-          ? `Added "${saved.name}" · Reserved -${formatTHB(saved.amount)} (Spendable ${nextSpendable < 0 ? '-' : ''}${formatTHB(Math.abs(nextSpendable))})`
-          : `เพิ่ม "${saved.name}" แล้ว · กันจ่ายเดือนนี้ -${formatTHB(saved.amount)} (เงินสดพร้อมใช้ ${nextSpendable < 0 ? '-' : ''}${formatTHB(Math.abs(nextSpendable))})`
+          ? `Added "${saved.name}" · Net after all debts ${nextNetAfterAll < 0 ? '-' : ''}${formatTHB(Math.abs(nextNetAfterAll))} (bank cash unchanged until paid)`
+          : `เพิ่ม "${saved.name}" แล้ว · เหลือสุทธิหลังหักทุกอย่าง ${nextNetAfterAll < 0 ? '-' : ''}${formatTHB(Math.abs(nextNetAfterAll))} (เงินสดในบัญชีลดเมื่อกดจ่าย)`
       );
     }
   };
@@ -3391,7 +3393,7 @@ export default function App() {
             items={state.items}
             creditCards={state.creditCards}
             loanLines={state.loanLines ?? []}
-            spendableCash={spendableCashNow}
+            spendableCash={liquidCashNow}
             onClose={() => setQuickPayAlert(null)}
             onConfirm={handleConfirmQuickPayAlert}
           />

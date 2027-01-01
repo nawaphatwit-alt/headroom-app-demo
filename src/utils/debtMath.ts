@@ -1628,6 +1628,12 @@ export interface WealthAnalytics {
   cardManualLiabilities: number;
   loanManualLiabilities: number;
   totalLiabilities: number;
+  /** Unpaid non-installment bills (fixed + oneoff) in the active month, net of card payments */
+  unpaidNonInstallmentBills: number;
+  /** Non-overlapping total obligations: unpaidNonInstallmentBills + totalLiabilities */
+  totalAllObligations: number;
+  /** Regular liquid cash minus totalAllObligations (excludes hidden Emergency Vault) */
+  netCashAfterAllObligations: number;
   netWorth: number;
   monthlyEssentialBurn: number;
   targetMonths: number;
@@ -1704,6 +1710,68 @@ export function buildWealthAnalytics(
   const totalLiabilities = roundCurrency(
     installmentLiabilities + cardManualLiabilities + loanManualLiabilities
   );
+
+  // Non-overlapping unpaid non-installment bills (fixed + oneoff) for the active month
+  // Installments and card swipes are already fully captured in totalLiabilities above.
+  let unpaidNonInstallmentDirect = 0;
+  const unpaidNonInstallByCardId = new Map<string, number>();
+  const unpaidInstallByCardId = new Map<string, number>();
+  for (const entry of summary.entries) {
+    if (entry.isPaid) continue;
+    const amt = roundCurrency(
+      Math.max(0, getEffectiveItemAmountInMonth(entry.item, summary.monthKey))
+    );
+    if (amt <= 0) continue;
+    if (entry.item.category === 'installment') {
+      if (entry.item.cardId) {
+        unpaidInstallByCardId.set(
+          entry.item.cardId,
+          roundCurrency((unpaidInstallByCardId.get(entry.item.cardId) ?? 0) + amt)
+        );
+      }
+      continue;
+    }
+    if (entry.item.cardId) {
+      unpaidNonInstallByCardId.set(
+        entry.item.cardId,
+        roundCurrency((unpaidNonInstallByCardId.get(entry.item.cardId) ?? 0) + amt)
+      );
+    } else {
+      unpaidNonInstallmentDirect = roundCurrency(unpaidNonInstallmentDirect + amt);
+    }
+  }
+
+  let unpaidNonInstallmentCardNet = 0;
+  for (const [cardId, nonInstallSum] of unpaidNonInstallByCardId.entries()) {
+    const card = state.creditCards.find((c) => c.id === cardId);
+    if (!card) {
+      unpaidNonInstallmentCardNet = roundCurrency(unpaidNonInstallmentCardNet + nonInstallSum);
+      continue;
+    }
+    const usage = getCreditCardUsage(
+      card,
+      state.items,
+      summary.monthKey,
+      state.expenses ?? [],
+      cardPayments,
+      state.receivables ?? []
+    );
+    // Remaining card bill pool after current-cycle swipes & already-settled linked items
+    const remPool = roundCurrency(
+      Math.max(0, usage.monthPaidAmount - usage.cycleExpenseTotal)
+    );
+    const installOnCard = unpaidInstallByCardId.get(cardId) ?? 0;
+    const availableForNonInstall = roundCurrency(Math.max(0, remPool - installOnCard));
+    unpaidNonInstallmentCardNet = roundCurrency(
+      unpaidNonInstallmentCardNet + Math.max(0, nonInstallSum - availableForNonInstall)
+    );
+  }
+
+  const unpaidNonInstallmentBills = roundCurrency(
+    unpaidNonInstallmentDirect + unpaidNonInstallmentCardNet
+  );
+  const totalAllObligations = roundCurrency(unpaidNonInstallmentBills + totalLiabilities);
+  const netCashAfterAllObligations = roundCurrency(regularLiquidTotal - totalAllObligations);
   const netWorth = roundCurrency(totalAssets - totalLiabilities);
 
   const monthlyEssentialBurn = roundCurrency(
@@ -1981,6 +2049,9 @@ export function buildWealthAnalytics(
     cardManualLiabilities,
     loanManualLiabilities,
     totalLiabilities,
+    unpaidNonInstallmentBills,
+    totalAllObligations,
+    netCashAfterAllObligations,
     netWorth,
     monthlyEssentialBurn,
     targetMonths,

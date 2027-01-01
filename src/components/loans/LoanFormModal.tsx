@@ -1058,15 +1058,15 @@ export function LoanFormModal({
               />
             </label>
 
-            {/* Live Spendable Cash Impact Preview */}
+            {/* Live Net-After-All-Obligations Impact Preview */}
             {netCashDeltaThisMonth !== null && (
               <div className="px-3.5 py-2.5 rounded-2xl bg-slate-900/[0.04] dark:bg-white/[0.04] border border-slate-900/10 dark:border-white/10 text-xs font-mono tabular-nums flex flex-wrap items-center justify-between gap-2">
                 {startMonth === activeMonth || netCashDeltaThisMonth !== 0 ? (
                   <>
                     <span className="font-sans text-slate-600 dark:text-white/65">
                       {isEn
-                        ? 'Spendable cash this month after saving'
-                        : 'เงินสดพร้อมใช้เดือนนี้หลังบันทึก'}
+                        ? 'Net after all debts (bank cash drops when paid)'
+                        : 'เหลือสุทธิหลังหักทุกอย่าง (เงินสดในบัญชีลดเมื่อจ่าย)'}
                     </span>
                     <span
                       className={
@@ -1075,7 +1075,8 @@ export function LoanFormModal({
                           : 'text-sky-700 dark:text-[#FAF8EC] font-semibold'
                       }
                     >
-                      {formatTHB(spendableCash)} →{' '}
+                      {spendableCash < 0 ? '-' : ''}
+                      {formatTHB(Math.abs(spendableCash))} →{' '}
                       {roundCurrency(spendableCash + netCashDeltaThisMonth) < 0 ? '-' : ''}
                       {formatTHB(Math.abs(roundCurrency(spendableCash + netCashDeltaThisMonth)))}
                     </span>
@@ -1083,8 +1084,8 @@ export function LoanFormModal({
                 ) : (
                   <span className="font-sans text-slate-600 dark:text-white/65">
                     {isEn
-                      ? `Starts in ${formatThaiMonthShort(startMonth, lang)} · Does not deduct from this month's spendable cash`
-                      : `เริ่มผ่อนเดือน ${formatThaiMonthShort(startMonth, lang)} · ยังไม่หักเงินสดพร้อมใช้เดือนนี้`}
+                      ? `Starts in ${formatThaiMonthShort(startMonth, lang)} · Bank cash stays unchanged until paid`
+                      : `เริ่มผ่อนเดือน ${formatThaiMonthShort(startMonth, lang)} · เงินสดในบัญชีจะลดเมื่อกดจ่ายจริง`}
                   </span>
                 )}
               </div>
